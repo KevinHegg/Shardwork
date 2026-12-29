@@ -4,7 +4,24 @@ for (const width of [390, 1280, 320]) {
     await page.setViewportSize({ width, height: 910 });
     const errors = [];
     page.on("pageerror", (err) => errors.push(err.message));
+    await page.route("**/config.js", (route) =>
+      route.fulfill({
+        contentType: "text/javascript",
+        body: "export const url='https://test.invalid',publishable='public';",
+      }),
+    );
+    await page.route("https://test.invalid/**", (route) =>
+      width === 320
+        ? route.abort()
+        : route.fulfill({
+            json: { shard: null, entries: [], history: [] },
+            headers: { "Access-Control-Allow-Origin": "*" },
+          }),
+    );
     await page.goto("http://127.0.0.1:4173");
+    await expect(page.locator("#notice")).toContainText(
+      width === 320 ? "Live feed unavailable" : "No open shard",
+    );
     await expect(page.locator("#copy")).toBeEnabled();
     expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width);
     await page.screenshot({ path: "/tmp/sw" + width + ".png", fullPage: true });
@@ -25,3 +42,59 @@ for (const width of [390, 1280, 320]) {
     expect(errors).toEqual([]);
   });
 }
+test("blind live session, code sign-in, submission and logbook", async ({
+  page,
+}) => {
+  const { practice, example } = await import("../docs/practice.js");
+  const { parse } = await import("../docs/core.js");
+  const s = await practice();
+  s.id = "lightshard-test";
+  const raw = example(s);
+  const history = [];
+  await page.route("**/config.js", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: "export const url='https://test.invalid',publishable='public';",
+    }),
+  );
+  await page.route("https://test.invalid/**", async (route) => {
+    const req = route.request(),
+      body = req.postDataJSON(),
+      headers = { "Access-Control-Allow-Origin": "*" };
+    if (req.url().includes("/auth/v1/"))
+      return route.fulfill({
+        headers,
+        json: { access_token: "test-session", expires_in: 3600 },
+      });
+    if (body.action === "submit") {
+      expect(req.headers().authorization).toBe("Bearer test-session");
+      expect(body.family).toBe("OpenAI");
+      history.push({
+        created_at: new Date().toISOString(),
+        shard_id: s.id,
+        model: body.model,
+        parsed: parse(s, body.raw),
+      });
+    }
+    await route.fulfill({ headers, json: { history, entries: [], shard: s } });
+  });
+  await page.goto("http://127.0.0.1:4173");
+  await expect(page.locator("#mode")).toHaveText("Live");
+  await expect(page.locator("#sample")).toBeHidden();
+  await page.click("#account");
+  await page.getByLabel("Email address").fill("player@example.com");
+  await page.click("#auth button");
+  await page.getByLabel("Email code").fill("123456");
+  await page.click("#auth button");
+  await expect(page.locator("#account")).toHaveText("Account");
+  await page.fill("#raw", raw);
+  await page.fill("#model", "Test");
+  await page.selectOption("#family", "OpenAI");
+  await page.click("#send");
+  await expect(page.locator("#result")).toContainText("Your verdict is sealed");
+  await page.reload();
+  await expect(page.locator("#work")).toBeHidden();
+  await expect(page.locator("#result")).toContainText("sealed");
+  await page.click('a[href="#log"]');
+  await expect(page.locator("#history")).toContainText("sealed");
+});

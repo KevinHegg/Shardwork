@@ -4,7 +4,7 @@ A daily citizen-science game. Give your preferred AI an anonymous observation, s
 
 ## Run locally
 
-Use Node 22+ and Python 3. The static player has no runtime package dependencies.
+Use Node 24+ and Python 3. The static player has no runtime package dependencies.
 
 ```sh
 npm ci

@@ -92,6 +92,7 @@ $("#raw").oninput = () => {
 async function api(path, body, auth = true) {
   const r = await fetch(url + path, {
     method: body ? "POST" : "GET",
+    signal: AbortSignal.timeout(body?.action === "home" ? 8000 : 25000),
     headers: {
       apikey: publishable,
       "Content-Type": "application/json",
@@ -442,17 +443,28 @@ async function init() {
   $("#account").onclick = live ? login : help;
   if (live) {
     $("#account").textContent = session ? "Account" : "Sign in";
-    const data = await call("home");
-    entries = data.entries;
-    liveRows = data.history;
-    shard = data.shard;
-    practiceMode = !shard;
-    if (!practiceMode) historyRows = data.history;
-    else
+    const data = await call("home").catch(() => null);
+    if (!data) {
+      if (!practiceMode)
+        throw Error("Live feed unavailable. Refresh to retry.");
       $("#notice").textContent =
-        "No open shard right now. Practice is available.";
+        "Live feed unavailable. Practice is available on this device.";
+    } else {
+      entries = data.entries;
+      liveRows = data.history;
+      shard = data.shard;
+      practiceMode = !shard;
+      if (!practiceMode) historyRows = data.history;
+      else
+        $("#notice").textContent =
+          "No open shard right now. Practice is available.";
+    }
   }
   if (practiceMode) {
+    if (!session) {
+      $("#account").textContent = "How to play";
+      $("#account").onclick = help;
+    }
     shard = await practice();
     historyRows = JSON.parse(localStorage.getItem("sw-demo") || "[]");
   }
