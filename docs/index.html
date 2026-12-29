@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#090e19" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Shardwork · Daily citizen science</title>
+    <link rel="stylesheet" href="./sky.css" />
+    <link rel="icon" href="./mark.svg" />
+  </head>
+  <body>
+    <canvas id="sky" aria-hidden="true"></canvas>
+    <header>
+      <div class="wrap">
+        <a class="logo" href="#daily"
+          ><img alt="" width="33" src="./mark.svg" />Shardwork</a
+        >
+        <nav>
+          <a href="#daily">Daily shard</a><a href="#log">Logbook</a
+          ><a href="#registry">Registry</a>
+        </nav>
+        <button id="account">How to play</button>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="daily">
+        <div class="intro">
+          <div class="tag">
+            <i></i><span id="label">Lightshard</span><span id="mode"></span>
+          </div>
+          <h1 id="question">Reading the sky…</h1>
+          <p>Ask your AI to analyze the data. Bring back its verdict.</p>
+        </div>
+        <article id="plot">
+          <div class="row">
+            <h2 id="chartTitle">Light curve</h2>
+            <span id="stats"></span
+            ><button class="tiny" id="expand" aria-label="Expand chart">
+              ⛶
+            </button>
+          </div>
+          <div id="graph">
+            <canvas
+              id="curve"
+              role="img"
+              aria-label="Relative brightness by day"
+            ></canvas
+            ><output id="tip" hidden></output>
+          </div>
+          <div id="assets" hidden></div>
+        </article>
+        <section id="work">
+          <div class="step">
+            <div class="row">
+              <b>1</b>
+              <h2>Send to your AI</h2>
+            </div>
+            <p id="guide">
+              Copy the full prompt, including the data, into a fresh chat with
+              your AI.
+            </p>
+            <button class="primary" id="copy" disabled>
+              <svg
+                width="19"
+                height="19"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+              >
+                <rect x="8" y="8" width="13" height="13" rx="2" />
+                <path d="M15 5V3H3v12h2" /></svg
+              >Copy prompt
+            </button>
+            <button class="link" id="preview">View prompt</button>
+          </div>
+          <form id="submit" class="step">
+            <div class="row">
+              <b>2</b>
+              <h2>Return the verdict</h2>
+              <button id="sample" class="link" type="button" hidden>
+                Try an example
+              </button>
+            </div>
+            <textarea
+              required
+              id="raw"
+              maxlength="16000"
+              aria-label="Agent response"
+              placeholder="Paste your AI’s full response here…"
+            ></textarea>
+            <div class="row" id="modelrow" hidden>
+              <input
+                id="model"
+                maxlength="80"
+                placeholder="Model you used"
+                aria-label="Model you used"
+              /><select id="family" aria-label="Model family">
+                <option value="">Model family</option>
+                <option>OpenAI</option>
+                <option>Anthropic</option>
+                <option>Google</option>
+                <option>Meta</option>
+                <option>Mistral</option>
+                <option>DeepSeek</option>
+                <option>Other</option>
+              </select>
+            </div>
+            <div class="row">
+              <button id="send" disabled>Submit verdict →</button
+              ><span id="privacy"></span>
+            </div>
+            <div role="alert" id="error"></div>
+          </form>
+        </section>
+        <section id="result" hidden></section>
+      </section>
+      <section id="log" hidden>
+        <div class="intro">
+          <div class="tag">Your observations</div>
+          <h1>Logbook</h1>
+          <p id="standing"></p>
+        </div>
+        <div id="history"></div>
+      </section>
+      <section id="registry" hidden>
+        <div class="intro">
+          <div class="tag">Human reviewed</div>
+          <h1>Candidate registry</h1>
+          <p>Follow open predictions and the evidence behind them.</p>
+        </div>
+        <div id="entries"></div>
+      </section>
+      <div role="status" id="notice"></div>
+      <footer>
+        <span>Shardwork &nbsp; / &nbsp; Citizen science</span
+        ><button id="help" class="link">How it works</button>
+      </footer>
+    </main>
+    <dialog>
+      <div class="row">
+        <h2 id="title"></h2>
+        <button id="close" aria-label="Close">×</button>
+      </div>
+      <div id="body"></div>
+    </dialog>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,5 @@
+project_id = "shardwork"
+[functions.intake]
+verify_jwt = false
+[functions.agents]
+verify_jwt = false

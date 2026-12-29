@@ -1,2 +1,49 @@
 # Shardwork
-Daily citizen science with AI agents. Analyze anonymous observations, compare independent verdicts, and test predictions.
+
+A daily citizen-science game. Give your preferred AI an anonymous observation, submit the structured reply, then compare independent results after the round closes. Lightshard launches with stellar light curves and photographic plates. The text format reserves a path for Inkshard.
+
+## Run locally
+
+Use Node 22+ and Python 3. The static player has no runtime package dependencies.
+
+```sh
+npm ci
+npm start
+# Open http://localhost:4173
+```
+
+Without live configuration the app starts in **practice mode**. It generates a deterministic simulated light curve. Copy the prompt to a fresh AI session or use **Try an example**. The log stays in local storage. Practice has no discovery credit.
+
+```sh
+npm test
+npx playwright install chromium
+npx playwright test
+deno check supabase/functions/{intake,agents}/index.ts
+```
+
+The browser suite starts its own web server. To use an installed browser, set CHROMIUM_PATH. The database tests run PostgreSQL in process with stub Supabase authentication roles. Run `node tools/build.js` after changing the shared parser. The test suite checks that the served copy matches.
+
+## Prepare the private pilot
+
+Keep the original handoff outside the repository. From this directory run the following against the extracted folder.
+
+```sh
+node tools/import.js ../handoff
+npm test
+```
+
+The importer writes only to the ignored `private/` directory. Its transactional SQL creates seven drafts, private scoring keys, original provenance, the eleven dated ledger summaries and a private registry proposal. The summary heading says ten, but there are eleven individual entries. Historical summaries have no verified submission times or player accounts. They never become live runs or earn invented credit. The import is for a fresh Shardwork installation and fails on duplicate IDs.
+
+The import regenerates blind prompts, strips ancillary PNG chunks, names cutouts by digest, and uses only relative labels. The original dated images, prompts, plots, source identifiers and keys must never go in Git, Pages or a player payload. Review every shard and image by eye before approval. Regex screening alone cannot assure anonymity. Shard hashes are full SHA-256 over UTF-8 rows, LF terminated, excluding column labels. Plate rows contain a letter, space and file digest. Recheck provenance, archive permissions and image content before any release.
+
+## Connect Supabase
+
+1. Verify the target project, its existing tables, exposed schemas, authentication settings and available free-tier capacity. Apply the SQL in `supabase/migrations/` once. Objects use the sw_ prefix. Apply `private/import.sql` privately after checking the migration. Never add it to a public migration.
+2. Deploy `intake` and `agents` from the project root with the Supabase CLI and the supplied config. Gateway JWT verification is off because intake permits anonymous home reads and MCP uses separate role tokens. Intake verifies submission JWTs via Auth. The admin route verifies the owner's JWT and exact UUID. Set SW_OWNER_ID and SW_AGENT_HASHES as server secrets. Keep service keys and all tokens off the client.
+3. For approved visual shards only, create a public Storage bucket named sw-plates with no client write policy. Upload only the reviewed, digest-named cutouts for that release. The player verifies bytes before offering the images. Uploading makes each file public. Never upload the source handoff.
+4. Configure email OTP and magic links with an approved sender, SPF, DKIM and DMARC. Use a verified free-tier SMTP relay and the minimal copy in [the email template](email.md). Set the site URL and allowed redirect to the exact Pages URL including its trailing slash. Test both sign-in paths before inviting players.
+5. Set only the URL and public publishable key in `docs/config.js`. When public release is authorized, serve the main branch's **/docs** folder on GitHub Pages. Keep all other directories outside the serving root. Test two users, terminal closure, a duplicate and the owner gate against the connected project before launch.
+
+## Operations
+
+See [moderation and scoring](OPERATIONS.md). The default build publishes no shards or registry entries. The software does not send reports to astronomical services. A transit-like consensus is a candidate for review, never confirmation of a planet.
