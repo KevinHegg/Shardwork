@@ -100,7 +100,7 @@ function render({ data, side: n }, points = []) {
   });
   return encode({ width: n, height: n, data: rgb, channels: 3, depth: 8 });
 }
-export async function visual(id, frames, controls) {
+export async function visual(id, frames, controls, retain = false) {
   const n = frames[0].side,
     c = (n - 1) / 2,
     points = [[c, c], ...controls];
@@ -122,9 +122,10 @@ export async function visual(id, frames, controls) {
   });
   const order = [...epochs].sort((a, b) => b.strength - a.strength);
   const ratios = epochs.map((e) => e.stars[1].flux / e.stars[2].flux);
+  const stable = Math.max(...ratios) / Math.min(...ratios) < 1.45;
+  const contrast = order[0].strength > 1.4 * order.at(-1).strength;
   check(
-    Math.max(...ratios) / Math.min(...ratios) < 1.45 &&
-      order[0].strength > 1.4 * order.at(-1).strength,
+    retain || (stable && contrast),
     "Rework required. Unstable controls or weak contrast.",
   );
   const files = [];
@@ -156,7 +157,14 @@ export async function visual(id, frames, controls) {
     question,
     data,
   });
-  return { shard, files, epochs, ranking: order.map((e) => e.label).join(">") };
+  return {
+    shard,
+    files,
+    epochs,
+    stable,
+    contrast,
+    ranking: order.map((e) => e.label).join(">"),
+  };
 }
 
 export function simulatedFrames() {
@@ -210,14 +218,26 @@ const storage = async (path, method, body) => {
   check(r.ok, "Attachment storage unavailable");
   return r;
 };
+export async function cleanup(files) {
+  await Promise.allSettled(files.map((f) => storage(f.path, "DELETE")));
+}
 export async function upload(files) {
-  return Promise.all(
+  const results = await Promise.allSettled(
     files.map(async ({ bytes, ...f }) => {
       const path = "sw-mcp/" + crypto.randomUUID() + ".png";
       await storage(path, "POST", bytes);
       return { ...f, path };
     }),
   );
+  const saved = results
+    .filter((r) => r.status === "fulfilled")
+    .map((r) => r.value);
+  const failed = results.find((r) => r.status === "rejected");
+  if (failed) {
+    await cleanup(saved);
+    throw failed.reason;
+  }
+  return saved;
 }
 export async function attachments(s, files, inline = true) {
   const ttl = s.closes

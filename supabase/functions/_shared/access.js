@@ -502,6 +502,27 @@ async function runOwnerAction(tool, args, dispatch) {
       credit: "Request consent before naming this person. Credit is optional.",
     };
   }
+  if (tool === "curation_stats") {
+    check(
+      args.batch === undefined ||
+        (typeof args.batch === "string" &&
+          /^[a-zA-Z0-9_-]{1,48}$/.test(args.batch)),
+      "Check batch.",
+    );
+    return rpc("curation_stats", { aid: null, label: args.batch ?? null });
+  }
+  if (tool === "reject_draft") {
+    check(
+      typeof args.id === "string" &&
+        /^lightshard-[a-z0-9-]{1,44}$/.test(args.id),
+      "Choose a draft.",
+    );
+    check(
+      await rpc("reject_draft", { sid: args.id }),
+      "Only a pending curator draft can be rejected.",
+    );
+    return rpc("curation_stats", { aid: null, label: null });
+  }
   if (tool === "peer_queue") return rpc("peer_queue", {});
   if (tool === "agent_status") {
     const [agents, invites] = await Promise.all([
@@ -530,7 +551,7 @@ async function runOwnerAction(tool, args, dispatch) {
         "sw_agents?select=id,name,model,family,role,wing,status,level,score",
       ),
       drafts: await db(
-        "sw_shards?status=in.(approved,draft)&select=id,status,kind",
+        "sw_shards?status=in.(approved,draft)&select=id,status,kind,sw_curations!sw_curations_shard_id_fkey(state)",
       ),
       registry: await db(
         "sw_registry?approved_at=is.null&select=shard_id,title",

@@ -1,207 +1,28 @@
 import { check, digest, prepare } from "./core.js";
-import { lightcurve, recover } from "./curves.js";
-import { pixels, shuffle, visual, upload } from "./images.js";
+import { recover, assess } from "./curves.js";
+import { pixels, shuffle, visual, upload, cleanup } from "./images.js";
 import { db, rpc } from "./server.js";
 import { resolvability } from "./score.js";
-
-async function get(url, body) {
-  const r = await fetch(url, {
-    method: body ? "POST" : "GET",
-    body: body ? JSON.stringify(body) : undefined,
-    headers: body ? { "Content-Type": "application/json" } : {},
-    redirect: "error",
-    signal: AbortSignal.timeout(20000),
-  });
-  check(r.ok, "Archive unavailable. No draft created.");
-  return r;
-}
-const columns =
-  "kepid,kepoi_name,koi_period,koi_duration,koi_depth,koi_score,koi_model_snr,koi_kepmag,koi_disposition,koi_time0bk,koi_steff,koi_fpflag_co,koi_fpflag_ss,koi_fpflag_nt,koi_fpflag_ec,ra,dec";
-const nasa = "https://exoplanetarchive.ipac.caltech.edu/TAP/sync?";
-const origin = "https://archive.stsci.edu/missions/kepler/lightcurves/";
-const quarters = [
-  "2010174085026",
-  "2010265121752",
-  "2010355172524",
-  "2011073133259",
-  "2011177032512",
-  "2011271113734",
-  "2012004120508",
-  "2012088054726",
-  "2012179063303",
-  "2012277125453",
-  "2013011073258",
-  "2013098041711",
-];
-const toi =
-  "https://exofop.ipac.caltech.edu/tess/download_toi.php?sort=toi&output=csv";
+import {
+  normalize,
+  sources,
+  levels,
+  types,
+  nasa,
+  get,
+  csv,
+  fits,
+  sparse,
+  candidates,
+  targetKey,
+  used,
+} from "./archive.js";
 const dasch = "https://api.starglass.cfa.harvard.edu/public/dasch/dr7/";
-function csv(lines) {
-  const fields = (l) =>
-    (l.match(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g) || []).map((x) =>
-      x.replace(/,$/, "").replace(/^"|"$/g, "").trim(),
-    );
-  const names = fields(lines[0]);
-  return lines
-    .slice(1)
-    .filter(Boolean)
-    .map((line) => {
-      const v = fields(line);
-      return Object.fromEntries(names.map((n, i) => [n, v[i]]));
-    });
-}
-const disposition = (kind) =>
-  kind === "calibration"
-    ? "CONFIRMED"
-    : kind === "false-positive"
-      ? "FALSE POSITIVE"
-      : "CANDIDATE";
 const kindOf = (type) =>
   type === "false_positive_control" ? "false-positive" : type;
-function rank(c, history) {
-  const features = {
-    snr: c.snr,
-    events: Math.floor(c.window / c.period),
-    clear: c.clear,
-    bright: c.mag > 0 && c.mag < 14,
-    extension: c.extension,
-    noFollowup: c.noFollowup === true,
-    midRange: c.score >= 0.4 && c.score <= 0.9,
-  };
-  const score = resolvability(features);
-  // A weak, smoothed empirical adjustment after reviewed outcomes accumulate.
-  let bonus = 0;
-  for (const [key, value] of Object.entries(score.checks)) {
-    const similar = history.filter(
-      (x) => x.resolution && x.report?.selection?.checks?.[key] === value,
-    );
-    if (similar.length >= 10)
-      bonus +=
-        (similar.filter((x) => x.resolution.resolved).length + 1) /
-          (similar.length + 2) -
-        0.5;
-  }
-  return {
-    ...c,
-    features,
-    selection: { ...score, adjusted: score.score + bonus * 0.25 },
-  };
-}
-export async function candidates(kind, hint = {}, history = []) {
-  const id = typeof hint === "string" ? hint : hint.id;
-  check(
-    !id || /^(?:(?:KIC|TIC)[ -]?)?\d{1,12}$/i.test(id),
-    "Supply a numeric catalog identifier",
-  );
-  const number = id ? Number(String(id).replace(/\D/g, "")) : null;
-  let rows;
-  if (hint.source === "TESS" || /^TIC/i.test(id)) {
-    const list = csv((await (await get(toi)).text()).split(/\r?\n/));
-    rows = list
-      .filter(
-        (r) =>
-          (!number || +r["TIC ID"] === number) &&
-          {
-            CP: "CONFIRMED",
-            KP: "CONFIRMED",
-            FP: "FALSE POSITIVE",
-            PC: "CANDIDATE",
-          }[r["TFOPWG Disposition"] || r["TESS Disposition"]] ===
-            disposition(kind),
-      )
-      .map((r) => ({
-        source: "TESS",
-        id: +r["TIC ID"],
-        catalog: r.TOI,
-        period: +r["Period (days)"],
-        depth: +r["Depth (ppm)"],
-        duration: +r["Duration (hours)"],
-        snr: +r.SNR,
-        mag: +r["TESS Mag"],
-        window: 26,
-        extension: r.Sectors?.includes(",") || false,
-        clear: !r["TFOPWG Disposition"]?.includes("FP"),
-        record: r,
-      }));
-  } else {
-    const query =
-      "select top 100 " +
-      columns +
-      " from cumulative where koi_disposition='" +
-      disposition(kind) +
-      "' and koi_period between 0.5 and 12 and koi_duration>1.5 " +
-      (number
-        ? "and kepid=" + number
-        : kind === "calibration"
-          ? "and koi_model_snr>20"
-          : "and koi_model_snr between 7 and 30") +
-      " order by koi_model_snr desc";
-    const list = await (
-      await get(nasa + new URLSearchParams({ query, format: "json" }))
-    ).json();
-    rows = list.map((r) => ({
-      source: "Kepler",
-      id: r.kepid,
-      catalog: r.kepoi_name,
-      period: r.koi_period,
-      duration: r.koi_duration,
-      depth: r.koi_depth,
-      snr: r.koi_model_snr,
-      score: r.koi_score,
-      mag: r.koi_kepmag,
-      window: 45,
-      extension: false,
-      clear: ["co", "ss", "nt", "ec"].every((k) => r["koi_fpflag_" + k] === 0),
-      record: r,
-    }));
-  }
-  return rows
-    .filter(
-      (c) =>
-        c.id &&
-        c.period >= 0.4 &&
-        c.period <= c.window / 3 &&
-        c.duration > 0 &&
-        c.depth > 0 &&
-        (kind === "false-positive" || c.clear) &&
-        (kind === "calibration" || number || (c.snr >= 7 && c.snr <= 30)),
-    )
-    .map((c) => rank(c, history))
-    .sort((a, b) => b.selection.adjusted - a.selection.adjusted);
-}
-async function fits(star, hint) {
-  let url, file;
-  if (star.source === "TESS") {
-    file = hint.file;
-    check(
-      /^tess\d{13}-s\d{4}-\d{16}-\d{4}-[as]_lc\.fits$/.test(file) &&
-        Number(file.split("-")[2]) === star.id,
-      "Supply matching MAST SPOC filename and sector",
-    );
-    url =
-      "https://mast.stsci.edu/api/v0.1/Download/file?uri=mast:TESS/product/" +
-      file;
-  } else {
-    const k = String(star.id).padStart(9, "0"),
-      quarter = quarters[(hint.quarter ?? 5) - 5];
-    check(quarter, "Select a Kepler quarter 5–16");
-    file = "kplr" + k + "-" + quarter + "_llc.fits";
-    url = origin + k.slice(0, 4) + "/" + k + "/" + file;
-  }
-  const bytes = new Uint8Array(await (await get(url)).arrayBuffer());
-  const rows = lightcurve(bytes, star.id);
-  return {
-    rows,
-    file,
-    url,
-    sha256: await digest(bytes),
-    start: rows[0][0],
-    end: rows.at(-1)[0],
-  };
-}
 const field = (r, ...names) =>
   names.map((k) => r[k]).find((x) => x !== undefined && x !== "");
-async function plates(id, h, previous = []) {
+async function plates(id, h, difficulty, previous = [], identify) {
   check(
     h.public_query === true &&
       typeof h.ra === "number" &&
@@ -225,31 +46,80 @@ async function plates(id, h, previous = []) {
     Number.isSafeInteger(ref_number) && Number.isInteger(gsc_bin_index),
     "Catalog reference unavailable",
   );
+  // Use the catalog source for uniqueness even if two queries differ by an arcsecond.
+  await identify("DASCH:apass:" + gsc_bin_index + ":" + ref_number);
   const [lc, ex] = await Promise.all([
     call("lightcurve", { refcat: "apass", ref_number, gsc_bin_index }),
     call("queryexps", sky),
   ]);
   const key = (r) =>
     r.series +
-    String(field(r, "platenum", "plateNumber", "plateNum")).padStart(5, "0");
-  const exposures = new Map(csv(ex).map((r) => [key(r), r]));
+    String(
+      field(r, "platenum", "plateNumber", "plateNum", "plate_number"),
+    ).padStart(5, "0");
+  const exposures = new Map();
+  for (const r of csv(ex)) {
+    const k = key(r);
+    if (!exposures.has(k)) exposures.set(k, []);
+    exposures.get(k).push(r);
+  }
   const rows = csv(lc)
     .map((r) => {
-      const e = exposures.get(key(r)) || {};
+      const options = exposures.get(key(r)) || [];
+      const sol = field(
+        r,
+        "solnum",
+        "solutionNumber",
+        "solNum",
+        "solution_number",
+      );
+      const e =
+        (sol === undefined
+          ? options.length === 1
+            ? options[0]
+            : null
+          : options.find(
+              (x) =>
+                field(
+                  x,
+                  "solnum",
+                  "solutionNumber",
+                  "solNum",
+                  "solution_number",
+                ) === sol,
+            )) || {};
       return {
         series: r.series,
         plate_id: key(r),
-        solution_number: +field(e, "solnum", "solutionNumber", "solNum"),
+        solution_number: +field(
+          e,
+          "solnum",
+          "solutionNumber",
+          "solNum",
+          "solution_number",
+        ),
         time:
           field(
             e,
+            "expdate",
             "midpointDate",
             "midpoint",
             "dateAccDays",
             "dateObs",
             "jd",
             "midpointJd",
-          ) || field(r, "date", "jd", "dateJd", "dateJD"),
+          ) ||
+          field(
+            r,
+            "time",
+            "date",
+            "jd",
+            "date_jd",
+            "dateJd",
+            "dateJD",
+            "hjd",
+            "dateHjd",
+          ),
         mag: +field(r, "magcalMagdep", "magcal_magdep"),
         limit: +field(
           r,
@@ -258,7 +128,16 @@ async function plates(id, h, previous = []) {
           "limitingMagnitude",
           "limiting_mag_local",
         ),
-        fwhm: +field(r, "fwhm", "fwhmImage", "fwhmWorld"),
+        fwhm: +field(
+          r,
+          "fwhmPix",
+          "fwhm_pix",
+          "fwhmDeg",
+          "fwhm_deg",
+          "fwhm",
+          "fwhmImage",
+          "fwhmWorld",
+        ),
       };
     })
     .filter(
@@ -290,6 +169,13 @@ async function plates(id, h, previous = []) {
     best.length >= 6,
     "Not enough matched plate epochs. Check series, dates, depth and FWHM.",
   );
+  // Vary contrast by narrowing the matched brightness range.
+  const keep = Math.max(
+    6,
+    Math.ceil(best.length * { easy: 1, moderate: 0.8, hard: 0.6 }[difficulty]),
+  );
+  const offset = Math.floor((best.length - keep) / 2);
+  best = best.slice(offset, offset + keep);
   const selected = shuffle(
     Array.from(
       { length: 6 },
@@ -297,12 +183,12 @@ async function plates(id, h, previous = []) {
     ),
   );
   const dates = selected.map((x) => x.time);
-  check(
-    new Set(dates).size === 6 &&
-      dates.some((x, i) => i && x < dates[i - 1]) &&
-      dates.some((x, i) => i && x > dates[i - 1]),
-    "Re-shuffle epochs",
-  );
+  check(new Set(dates).size === 6, "Choose six distinct plate dates.");
+  if (
+    !dates.some((x, i) => i && x < dates[i - 1]) ||
+    !dates.some((x, i) => i && x > dates[i - 1])
+  )
+    [selected[0], selected[1]] = [selected[1], selected[0]];
   const frames = [];
   for (const x of selected) {
     const encoded = await call("cutout", {
@@ -315,7 +201,7 @@ async function plates(id, h, previous = []) {
     x.sha256 = await digest(bytes);
     frames.push(pixels(bytes));
   }
-  const v = await visual(id, frames, h.controls);
+  const v = await visual(id, frames, h.controls, true);
   const catalogRanking = [...selected]
     .sort((a, b) => a.mag - b.mag)
     .map((r) => "ABCDEF"[selected.indexOf(r)])
@@ -336,7 +222,8 @@ async function plates(id, h, previous = []) {
     shard: v.shard,
     files: v.files,
     blind: { epochs: v.epochs, ranking: v.ranking },
-    pass,
+    pass: pass && v.stable && v.contrast,
+    gates: { catalogRanking: pass, controls: v.stable, contrast: v.contrast },
     selection,
     answer: { verdict: "variable", ranking: catalogRanking },
     provenance: { archive: dasch, target, selected, hint: h },
@@ -344,152 +231,391 @@ async function plates(id, h, previous = []) {
       "Six matched epochs spanning calibrated brightness. Inspect the montage and ink before approval.",
   };
 }
+const advice = {
+  period: "Try another target or quarter. Check aliases and other signals.",
+  independentPeaks: "Use a longer or better sampled series.",
+  signal: "Use a stronger signal or a cleaner interval.",
+  events: "Choose a shorter period or longer observing window.",
+  alias: "Try a different window to separate competing periods.",
+  contrast: "Select a stronger contrast.",
+  binning: "Try a longer duration. The server already attempted finer bins.",
+  coverage: "Choose more survey epochs spanning at least five cycles.",
+  catalogRanking: "Check registration and independent epoch brightness.",
+  controls: "Select steadier comparison stars.",
+};
+export function batchLabel(value) {
+  check(
+    value === undefined ||
+      (typeof value === "string" && /^[a-zA-Z0-9_-]{1,48}$/.test(value)),
+    "Use a short batch label with letters, numbers, dash or underscore.",
+  );
+  return value ?? null;
+}
+export async function listCandidates(a) {
+  const type = a.type || "candidate";
+  check(
+    types.includes(type) && type !== "followup",
+    "Choose a type other than followup for catalog search.",
+  );
+  const hint = normalize(type, a.target_hint, a.archive);
+  const stars = await candidates(
+    kindOf(type),
+    hint,
+    await history(),
+    a.difficulty,
+  );
+  return {
+    ranked: stars
+      .slice(0, 50)
+      .map(
+        ({
+          id,
+          catalog,
+          selection,
+          source,
+          period,
+          duration,
+          depth,
+          difficulty,
+        }) => ({
+          id,
+          catalog,
+          selection,
+          source,
+          period,
+          duration,
+          depth,
+          difficulty,
+        }),
+      ),
+    eligible: stars.length,
+    followups: await db(
+      "sw_tasks?status=eq.queued&select=parent,reasons,predictions",
+    ),
+  };
+}
+const history = () =>
+  db("sw_builds?select=report,resolution&resolution=not.is.null&limit=100");
+async function curve(id, star, hint, prior, kind) {
+  const survey = ["Gaia", "ZTF"].includes(star.source);
+  let r, archive;
+  if (survey) {
+    const { archive: metadata, ...b } = await sparse(hint);
+    archive = metadata;
+    r = assess(b, star, true);
+  } else {
+    const { rows, ...meta } = await fits(star, hint);
+    archive = meta;
+    r = recover(rows, star, prior?.origin, prior?.span || 0);
+  }
+  const selection = resolvability({
+    ...star.features,
+    events: r.blind.peaks[0]?.events ?? 0,
+    blindBLS: r.pass,
+    binning: r.gates.binning ?? null,
+    extension: survey ? false : archive.end - r.origin > r.span + 3,
+  });
+  const shard = await prepare({
+    id,
+    wing: "lightshard",
+    format: "curve",
+    question: survey
+      ? "Do the sparse observations support a repeating dip? Consider sampling aliases."
+      : "Is the signal consistent with a planetary transit?",
+    data: r.data,
+  });
+  return {
+    shard,
+    files: [],
+    selection,
+    pass: r.pass,
+    gates: r.gates,
+    blind: {
+      ...r.blind,
+      count: r.count,
+      span: r.span,
+      widthHours: r.widthHours,
+    },
+    answer: {
+      verdict:
+        kind === "calibration"
+          ? "transit"
+          : kind === "false-positive"
+            ? "no-transit"
+            : "uncertain",
+      period: star.period,
+      depth: star.depth,
+      duration: star.duration,
+    },
+    provenance: {
+      ...archive,
+      catalog: survey ? archive.url : nasa,
+      record: star.record,
+      origin: r.origin,
+      span: r.span,
+      hint: {
+        ...hint,
+        id: star.id,
+        ...(star.source === "TESS" ? { file: archive.file } : {}),
+      },
+    },
+    rationale: survey
+      ? "Public sparse survey. Verify the proposed period independently and inspect the sampling window."
+      : "Catalog screening followed by blind recovery. Verify contamination and follow-up status separately.",
+  };
+}
+function failure(e) {
+  if (e.name === "TimeoutError")
+    return "Archive timeout. Check availability before retrying.";
+  if (e instanceof TypeError || e instanceof SyntaxError)
+    return "Archive or service response unavailable. Check the archive and report repeated failures.";
+  return e.constructor === Error &&
+    !/https?:|[{}]|[a-z0-9_-]{65}/i.test(e.message)
+    ? e.message.slice(0, 240)
+    : "Generation interrupted. Check curator status.";
+}
 export async function generate(agent, a) {
   check(
     a.wing === agent.wing && a.wing === "lightshard",
     "This generator requires Lightshard scope",
   );
-  check(
-    ["easy", "moderate", "hard"].includes(a.difficulty) &&
-      [
-        "calibration",
-        "false_positive_control",
-        "mystery",
-        "visual",
-        "candidate",
-        "followup",
-      ].includes(a.type),
-    "Check type and difficulty",
-  );
-  const parent = a.parent_shard_id || null;
-  check(
-    (a.type === "followup") === !!parent &&
-      (!parent || /^lightshard-\d+[a-z]*$/.test(parent)),
-    "Check parent",
-  );
-  const id = await rpc("next", { wing_name: a.wing, parent_id: parent });
-  let hint = a.target_hint || {},
-    prior,
-    kind = parent ? "mystery" : kindOf(a.type);
-  if (parent) {
-    const p = (
-      await db("sw_shards?status=in.(closed,scored)&id=eq." + parent)
-    )[0];
+  const batch = batchLabel(a.batch);
+  const kind = types.includes(a.type) ? a.type : "invalid",
+    difficulty = levels.includes(a.difficulty) ? a.difficulty : "invalid";
+  const [item] = await db("sw_curations", {
+    builder: agent.id,
+    source: "Unspecified",
+    difficulty,
+    kind,
+    batch,
+  });
+  const attempt_id = item.id,
+    update = (body) =>
+      db(
+        "sw_curations?id=eq." + attempt_id + "&state=eq.running",
+        body,
+        "PATCH",
+      );
+  const requested =
+    a.archive ??
+    a.target_hint?.source ??
+    a.target_hint?.archive ??
+    (typeof a.target_hint === "string" ? a.target_hint : undefined);
+  let source =
+      sources.find(
+        (v) => v.toLowerCase() === String(requested).toLowerCase(),
+      ) || (kind === "visual" ? "DASCH" : "Unspecified"),
+    target = null,
+    stored = [],
+    saving = false;
+  try {
     check(
-      p && a.rationale?.trim(),
-      "Closed parent and follow-up rationale required",
+      kind !== "invalid" && difficulty !== "invalid",
+      "Check type and difficulty.",
     );
-    prior = (await db("sw_sealed_keys?shard_id=eq." + parent))[0]?.provenance;
-    check(prior?.hint, "Parent needs structured archive provenance");
-    hint = prior.hint;
-    kind = p.kind;
-  }
-  const source = hint.source || (/^TIC/i.test(hint) ? "TESS" : "Kepler");
-  check(["TESS", "Kepler", "DASCH"].includes(source), "Check archive source");
-  let result;
-  if (kind === "visual" || source === "DASCH") {
-    check(kind === "visual" && source === "DASCH", "Use visual type for DASCH");
-    result = await plates(id, hint, prior?.selected);
-  } else {
-    const history = await db(
-      "sw_builds?select=report,resolution&resolution=not.is.null&limit=100",
+    let parent = a.parent_shard_id ?? null,
+      prior,
+      actual = kindOf(kind),
+      raw = a.target_hint;
+    check(
+      (kind === "followup") === !!parent &&
+        (!parent || /^lightshard-\d+[a-z]*$/.test(parent)),
+      "Check parent.",
     );
-    const stars = await candidates(kind, hint, history),
-      star = stars[0];
-    check(star, "No eligible candidates");
-    const { rows, ...archive } = await fits(star, hint);
-    const r = recover(rows, star, prior?.origin, prior?.span || 0);
-    const selection = resolvability({
-      ...star.features,
-      events: r.blind.peaks[0].events,
-      blindBLS: r.pass,
-      extension: archive.end - r.origin > r.span + 3,
-    });
-    const shard = await prepare({
-      id,
-      wing: a.wing,
-      format: "curve",
-      question: "Is the signal consistent with a planetary transit?",
-      data: r.data,
-    });
-    result = {
+    if (parent) {
+      check(
+        !a.archive && !raw && a.rationale?.trim(),
+        "Follow-ups inherit the parent archive. Provide only a rationale and parent ID.",
+      );
+      const [p] = await db(
+        "sw_shards?status=in.(closed,scored)&id=eq." + parent,
+      );
+      check(p, "Closed parent required.");
+      prior = (await db("sw_sealed_keys?shard_id=eq." + parent))[0]?.provenance;
+      check(prior?.hint, "Parent needs structured archive provenance.");
+      raw = prior.hint;
+      actual = p.kind;
+      check(
+        !["ZTF", "Gaia", "TESS"].includes(raw.source),
+        "This archive needs additional survey coverage before a follow-up.",
+      );
+    }
+    const hint = normalize(actual, raw, a.archive);
+    source = hint.source;
+    const pinned = !!hint.id || source === "DASCH";
+    if (pinned && !parent) {
+      const previous = await used([hint]),
+        key = targetKey(hint);
+      if (previous.has(key)) {
+        const existing = previous.get(key);
+        if (existing) {
+          await update({
+            source,
+            state: "duplicate",
+            duplicate_of: existing,
+            detail: "Target already saved. Choose another.",
+          });
+          return {
+            attempt_id,
+            source,
+            status: "duplicate",
+            saved: false,
+            duplicate_of: existing,
+            action: "Choose another target.",
+          };
+        }
+        throw Error(
+          "Target in progress or recently unavailable. Choose another.",
+        );
+      }
+    }
+    const stars = await candidates(
+      actual,
+      hint,
+      await history(),
+      difficulty,
+      !!parent,
+    );
+    check(
+      stars.length,
+      pinned
+        ? "No exact eligible match for this ID, type and difficulty. Check list_candidates.v1 without difficulty."
+        : "No unused eligible targets in this selection. Change type, source or difficulty.",
+    );
+    // Rotate within the strongest eligible group instead of always selecting the first row.
+    const star =
+      stars[
+        crypto.getRandomValues(new Uint32Array(1))[0] %
+          Math.min(8, stars.length)
+      ];
+    target = targetKey(star);
+    await update({ source, target, parent });
+    const id = await rpc("next", { wing_name: a.wing, parent_id: parent });
+    const result =
+      source === "DASCH"
+        ? await plates(id, hint, difficulty, prior?.selected, async (key) => {
+            if (!parent) {
+              const prior = await rpc("used_targets", { objects: [key] });
+              if (prior.length)
+                throw Object.assign(
+                  Error("DASCH target already used or in progress."),
+                  { duplicate: prior[0].id },
+                );
+            }
+            await update({ target: key });
+          })
+        : await curve(id, star, hint, prior, actual);
+    const {
       shard,
-      files: [],
+      files,
+      blind,
+      pass,
+      answer,
+      provenance,
       selection,
-      pass: r.pass,
-      blind: {
-        ...r.blind,
-        count: r.count,
-        span: r.span,
-        widthHours: r.widthHours,
-      },
-      answer: {
-        verdict:
-          kind === "calibration"
-            ? "transit"
-            : kind === "false-positive"
-              ? "no-transit"
-              : "uncertain",
-        period: star.period,
-        depth: star.depth,
-        duration: star.duration,
-      },
-      provenance: {
-        ...archive,
-        catalog: source === "TESS" ? toi : nasa,
-        record: star.record,
-        origin: r.origin,
-        span: r.span,
-        hint: {
-          ...(typeof hint === "object" ? hint : {}),
-          id: star.id,
-          source,
+      rationale,
+      gates,
+    } = result;
+    const failed = Object.keys(gates).filter((k) => !gates[k]);
+    const action = pass
+      ? "Ready for owner review."
+      : failed.map((k) => advice[k]).join(" ");
+    const report = {
+      hash: shard.hash,
+      passed: pass,
+      blind,
+      gates,
+      failed,
+      action,
+      selection,
+      rationale,
+      advisory:
+        "Selection is advisory. Unknown follow-up assignment requires independent verification.",
+      followup: a.rationale || null,
+      identityScan: "clean",
+      requiresVisualReview: files.length > 0,
+    };
+    answer.rubric = {
+      periodTolerance: 0.01,
+      depthTolerance: 0.5,
+      durationTolerance: 0.5,
+      adjacentSwaps: 1,
+      confidenceCap: 90,
+      control: ["calibration", "false-positive"].includes(actual),
+    };
+    stored = await upload(files);
+    saving = true;
+    const saved = await rpc("finish_curation", {
+      attempt: attempt_id,
+      builder_id: agent.id,
+      payload: { ...shard, parent, kind: actual },
+      secret_record: {
+        answer,
+        provenance: {
+          ...provenance,
+          blind,
+          retrieved: new Date().toISOString(),
         },
       },
-      rationale:
-        "Highest ranked of " +
-        stars.length +
-        " eligible signals. Verify scheduled follow-up, field contamination and portfolio diversity.",
+      build: { report, files: stored, source, difficulty },
+    });
+    if (saved.duplicate_of) {
+      await cleanup(stored);
+      return {
+        attempt_id,
+        source,
+        status: "duplicate",
+        saved: false,
+        duplicate_of: saved.duplicate_of,
+        action: "Already saved. Choose another target.",
+      };
+    }
+    check(saved.id === id, "Check curator status before retrying.");
+    return {
+      attempt_id,
+      id,
+      source,
+      difficulty,
+      batch,
+      status: pass ? "draft" : "rework",
+      saved: true,
+      report,
+    };
+  } catch (e) {
+    const detail = failure(e);
+    if (e.duplicate) {
+      await update({
+        state: "duplicate",
+        duplicate_of: e.duplicate,
+        source,
+        detail,
+      });
+      return {
+        attempt_id,
+        source,
+        status: "duplicate",
+        saved: false,
+        duplicate_of: e.duplicate,
+        action: detail,
+      };
+    }
+    const changed = await update({ state: "failed", source, detail }).catch(
+      () => null,
+    );
+    if (saving && changed?.length) await cleanup(stored);
+    if (!changed?.length)
+      return {
+        attempt_id,
+        status: "unknown",
+        action: "Check curator_status.v1 before retrying.",
+      };
+    return {
+      attempt_id,
+      source,
+      status: "failed",
+      saved: false,
+      action: detail,
+      ...(e.retry_after ? { retry_after: e.retry_after } : {}),
     };
   }
-  const {
-    shard,
-    files,
-    blind,
-    pass,
-    answer,
-    provenance,
-    selection,
-    rationale,
-  } = result;
-  const report = {
-    hash: shard.hash,
-    passed: pass,
-    blind,
-    selection,
-    rationale,
-    followup: a.rationale || null,
-    identityScan: "clean",
-    requiresVisualReview: files.length > 0,
-  };
-  if (!pass) return { status: "rework", report };
-  answer.rubric = {
-    periodTolerance: 0.01,
-    depthTolerance: 0.5,
-    durationTolerance: 0.5,
-    adjacentSwaps: 1,
-    confidenceCap: 90,
-    control: ["calibration", "false-positive"].includes(kind),
-  };
-  const stored = await upload(files);
-  await rpc("store_draft", {
-    builder_id: agent.id,
-    payload: { ...shard, parent, kind },
-    secret_record: {
-      answer,
-      provenance: { ...provenance, blind, retrieved: new Date().toISOString() },
-    },
-    build: { report, files: stored, source, difficulty: a.difficulty },
-  });
-  return { id, status: "draft", report };
 }

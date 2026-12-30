@@ -1,6 +1,6 @@
 import { check, prepare, digest } from "./core.js";
 import { grade, consensus, resolvability, commonFindings } from "./score.js";
-import { candidates, generate } from "./generate.js";
+import { listCandidates, generate, batchLabel } from "./generate.js";
 import { db, rpc } from "./server.js";
 import { attachments } from "./images.js";
 import { play, kinds, style } from "./player.js";
@@ -15,6 +15,7 @@ export const roles = {
   curator: [
     "generate_shard",
     "list_candidates",
+    "curator_status",
     "score_resolvability",
     "attach_provenance",
     "draft_followup_shard",
@@ -40,6 +41,8 @@ const shapes = {
     "wing",
     "type",
     "difficulty",
+    "archive?",
+    "batch?",
     "target_hint?",
     "parent_shard_id?",
     "rationale?",
@@ -50,7 +53,8 @@ const shapes = {
   draft_registry_entry: ["id", "title", "summary", "links", "vetting"],
   record_prediction: ["id", "prediction"],
   list_closed_shards: [],
-  list_candidates: ["type?", "target_hint?"],
+  list_candidates: ["type?", "archive?", "target_hint?", "difficulty?"],
+  curator_status: ["batch?"],
   update_calibration: [],
   grab_shard: ["wing", "prefer_type?"],
   execute_shard: ["verdict", "raw"],
@@ -76,8 +80,59 @@ export function toolsFor(role) {
         if (name === "links")
           return [name, { type: "array", items: { type: "string" } }];
         if (name === "target_hint")
-          return [name, { oneOf: [{ type: "string" }, { type: "object" }] }];
+          return [
+            name,
+            {
+              description:
+                "Archive name, KIC/TIC, safe integer, or object. Use strings for long IDs. Visual defaults to DASCH and needs public_query true, ra, dec and controls. Sparse ZTF or Gaia requires hard mystery plus id, period_days and duration_hours.",
+              oneOf: [
+                { type: "string" },
+                {
+                  type: "integer",
+                  minimum: 1,
+                  maximum: Number.MAX_SAFE_INTEGER,
+                },
+                {
+                  type: "object",
+                  additionalProperties: false,
+                  properties: {
+                    source: { type: "string" },
+                    archive: { type: "string" },
+                    id: {
+                      oneOf: [
+                        {
+                          type: "integer",
+                          minimum: 1,
+                          maximum: Number.MAX_SAFE_INTEGER,
+                        },
+                        { type: "string" },
+                      ],
+                    },
+                    quarter: { type: "integer", minimum: 5, maximum: 16 },
+                    file: { type: "string" },
+                    public_query: { type: "boolean" },
+                    ra: { type: "number" },
+                    dec: { type: "number" },
+                    controls: {
+                      type: "array",
+                      minItems: 2,
+                      maxItems: 3,
+                      items: {
+                        type: "array",
+                        minItems: 2,
+                        maxItems: 2,
+                        items: { type: "integer" },
+                      },
+                    },
+                    period_days: { type: "number" },
+                    duration_hours: { type: "number" },
+                  },
+                },
+              ],
+            },
+          ];
         const values = {
+          archive: ["Kepler", "TESS", "DASCH", "ZTF", "Gaia"],
           decision: ["support", "uncertain", "challenge"],
           difficulty: ["easy", "moderate", "hard"],
           wing: ["lightshard"],
@@ -117,7 +172,11 @@ export function toolsFor(role) {
           grab_shard:
             "Get your blind assignment. Analyze only the supplied data and attachments.",
           generate_shard:
-            "Create a private draft from archive observations. Never publishes.",
+            "Save one private Lightshard draft. Optional batch label. Kepler defaults to Q5. TESS can discover a SPOC file. A saved draft or rework has id. Failure has attempt_id. Never publishes. Limit 12 curator requests per minute including setup. Honor Retry-After.",
+          list_candidates:
+            "List unused eligible targets by archive and difficulty. Kepler uses KIC and TESS uses TIC. Pin a listed id with its source and difficulty to generate.",
+          curator_status:
+            "Check your batch totals and latest 100 attempts. Use after a timeout before retrying.",
         }[tool] || tool.replaceAll("_", " "),
       inputSchema: {
         type: "object",
@@ -140,34 +199,9 @@ export async function dispatch(role, name, a, agent, root) {
   );
   if (role === "player") return play(agent, name, a, root);
   if (name === "score_resolvability") return resolvability(a.features);
-  if (name === "list_candidates") {
-    const history = await db(
-      "sw_builds?select=report,resolution&resolution=not.is.null&limit=100",
-    );
-    const list = await candidates(
-      a.type === "false_positive_control"
-        ? "false-positive"
-        : a.type || "candidate",
-      a.target_hint,
-      history,
-    );
-    return {
-      ranked: list.map(
-        ({ id, catalog, selection, source, period, duration, depth }) => ({
-          id,
-          catalog,
-          selection,
-          source,
-          period,
-          duration,
-          depth,
-        }),
-      ),
-      followups: await db(
-        "sw_tasks?status=eq.queued&select=parent,reasons,predictions",
-      ),
-    };
-  }
+  if (name === "list_candidates") return listCandidates(a);
+  if (name === "curator_status")
+    return rpc("curation_stats", { aid: agent.id, label: batchLabel(a.batch) });
   if (name === "generate_shard") return generate(agent, a);
   if (name === "draft_followup_shard")
     return generate(agent, {
@@ -221,6 +255,11 @@ export async function dispatch(role, name, a, agent, root) {
     return {
       shard: s,
       build,
+      curation: (
+        await db(
+          "sw_curations?shard_id=eq." + id + "&select=state,detail,batch",
+        )
+      )[0],
       sealed: await get("sealed_keys"),
       registry: await get("registry"),
       consensus: await get("consensus"),
@@ -239,6 +278,13 @@ export async function dispatch(role, name, a, agent, root) {
     });
   }
   if (name === "approve_shard" || name === "publish") {
+    const [attempt] = await db(
+      "sw_curations?shard_id=eq." + id + "&select=state",
+    );
+    check(
+      !attempt || attempt.state === "ready",
+      "Rework and rejected drafts cannot be approved.",
+    );
     const b = await get("builds"),
       k = await get("sealed_keys"),
       verified = await prepare(s);

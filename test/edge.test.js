@@ -93,7 +93,8 @@ test("edge handlers reject anonymous writes and separate agent tools from owner 
     assert.equal((await post("agents", list)).status, 401);
     const tools = (await (await post("agents", list, secret)).json()).result
       .tools;
-    assert.equal(tools.length, 6);
+    assert.equal(tools.length, 7);
+    assert.ok(tools.some((t) => t.name === "curator_status.v1"));
     const approve = {
       name: "v1_publish",
       arguments: { id: "example-1", reason: "test role boundaries" },

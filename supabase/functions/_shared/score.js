@@ -13,11 +13,12 @@ export function resolvability(x) {
   const checks = {
     snr: x.snr >= 7 && x.snr <= 30,
     events: x.events >= 3,
-    binning: x.blindBLS === true,
+    binning: x.binning ?? null,
+    blindRecovery: x.blindBLS ?? null,
     flags: x.clear === true,
     bright: x.bright === true,
     archive: x.extension === true,
-    unassigned: x.noFollowup === true,
+    unassigned: x.noFollowup ?? null,
     ambiguous: x.midRange === true,
   };
   return {

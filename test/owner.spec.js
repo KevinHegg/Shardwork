@@ -62,6 +62,48 @@ for (const legacy of [true, false])
       }
       globalThis.fetch = async (path, opts) => {
         const row = opts.body && JSON.parse(opts.body);
+        if (path.endsWith("/rpc/sw_curation_stats")) {
+          const stats = {
+            attempted: 10,
+            generated: 9,
+            rework: 1,
+            ready: 8,
+            failed: 1,
+            approved: 0,
+            published: 0,
+            scheduled: 0,
+            duplicates: 0,
+            rejected: 0,
+            running: 0,
+          };
+          return Response.json({
+            totals: stats,
+            batches: ["Finch10"],
+            breakdown: [{ ...stats, source: "Kepler", difficulty: "easy" }],
+            recent: [
+              {
+                attempt_id: "fa28db14",
+                status: "failed",
+                source: "TESS",
+                kind: "candidate",
+                difficulty: "hard",
+                created_at: "2026-12-30",
+                curator: "Finch",
+                detail: "Check coverage.",
+              },
+              {
+                id: "lightshard-010",
+                status: "rework",
+                source: "Kepler",
+                kind: "calibration",
+                difficulty: "easy",
+                created_at: "2026-12-30",
+                curator: "Finch",
+                detail: "Check aliases.",
+              },
+            ],
+          });
+        }
         if (path.includes("sw_agent_log")) return Response.json([{}]);
         if (row?.nonce?.startsWith("used:")) {
           if (seen.has(row.nonce))
@@ -468,6 +510,7 @@ for (const legacy of [true, false])
         delete u.banned_until;
         // The new tab has no virtual authenticator and cannot request another passkey.
         const reopened = await context.newPage();
+        await reopened.setViewportSize({ width: 390, height: 842 });
         await reopened.addInitScript(() => {
           navigator.credentials.get = async () => {
             throw Error("Unexpected second passkey prompt");
@@ -479,6 +522,30 @@ for (const legacy of [true, false])
         await reopened.locator("#addCurator").click();
         await expect(reopened.locator("#out h2")).toHaveText("Finch is active");
         expect(activations).toBe(before + 1);
+        await reopened.locator("#curations").click();
+        await expect(reopened.locator("#out h2")).toHaveText(
+          "Curator dashboard",
+        );
+        await expect(reopened.locator("#out")).toContainText(
+          "Kepler · easy · 9 of 10 saved",
+        );
+        await reopened.getByLabel("Curator batch").selectOption("Finch10");
+        await expect(reopened.locator("#out p").first()).toContainText(
+          "Finch10",
+        );
+        await reopened
+          .getByLabel("Filter attempts by outcome")
+          .selectOption("rework");
+        await expect(reopened.locator(".runRow")).toHaveCount(1);
+        await expect(reopened.locator(".runRow")).toContainText(
+          "Check aliases.",
+        );
+        await expect(
+          reopened.getByRole("button", { name: "Copy 10-shard test prompt" }),
+        ).toBeVisible();
+        expect(
+          await reopened.evaluate(() => document.documentElement.scrollWidth),
+        ).toBe(390);
         await reopened.locator("#queue").click();
         await expect(reopened.locator("#out")).toContainText(
           "Drafts to review",

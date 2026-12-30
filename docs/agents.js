@@ -226,7 +226,18 @@ function queueView(data, heading, note, pre) {
   note.textContent =
     "Choose a shard to inspect its evidence. You decide what to approve and when to publish.";
   const groups = [
-    ["Drafts to review", data.drafts.filter((s) => s.status === "draft")],
+    [
+      "Drafts to review",
+      data.drafts.filter(
+        (s) =>
+          s.status === "draft" &&
+          (!s.sw_curations?.length || s.sw_curations[0].state === "ready"),
+      ),
+    ],
+    [
+      "Needs rework",
+      data.drafts.filter((s) => s.sw_curations?.[0]?.state === "rework"),
+    ],
     ["Approved", data.drafts.filter((s) => s.status === "approved")],
     ["Follow-ups for curators", data.followups],
     ["Candidate reports", data.registry],
@@ -281,7 +292,32 @@ function reviewActions(data) {
     for (const [k, v] of Object.entries(extra)) $("field-" + k).value = v;
     $("manage").scrollIntoView({ block: "start" });
   }
-  if (s.status === "draft")
+  if (data.curation) {
+    const state = data.curation.state;
+    if (state !== "ready") {
+      $("out").querySelector("h2").textContent =
+        s.id + " · " + (state === "rework" ? "Needs rework" : "Rejected");
+      $("out").querySelector("p").textContent =
+        "Approval blocked. " + (data.curation.detail || "");
+    }
+    if (s.status === "draft" && state !== "rejected")
+      actionButton("Reject draft", async () => {
+        if (
+          confirm(
+            "Reject " +
+              s.id +
+              " permanently? It will remain private and cannot be approved.",
+          )
+        )
+          await run(() => admin("reject_draft", { id: s.id }));
+      });
+    actionButton("Curator dashboard", () => dashboard(data.curation.batch));
+  }
+  if (
+    s.status === "draft" &&
+    (!data.curation || data.curation.state === "ready") &&
+    data.build?.report?.passed !== false
+  )
     actionButton("Open approval checklist", () =>
       fill("approve_shard", { hash: s.hash }),
     );
@@ -307,7 +343,8 @@ async function show(data) {
     ? "Save these eight recovery codes offline now. They appear only once. Then set up an authenticator under Authenticator and recovery."
     : "Keep this on your device. Never paste credentials into a conversation.";
   const pre = document.querySelector("pre");
-  if (data.drafts && data.portfolio)
+  if (data.breakdown && data.recent) curationView(data, pre);
+  else if (data.drafts && data.portfolio)
     queueView(
       data,
       $("out").querySelector("h2"),
@@ -375,7 +412,7 @@ async function admin(tool, args = {}, ready) {
 let registration,
   validUntil = 0;
 let pendingCurator = null;
-const firstTask = `Connect to Shardwork using your saved MCP credentials. Initialize, list tools and call whoami.v1. Stop unless you are an active curator with shard:generate and candidate:read. Never display credentials. Use your own Kepler and MAST access to screen targets, then list_candidates.v1 and shard.generate.v1 to make ONE private Lightshard calibration draft (wing lightshard, type calibration, difficulty moderate, target_hint with source Kepler, numeric ID as a string and quarter 5–16). Require blind recovery within 1% of the catalog period, 3 or more events, SNR at least 7 and at least 8% separation from the next distinct peak. Keep names and identifiers out of the blind prompt. Attach your independent checks and sources using attach_provenance.v1. If rework is returned, try another eligible target, up to five attempts total. Stop at the first saved draft. Report its ID, checks and any concerns. Do not solve, approve or publish. If blocked, report the tool and error code without secrets.`;
+const firstTask = `Connect to Shardwork using your saved MCP credentials. Initialize, list tools and call whoami.v1. Stop unless you are an active curator with shard:generate and candidate:read. Never display credentials. Use your own Kepler and MAST access to screen targets, then list_candidates.v1 and shard.generate.v1 to make ONE private Lightshard calibration draft (wing lightshard, type calibration, difficulty moderate, target_hint with source Kepler, numeric ID as a string and quarter 5–16). Require blind recovery within 1% of the catalog period, 3 or more events, SNR at least 7 and at least 8% separation from the next distinct peak. Keep names and identifiers out of the blind prompt. Attach your independent checks and sources using attach_provenance.v1. Use a short batch label. A saved rework has an ID but is blocked. Read report.failed and report.action. Stop at the first saved draft. Respect the 12 requests per minute limit including setup, and Retry-After. Report its ID, checks and any concerns. Do not solve, approve or publish. If blocked, report the tool and error code without secrets.`;
 $("curatorFamily").replaceChildren(
   ...Array.from($("family").options, (o) => new Option(o.text, o.value)),
 );
@@ -606,6 +643,196 @@ bind("peerQueue", async () => {
   }
   $("out").scrollIntoView({ block: "start" });
 });
+function dashboard(batch) {
+  return run(async () => ({
+    ...(await admin("curation_stats", batch ? { batch } : {})),
+    batch,
+  }));
+}
+$("curations").onclick = () => dashboard();
+function curationView(data, pre) {
+  const panel = $("credentialActions"),
+    totals = data.totals;
+  $("out").querySelector("h2").textContent = "Curator dashboard";
+  $("out").querySelector("p").textContent =
+    "Private · " +
+    (data.batch || "All batches") +
+    " · Updated " +
+    new Date().toLocaleTimeString();
+  pre.textContent = "";
+  const el = (parent, tag, text, cls) => {
+    const node = document.createElement(tag);
+    if (text !== null) node.textContent = text;
+    if (cls) node.className = cls;
+    parent.append(node);
+    return node;
+  };
+  const bar = el(panel, "div", null, "runTools"),
+    filter = el(bar, "select", null);
+  filter.setAttribute("aria-label", "Curator batch");
+  filter.add(new Option("All batches", ""));
+  for (const batch of data.batches) filter.add(new Option(batch, batch));
+  filter.value = data.batch || "";
+  filter.onchange = () => dashboard(filter.value);
+  el(bar, "button", "Refresh").onclick = () => dashboard(filter.value);
+  const labels = {
+    attempted: "Attempted",
+    generated: "Generated",
+    ready: "Ready",
+    rework: "Rework",
+    failed: "Failed",
+    duplicates: "Duplicates",
+    rejected: "Rejected",
+    approved: "Approved",
+    published: "Published",
+  };
+  function metrics(parent, counts) {
+    const grid = el(parent, "div", null, "metrics");
+    for (const [k, title] of Object.entries(labels)) {
+      const cell = el(
+        grid,
+        "div",
+        null,
+        counts[k] && ["rework", "failed", "rejected"].includes(k)
+          ? "attention"
+          : "",
+      );
+      el(cell, "strong", counts[k]);
+      cell.append(title);
+    }
+  }
+  metrics(panel, totals);
+  el(
+    panel,
+    "small",
+    totals.running +
+      " in progress · " +
+      totals.scheduled +
+      " scheduled. Generated includes rework and rejected drafts. Approved includes scheduled and published shards. Tracking began with the curator update.",
+  );
+  actionButton("Copy 10-shard test prompt", async () => {
+    const batch = "test-" + new Date().toISOString().replace(/[^0-9]/g, "");
+    await copyText(`Use the saved Shardwork MCP connection. Refresh tools and check whoami.v1. Stop unless you are an active curator with shard.generate.v1 and curator_status.v1. Never reveal credentials.
+Generate 10 distinct private Lightshard drafts. Use wing "lightshard", batch "${batch}" and omit target_hint on every shard.generate.v1 call. Use these archive, type and difficulty values.
+Kepler calibration — two easy and two moderate
+Kepler false_positive_control — one easy and one moderate
+Kepler candidate — one moderate and one hard
+TESS calibration — one easy
+TESS candidate — one moderate
+Send requests sequentially, at least 8 seconds apart, including setup and status. For 429 honor Retry-After or retry_after, otherwise wait 75 seconds. Count only saved, unique draft or rework IDs. Never retry a saved rework. Check curator_status.v1 for this batch after a timeout or unknown result before retrying. Stop if still uncertain. Replace failed or duplicate attempts with another target, using Kepler if TESS is unavailable. Report substitutions. Stop at 10 saved or 15 generation calls, whichever comes first.
+Reconcile with curator_status.v1 using the same batch. Report IDs, archive, difficulty, status, hashes, failed checks and recommended actions, plus failed attempts and duplicates. Never solve, approve or publish.`);
+    $("out").querySelector("p").textContent =
+      "Copied · " +
+      batch +
+      " · Paste into your curator’s chat, then tap Refresh here.";
+  });
+  const guide = el(panel, "details", null);
+  el(guide, "summary", "How to read a batch");
+  el(
+    guide,
+    "p",
+    "A ready draft still needs your review. Rework is private and cannot be approved. Inspect it to see which checks failed. A failed attempt or duplicate adds no new draft.",
+  );
+  el(
+    guide,
+    "p",
+    "Each curator gets 12 requests per minute including setup and status checks. Follow the server’s retry delay. If none is given after a rate limit, wait 75 seconds.",
+  );
+  if (!totals.attempted) {
+    el(panel, "h3", "No attempts recorded yet");
+    el(
+      panel,
+      "small",
+      "Ask your curator to generate a private batch, then tap Refresh.",
+    );
+    return;
+  }
+  el(panel, "h3", "Archive and difficulty");
+  for (const row of data.breakdown) {
+    const d = el(panel, "details", null);
+    el(
+      d,
+      "summary",
+      row.source +
+        " · " +
+        row.difficulty +
+        " · " +
+        row.generated +
+        " of " +
+        row.attempted +
+        " saved",
+    );
+    metrics(d, row);
+  }
+  el(panel, "h3", "Recent attempts · " + data.recent.length);
+  const status = el(panel, "select", null);
+  status.setAttribute("aria-label", "Filter attempts by outcome");
+  const titles = {
+    ready: "Ready for review",
+    rework: "Needs rework",
+    failed: "Generation failed",
+    duplicate: "Duplicate",
+    rejected: "Rejected",
+    approved: "Approved",
+    published: "Published",
+    scheduled: "Scheduled",
+    interrupted: "Interrupted",
+    running: "In progress",
+  };
+  status.add(new Option("All outcomes", ""));
+  for (const k of new Set(data.recent.map((r) => r.status)))
+    status.add(new Option(titles[k] || k, k));
+  const list = el(panel, "div", null);
+  const render = () => {
+    list.replaceChildren();
+    for (const item of data.recent.filter(
+      (r) => !status.value || r.status === status.value,
+    )) {
+      const row = el(list, "div", null, "runRow");
+      el(
+        row,
+        "strong",
+        (item.id || "Attempt " + item.attempt_id.slice(0, 8)) +
+          " · " +
+          titles[item.status],
+        ["rework", "failed", "rejected", "interrupted"].includes(item.status)
+          ? "attention"
+          : "",
+      );
+      el(
+        row,
+        "span",
+        [item.source, item.difficulty, item.kind.replaceAll("_", " ")].join(
+          " · ",
+        ),
+      );
+      el(
+        row,
+        "small",
+        [item.curator, item.batch, new Date(item.created_at).toLocaleString()]
+          .filter(Boolean)
+          .join(" · "),
+      );
+      if (
+        item.detail &&
+        !["ready", "approved", "scheduled", "published", "rejected"].includes(
+          item.status,
+        )
+      )
+        el(row, "span", item.detail);
+      if (item.duplicate_of)
+        el(row, "small", "Previously saved as " + item.duplicate_of);
+      if (item.id)
+        el(
+          row,
+          "button",
+          item.status === "ready" ? "Review" : "Inspect",
+        ).onclick = () => run(() => admin("review", { id: item.id }));
+    }
+  };
+  status.onchange = render;
+  render();
+}
 bind("queue", () => admin("queue"));
 bind("setup", async () => {
   const f = await call("/auth/v1/factors", {
@@ -800,7 +1027,7 @@ try {
     $("login").hidden = false;
     $("status").textContent = "Sign in to continue";
     enableFaceID($("faceID"), $("faceNote"), () => {
-      location.replace("./agents.html?owner=1&v=research1");
+      location.replace("./agents.html?owner=1&v=curation2");
     });
   }
 }

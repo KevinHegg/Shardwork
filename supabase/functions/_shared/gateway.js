@@ -57,8 +57,8 @@ function admit(group, cap) {
   }
   return ++row.n <= cap;
 }
-function limited(rest, id = null) {
-  const after = 61 - (Math.floor(Date.now() / 1000) % 60);
+function limited(rest, id = null, wait) {
+  const after = wait || 61 - (Math.floor(Date.now() / 1000) % 60);
   const message = "Rate limited. Retry after " + after + " seconds.";
   const result = response(
     rest
@@ -311,7 +311,7 @@ export async function handler(req) {
           ? msg.params.protocolVersion
           : "2025-11-25",
         capabilities: { tools: {} },
-        serverInfo: { name: "shardwork", version: "1.2.0" },
+        serverInfo: { name: "shardwork", version: "1.3.0" },
       };
     else if (tool === "notifications/initialized") notification = true;
     else if (tool === "ping") data = {};
@@ -337,6 +337,14 @@ export async function handler(req) {
         "Check tool arguments",
       );
       const payload = await dispatch(role, name, args, agent, root);
+      if (role === "curator" && payload.attempt_id) {
+        summary = {
+          ...summary,
+          attempt_id: payload.attempt_id,
+          generation: payload.status,
+        };
+        target = payload.id || payload.duplicate_of || "";
+      }
       const { images = [], ...out } = payload;
       data = {
         content: [
@@ -398,6 +406,10 @@ export async function handler(req) {
             : 'Bearer error="invalid_token"',
       );
       return result;
+    }
+    if (e.retry_after && role === "curator") {
+      await log("denied").catch(() => {});
+      return limited(rest, id, e.retry_after);
     }
     const message =
       e instanceof Error &&
