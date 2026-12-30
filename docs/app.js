@@ -46,6 +46,12 @@ function help() {
   );
 }
 $("#close").onclick = () => dialog.close();
+dialog.addEventListener("close", () => {
+  const current = new URL(location.href);
+  current.searchParams.delete("owner");
+  if (location.search !== current.search)
+    history.replaceState(null, "", current);
+});
 $("#help").onclick = help;
 function route() {
   let page = ["log", "registry"].includes(location.hash.slice(1))
@@ -119,14 +125,24 @@ async function api(path, body, auth = true) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await r.json().catch(() => null);
-  check(
-    r.ok,
-    data?.error_description ||
-      data?.msg ||
-      data?.error ||
-      data?.message ||
-      "Connection failed. Please try again.",
-  );
+  if (!r.ok) {
+    const err = new Error(
+      data?.error_description ||
+        data?.msg ||
+        data?.error ||
+        data?.message ||
+        "Connection failed. Please try again.",
+    );
+    err.status = r.status;
+    err.code = data?.error_code || data?.code;
+    const retry = r.headers.get("Retry-After");
+    err.retryMs = retry
+      ? /^\d+$/.test(retry)
+        ? Number(retry) * 1000
+        : Date.parse(retry) - Date.now()
+      : 0;
+    throw err;
+  }
   return data;
 }
 const call = (action, args = {}) =>
@@ -143,6 +159,90 @@ function remember(v) {
   if (session) sessionStorage.setItem("sw", JSON.stringify(session));
   else sessionStorage.removeItem("sw");
 }
+// Keep timing hints only. The provider's project-wide budget is authoritative.
+const hour = 3600000,
+  minute = 60000,
+  timingKey = "shardwork:link-times";
+let retryTimer;
+function linkTimes() {
+  const now = Date.now();
+  try {
+    const saved = JSON.parse(localStorage.getItem(timingKey) || "{}");
+    return {
+      sent: saved.sent
+        .filter((t) => Number.isFinite(t) && t > now - hour && t <= now)
+        .slice(-2),
+      pause: saved.pause > now && saved.pause <= now + hour ? saved.pause : 0,
+      limited:
+        saved.limited > now - hour && saved.limited <= now ? saved.limited : 0,
+    };
+  } catch {
+    return { sent: [], pause: 0, limited: 0 };
+  }
+}
+function noteDelivery(sent, retry) {
+  const times = linkTimes(),
+    now = Date.now();
+  if (sent) {
+    times.sent.push(now);
+    times.sent = times.sent.slice(-2);
+    times.limited = 0;
+  } else times.limited = now;
+  times.pause = now + Math.max(minute, Math.min(hour, retry || 0));
+  try {
+    localStorage.setItem(timingKey, JSON.stringify(times));
+  } catch {}
+  return times;
+}
+const clock = (t) =>
+  new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+function showTiming(form, send, times = linkTimes()) {
+  clearTimeout(retryTimer);
+  const message = form.querySelector("p"),
+    last = times.sent.at(-1);
+  const knownPair = times.sent.length === 2;
+  const until = Math.max(
+    times.pause || 0,
+    (last || 0) + minute,
+    knownPair ? times.sent[0] + hour : 0,
+  );
+  if (times.limited || knownPair) {
+    const retryAt = knownPair
+      ? until
+      : times.pause > times.limited + minute
+        ? times.pause
+        : 0;
+    message.textContent =
+      "Shardwork can send two sign-in emails per hour across the whole project. " +
+      (times.limited ? "No new email was sent. " : "") +
+      (retryAt
+        ? "Try once after " +
+          clock(Math.ceil(retryAt / minute) * minute) +
+          " local time. "
+        : "Wait until an hour after your most recent sign-in email before trying again. ") +
+      "If you already opened the link, continue in the tab it opened.";
+  } else if (last) {
+    message.textContent =
+      "A link was requested at " +
+      clock(last) +
+      ". Check your inbox first. If you’ve already opened it, use the tab it opened.";
+  }
+  const tick = () => {
+    if (!form.isConnected || !dialog.open) return;
+    const seconds = Math.ceil((until - Date.now()) / 1000);
+    send.disabled = seconds > 0;
+    send.textContent =
+      seconds > 0
+        ? "Sending paused"
+        : times.limited || last
+          ? "Request another link"
+          : "Send sign-in link";
+    if (seconds > 0)
+      retryTimer = setTimeout(tick, Math.min(1000, seconds * 1000));
+  };
+  tick();
+}
+
 const setupURL = "./agents.html?owner=1";
 const setupLink =
   '<a class="passkeyLink" href="' + setupURL + '">Set up Face ID</a>';
@@ -181,15 +281,29 @@ async function login(ownerSetup = false, expired = false) {
       ? '<p role="alert">That link expired or was already used. If you’re signed in in another tab, continue there. Otherwise request a new link.</p>'
       : "") +
       (owner
-        ? "<p>First, sign in with your owner email. Open the email link in Safari, then choose <strong>Set up Face ID</strong> in the tab it opens.</p>"
+        ? "<p>Open this page in Safari first. If you see a compass at the bottom right, tap it. Request one email, then open the newest link in Safari. Finish Face ID setup in the tab it opens.</p>"
         : "<p>We’ll email you a one-time sign-in link. Email is limited to the pilot team.</p>") +
       '<form id="auth"><label>Email address<input type="email" required autocomplete="email" autocapitalize="none" placeholder="you@example.com"></label><button>Send sign-in link</button><p role="alert"></p></form>',
   );
   const form = $("#auth"),
     email = $("#auth input"),
     send = $("#auth button");
+  showTiming(form, send);
   form.onsubmit = async (e) => {
     e.preventDefault();
+    if (send.disabled) return;
+    const recent = linkTimes();
+    if (
+      Math.max(
+        recent.pause,
+        (recent.sent.at(-1) || 0) + minute,
+        recent.sent.length === 2 ? recent.sent[0] + hour : 0,
+      ) > Date.now()
+    ) {
+      showTiming(form, send, recent);
+      return;
+    }
+    clearTimeout(retryTimer);
     send.disabled = true;
     const address = email.value.trim();
     try {
@@ -199,6 +313,7 @@ async function login(ownerSetup = false, expired = false) {
         { email: address, create_user: true },
         false,
       );
+      noteDelivery(true);
       if (!form.isConnected || !dialog.open) return;
       modal(
         "Check your email",
@@ -207,19 +322,23 @@ async function login(ownerSetup = false, expired = false) {
           "</strong>.</p>" +
           "<p>Open the newest email and tap its sign-in or confirmation link. Finish in the tab that opens. There’s no code to enter.</p>" +
           (owner
-            ? "<p>On iPhone, open the link in Safari and tap <strong>Set up Face ID</strong>. If your mail app opens links inside the app, press and hold the link first and choose your browser.</p>"
+            ? "<p>On iPhone, open the link in Safari and choose <strong>Create passkey with Face ID</strong>. If you see the signed-in screen, choose <strong>Set up Face ID</strong>.</p>"
             : "") +
           '<button id="restart">Change email or request another link</button>',
       );
       $("#restart").onclick = () => login(owner);
     } catch (err) {
-      form.querySelector("p").textContent = /rate limit|too many/i.test(
-        err.message,
-      )
-        ? "Email limit reached. Check for a recent unused link, or wait before trying again."
-        : err.message;
-    } finally {
-      send.disabled = false;
+      if (
+        err.status === 429 ||
+        err.code === "over_email_send_rate_limit" ||
+        /rate limit|too many/i.test(err.message)
+      ) {
+        const times = noteDelivery(false, err.retryMs);
+        if (form.isConnected) showTiming(form, send, times);
+      } else {
+        form.querySelector("p").textContent = err.message;
+        send.disabled = false;
+      }
     }
   };
 }
@@ -712,55 +831,77 @@ window.onresize = () => {
   sky();
   if (shard?.format === "curve") plot(shard.data);
 };
-try {
-  if (live) {
-    const params = new URLSearchParams(location.hash.slice(1));
-    const query = new URLSearchParams(location.search);
-    const ownerSetup = query.get("owner") === "1";
-    const failed =
-      params.has("error") ||
-      params.has("error_code") ||
-      query.has("error") ||
-      query.has("error_code");
-    const returned = params.has("access_token") && !failed;
-    if (returned || failed || ownerSetup) {
-      window.history.replaceState(
-        null,
-        "",
-        location.pathname + "?shard=research",
-      );
-    }
-    if (returned) remember(Object.fromEntries(params));
-    else session = JSON.parse(sessionStorage.getItem("sw") || "null");
-    if (session && session.expires_at < Date.now() / 1000 + 60) {
-      try {
-        remember(
-          await api(
-            "/auth/v1/token?grant_type=refresh_token",
-            { refresh_token: session.refresh_token },
-            false,
-          ),
+async function startApp() {
+  try {
+    if (live) {
+      const params = new URLSearchParams(location.hash.slice(1));
+      const query = new URLSearchParams(location.search);
+      const ownerSetup = query.get("owner") === "1";
+      const failed =
+        params.has("error") ||
+        params.has("error_code") ||
+        query.has("error") ||
+        query.has("error_code");
+      const returned = params.has("access_token") && !failed;
+      if (returned || failed || ownerSetup) {
+        window.history.replaceState(
+          null,
+          "",
+          location.pathname +
+            (ownerSetup ? "?owner=1&shard=research" : "?shard=research"),
         );
-      } catch {
-        remember(null);
       }
-    }
-    if (returned || ownerSetup) {
-      if (session) {
+      if (returned) remember(Object.fromEntries(params));
+      else session = JSON.parse(sessionStorage.getItem("sw") || "null");
+      if (session && session.expires_at < Date.now() / 1000 + 60) {
         try {
-          const user = await api("/auth/v1/user");
-          if (!user?.email_confirmed_at) remember(null);
+          remember(
+            await api(
+              "/auth/v1/token?grant_type=refresh_token",
+              { refresh_token: session.refresh_token },
+              false,
+            ),
+          );
         } catch {
           remember(null);
         }
       }
-      if (session && returned) signedIn();
-      else await login(ownerSetup, !session && returned);
-    } else if (failed) await login(false, true);
+      if (returned || ownerSetup) {
+        if (session) {
+          try {
+            const user = await api("/auth/v1/user");
+            if (!user?.email_confirmed_at) remember(null);
+          } catch (err) {
+            if ([401, 403].includes(err.status)) remember(null);
+            else {
+              modal(
+                "Check your connection",
+                '<p>We couldn’t verify your session. Keep this tab open and retry without sending another email.</p><button id="retryVerification">Try again</button>',
+              );
+              $("#retryVerification").onclick = () =>
+                location.replace("./?owner=1");
+              return;
+            }
+          }
+        }
+        if (session && returned) {
+          const state = await call("setup_status").catch(() => null);
+          if (state?.needs_enrollment === true) {
+            location.replace(setupURL);
+            return;
+          }
+          signedIn();
+        } else if (session && ownerSetup) {
+          location.replace(setupURL);
+          return;
+        } else await login(ownerSetup, !session && returned);
+      } else if (failed) await login(false, true);
+    }
+    await init();
+  } catch (err) {
+    $("#question").textContent = "Could not load the shard";
+    $("#notice").textContent = err.message;
+    $("#work").hidden = $("#plot").hidden = true;
   }
-  await init();
-} catch (err) {
-  $("#question").textContent = "Could not load the shard";
-  $("#notice").textContent = err.message;
-  $("#work").hidden = $("#plot").hidden = true;
 }
+await startApp();

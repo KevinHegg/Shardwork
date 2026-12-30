@@ -106,6 +106,13 @@ for (const legacy of [true, false])
             sent++;
             return route.fulfill({ json: {} });
           }
+          if (
+            url.origin === origin &&
+            file === "intake" &&
+            route.request().postDataJSON()?.action === "setup_status"
+          ) {
+            return route.fulfill({ json: { needs_enrollment: !legacy } });
+          }
           if (url.origin === origin && file === "intake")
             return route.fulfill({
               json: { shard: null, history: [], entries: [] },
@@ -129,7 +136,9 @@ for (const legacy of [true, false])
           origin +
             "/Shardwork/#access_token=mock&expires_in=3600&type=magiclink",
         );
-        await page.getByRole("link", { name: "Set up Face ID" }).click();
+        if (legacy)
+          await page.getByRole("link", { name: "Set up Face ID" }).click();
+        await expect(page).toHaveURL(/agents.html\?owner=1/);
         await expect(page.locator("#player")).toBeHidden();
         await expect(page.locator("#enroll")).toBeEnabled();
         expect(page.url()).not.toContain("access_token");

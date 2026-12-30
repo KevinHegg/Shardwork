@@ -199,3 +199,43 @@ test("a used link has a clear retry path even with no research round", async ({
   ).toBeVisible();
   expect(page.url()).not.toContain("error_code");
 });
+
+test("mail quota message survives re-opening and blocks fast retries", async ({
+  page,
+}) => {
+  const headers = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Expose-Headers": "Retry-After",
+    "Retry-After": "1800",
+  };
+  let calls = 0;
+  await page.route("https://*.supabase.co/**", async (route) => {
+    if (route.request().url().includes("/auth/v1/otp")) {
+      calls++;
+      return route.fulfill({
+        status: 429,
+        headers,
+        json: {
+          error_code: "over_email_send_rate_limit",
+          msg: "email rate limit exceeded",
+        },
+      });
+    }
+    return route.fulfill({
+      headers,
+      json: { shard: null, history: [], entries: [] },
+    });
+  });
+  await page.goto("http://127.0.0.1:4173/?owner=1");
+  await page.getByLabel("Email address").fill("owner@example.invalid");
+  await page.locator("#auth button").click();
+  await expect(page.locator("#auth")).toContainText("No new email was sent");
+  await expect(page.locator("#auth")).toContainText("Try once after");
+  await expect(page.locator("#auth button")).toBeDisabled();
+  await page.reload();
+  await expect(page.locator("#auth button")).toBeDisabled();
+  expect(
+    await page.evaluate(() => localStorage.getItem("shardwork:link-times")),
+  ).not.toContain("@");
+  expect(calls).toBe(1);
+});

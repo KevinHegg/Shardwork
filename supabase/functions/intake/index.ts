@@ -1,12 +1,32 @@
 import { digest, parse, check, prepare } from "../_shared/core.js";
 import { attachments } from "../_shared/images.js";
-import { read, response, user, rpc, db } from "../_shared/server.js";
+import { read, response, identity, rpc, db } from "../_shared/server.js";
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return response({});
   if (req.method !== "POST") return response({}, 405);
   try {
     const { action, id, raw, model, family } = await read(req);
-    const uid = await user(req);
+    const account = await identity(req);
+    const uid = account?.id ?? null;
+    // Use only the verified session identity. A supplied address cannot probe enrollment.
+    if (action === "setup_status") {
+      if (
+        !uid ||
+        !account.email ||
+        !account.email_confirmed_at ||
+        account.is_anonymous
+      )
+        return response({ error: "Verified sign-in required" }, 401);
+      const hash = await digest(account.email.trim().toLowerCase());
+      const [pending] = await db(
+        "sw_root?select=owner_id&id=eq.1&passkey=is.null&owner_email_hash=eq." +
+          hash,
+      );
+      return response({
+        needs_enrollment:
+          !!pending && (!pending.owner_id || pending.owner_id === uid),
+      });
+    }
     async function home() {
       const data = await rpc("home", { uid });
       const s = data.shard;

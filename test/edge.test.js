@@ -7,6 +7,8 @@ import { randomUUID } from "node:crypto";
 
 // Run the actual edge handlers against in-memory app secrets and a fake data API.
 test("edge handlers reject anonymous writes and separate agent tools from owner actions", async () => {
+  const ownerHash = await digest("owner@example.invalid");
+  let hasPasskey = false;
   const root = { signing: randomUUID() + randomUUID() };
   const agent = {
     id: randomUUID(),
@@ -36,10 +38,34 @@ test("edge handlers reject anonymous writes and separate agent tools from owner 
   const s = await practice();
   globalThis.fetch = async (url, options) => {
     const value = options.body ? JSON.parse(options.body) : null;
+    if (url.includes("/sw_root?select=")) {
+      assert.ok(
+        url.includes("select=owner_id") && url.includes("passkey=is.null"),
+      );
+      return Response.json(
+        !hasPasskey && url.endsWith("eq." + ownerHash)
+          ? [{ owner_id: null }]
+          : [],
+      );
+    }
     if (url.includes("/sw_root?")) return Response.json([root]);
     if (url.includes("/sw_agents?")) return Response.json([agent]);
     if (url.endsWith("sw_limit")) return Response.json(true);
-    if (url.endsWith("auth/v1/user")) return Response.json({ id: "player" });
+    if (url.endsWith("auth/v1/user")) {
+      if (options.headers.authorization === "Bearer owner-session")
+        return Response.json({
+          id: "owner",
+          email: "Owner@example.invalid",
+          email_confirmed_at: "verified",
+        });
+      if (options.headers.authorization === "Bearer other-session")
+        return Response.json({
+          id: "other",
+          email: "other@example.invalid",
+          email_confirmed_at: "verified",
+        });
+      return Response.json({ id: "player" });
+    }
     if (url.endsWith("/sw_agent_log")) {
       logs.push(value);
       return Response.json([]);
@@ -92,6 +118,14 @@ test("edge handlers reject anonymous writes and separate agent tools from owner 
     agent.status = "revoked";
     assert.equal((await post("agents", list, secret)).status, 401);
     await import("../supabase/functions/intake/index.ts");
+    const status = { action: "setup_status", email: "owner@example.invalid" };
+    assert.equal((await post("intake", status)).status, 401);
+    assert.equal((await post("intake", status, "unverified")).status, 401);
+    const setup = async (token) => (await post("intake", status, token)).json();
+    assert.deepEqual(await setup("other-session"), { needs_enrollment: false });
+    assert.deepEqual(await setup("owner-session"), { needs_enrollment: true });
+    hasPasskey = true;
+    assert.deepEqual(await setup("owner-session"), { needs_enrollment: false });
     const body = {
       action: "submit",
       id: s.id,
