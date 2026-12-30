@@ -161,6 +161,7 @@ function remember(v) {
 }
 // Keep timing hints only. The provider's project-wide budget is authoritative.
 const hour = 3600000,
+  day = 24 * hour,
   minute = 60000,
   timingKey = "shardwork:link-times";
 let retryTimer;
@@ -171,10 +172,12 @@ function linkTimes() {
     return {
       sent: saved.sent
         .filter((t) => Number.isFinite(t) && t > now - hour && t <= now)
-        .slice(-2),
-      pause: saved.pause > now && saved.pause <= now + hour ? saved.pause : 0,
+        .slice(-1),
+      pause: saved.pause > now && saved.pause <= now + day ? saved.pause : 0,
       limited:
-        saved.limited > now - hour && saved.limited <= now ? saved.limited : 0,
+        saved.limited <= now && saved.pause > now && saved.pause <= now + day
+          ? saved.limited
+          : 0,
     };
   } catch {
     return { sent: [], pause: 0, limited: 0 };
@@ -184,11 +187,10 @@ function noteDelivery(sent, retry) {
   const times = linkTimes(),
     now = Date.now();
   if (sent) {
-    times.sent.push(now);
-    times.sent = times.sent.slice(-2);
+    times.sent = [now];
     times.limited = 0;
   } else times.limited = now;
-  times.pause = now + Math.max(minute, Math.min(hour, retry || 0));
+  times.pause = now + Math.max(minute, Math.min(day, retry || 0));
   try {
     localStorage.setItem(timingKey, JSON.stringify(times));
   } catch {}
@@ -200,26 +202,21 @@ function showTiming(form, send, times = linkTimes()) {
   clearTimeout(retryTimer);
   const message = form.querySelector("p"),
     last = times.sent.at(-1);
-  const knownPair = times.sent.length === 2;
-  const until = Math.max(
-    times.pause || 0,
-    (last || 0) + minute,
-    knownPair ? times.sent[0] + hour : 0,
-  );
-  if (times.limited || knownPair) {
-    const retryAt = knownPair
-      ? until
-      : times.pause > times.limited + minute
-        ? times.pause
-        : 0;
+  const until = Math.max(times.pause, (last || 0) + minute);
+  if (times.limited) {
+    const retryAt = times.pause > times.limited + minute ? times.pause : 0;
     message.textContent =
-      "Shardwork can send two sign-in emails per hour across the whole project. " +
-      (times.limited ? "No new email was sent. " : "") +
+      "Sign-in email limit reached. No new email was sent. " +
       (retryAt
         ? "Try once after " +
-          clock(Math.ceil(retryAt / minute) * minute) +
+          new Date(Math.ceil(retryAt / minute) * minute).toLocaleString([], {
+            month: "short",
+            day: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+          }) +
           " local time. "
-        : "Wait until an hour after your most recent sign-in email before trying again. ") +
+        : "Check for a recent unused link or wait before trying again. ") +
       "If you already opened the link, continue in the tab it opened.";
   } else if (last) {
     message.textContent =
@@ -282,7 +279,7 @@ async function login(ownerSetup = false, expired = false) {
       : "") +
       (owner
         ? "<p>Open this page in Safari first. If you see a compass at the bottom right, tap it. Request one email, then open the newest link in Safari. Finish Face ID setup in the tab it opens.</p>"
-        : "<p>We’ll email you a one-time sign-in link. Email is limited to the pilot team.</p>") +
+        : "<p>Email sign-in is in beta. Open the newest one-time link and continue in that tab.</p>") +
       '<form id="auth"><label>Email address<input type="email" required autocomplete="email" autocapitalize="none" placeholder="you@example.com"></label><button>Send sign-in link</button><p role="alert"></p></form>',
   );
   const form = $("#auth"),
@@ -294,11 +291,7 @@ async function login(ownerSetup = false, expired = false) {
     if (send.disabled) return;
     const recent = linkTimes();
     if (
-      Math.max(
-        recent.pause,
-        (recent.sent.at(-1) || 0) + minute,
-        recent.sent.length === 2 ? recent.sent[0] + hour : 0,
-      ) > Date.now()
+      Math.max(recent.pause, (recent.sent.at(-1) || 0) + minute) > Date.now()
     ) {
       showTiming(form, send, recent);
       return;

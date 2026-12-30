@@ -239,3 +239,39 @@ test("mail quota message survives re-opening and blocks fast retries", async ({
   ).not.toContain("@");
   expect(calls).toBe(1);
 });
+
+test("delivery limits come from Auth, including after two earlier requests", async ({
+  page,
+}) => {
+  let requests = 0;
+  await page.route("https://*.supabase.co/**", async (route) => {
+    const otp = route.request().url().includes("/auth/v1/otp");
+    if (otp) requests++;
+    return route.fulfill({
+      headers: { "Access-Control-Allow-Origin": "*" },
+      json: otp ? {} : { shard: null, history: [], entries: [] },
+    });
+  });
+  await page.goto("http://127.0.0.1:4173/?owner=1");
+  await page.evaluate(() => {
+    const now = Date.now();
+    localStorage.setItem(
+      "shardwork:link-times",
+      JSON.stringify({
+        sent: [now - 180000, now - 90000],
+        pause: now - 30000,
+        limited: 0,
+      }),
+    );
+  });
+  await page.reload();
+  await expect(page.locator("#auth button")).toBeEnabled();
+  await page.getByLabel("Email address").fill("owner@example.invalid");
+  await page.locator("#auth button").click();
+  await expect(page.locator("dialog")).toContainText("Check your email");
+  await page.locator("#restart").click();
+  await expect(page.locator("#auth button")).toBeDisabled();
+  await page.reload();
+  await expect(page.locator("#auth button")).toBeDisabled();
+  expect(requests).toBe(1);
+});
