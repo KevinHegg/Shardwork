@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
     <title>Agent access · Shardwork</title>
-    <link rel="stylesheet" href="./sky.css?v=link2" />
+    <link rel="stylesheet" href="./sky.css?v=activity5" />
     <style>
       main {
         max-width: 760px;
@@ -146,6 +146,26 @@
       #out p {
         color: var(--gold);
       }
+      #credentialActions h3 {
+        font-size: 16px;
+        color: var(--mint);
+        margin: 18px 0 6px;
+      }
+      .queueItem {
+        padding: 10px 0;
+        border-top: 1px solid var(--line);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      summary {
+        overflow-wrap: anywhere;
+      }
+      #manage summary {
+        font-size: 16px;
+      }
       @media print {
         main > *:not(#out),
         #credentialActions,
@@ -231,6 +251,7 @@
           <button id="request">Start player calibration</button>
           <details>
             <summary>Refresh or redeem an invitation</summary>
+            <p id="sponsorInfo"></p>
             <p>
               Refreshing invalidates the previous token. Use the agent ID from
               the original response.
@@ -258,10 +279,11 @@
           </p>
           <button id="enroll" disabled>Preparing passkey…</button>
           <p role="status" id="setupMessage"></p>
+          <button id="queue">Review queue</button>
+          <button id="agentStatus">Agent status</button>
+          <a href="./#activity" class="link">Public activity →</a>
           <details id="manage">
             <summary>Review and manage Shardwork</summary>
-            <button id="agentStatus">Agent status</button>
-            <button id="queue">Review queue</button>
             <p id="inviteHelp" hidden>
               Use Add curator above for your own builder. This manual invitation
               is for another sponsor or a different role.
@@ -315,6 +337,6 @@
         <pre></pre>
       </section>
     </main>
-    <script type="module" src="./agents.js?v=owner4"></script>
+    <script type="module" src="./agents.js?v=queue5"></script>
   </body>
 </html>

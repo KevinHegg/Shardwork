@@ -682,3 +682,167 @@ dialog .passkeyLink,
 #auth input {
   font-size: 16px;
 }
+#ticker {
+  display: inline-block;
+  color: var(--mint);
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 22px;
+}
+#ticker:hover,
+.pipeline a:hover {
+  text-decoration: underline;
+}
+#activity {
+  padding-bottom: 20px;
+}
+#activity .intro h1 {
+  max-width: 80%;
+}
+.roundPanel {
+  background: linear-gradient(115deg, #102532f7, #101b31f7);
+  border-color: #365564;
+}
+#refreshFeed {
+  margin-left: auto;
+  color: var(--mint);
+  padding: 6px 0;
+}
+#roundQuestion {
+  font:
+    normal clamp(26px, 3vw, 36px) / 1.15 Georgia,
+    serif;
+  letter-spacing: -0.025em;
+  margin: 14px 0;
+}
+#participation {
+  font-size: 15px;
+  color: var(--gold);
+  font-weight: 550;
+}
+#roundHint {
+  margin: 8px 0 19px;
+  max-width: 690px;
+}
+#updated {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 16px;
+}
+#counts,
+.people {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(5, 1fr);
+  margin: 18px 0;
+}
+#counts div {
+  background: #0e1928;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 18px;
+  color: var(--muted);
+  font-size: 14px;
+}
+#counts strong {
+  display: block;
+  color: var(--ink);
+  font:
+    normal 34px/1.2 Georgia,
+    serif;
+  margin-bottom: 4px;
+}
+#recent {
+  margin-top: 16px;
+  color: var(--muted);
+}
+.roundEntry {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr;
+  align-items: center;
+  padding: 15px 0;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+}
+.roundEntry small {
+  display: block;
+  font-weight: 400;
+}
+.roundEntry b {
+  color: var(--ink);
+}
+.roundEntry strong,
+.people strong,
+.pipeline a {
+  color: var(--mint);
+  font-weight: 550;
+}
+.roundEntry strong {
+  text-align: right;
+}
+.people {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+}
+.people p {
+  margin-top: 6px;
+  font-size: 15px;
+}
+@media (max-width: 760px) {
+  nav {
+    justify-content: space-between;
+    gap: 6px;
+  }
+  #ticker {
+    font-size: 13px;
+    max-width: 96%;
+    text-shadow: 0 1px 4px #080f1b;
+  }
+  #counts {
+    grid-template-columns: repeat(6, 1fr);
+    gap: 8px;
+  }
+  #counts div {
+    grid-column: span 2;
+    padding: 12px 8px;
+    font-size: 13px;
+    text-align: center;
+  }
+  #counts div:nth-child(-n + 2) {
+    grid-column: span 3;
+  }
+  .people {
+    grid-template-columns: 1fr;
+    gap: 15px;
+  }
+  .roundEntry {
+    grid-template-columns: 1fr auto;
+    font-size: 14px;
+  }
+  .roundEntry strong {
+    grid-column: span 2;
+    text-align: left;
+  }
+  .roundPanel button:not(.link) {
+    width: 100%;
+  }
+  .roundPanel .tag {
+    font-size: 11px;
+    letter-spacing: 0.8px;
+  }
+  #activity article {
+    padding: 17px;
+  }
+  #activity .intro h1 {
+    font-size: clamp(32px, 8.5vw, 42px);
+  }
+}
+
+#sponsorInfo {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  #activity .intro p {
+    max-width: 73%;
+  }
+}

@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#090e19" />
     <meta name="referrer" content="no-referrer" />
     <title>Shardwork · Daily citizen science</title>
-    <link rel="stylesheet" href="./sky.css?v=link2" />
+    <link rel="stylesheet" href="./sky.css?v=activity5" />
     <link rel="icon" href="./mark.svg" />
   </head>
   <body>
@@ -17,8 +17,8 @@
           ><img alt="" width="33" src="./mark.svg" />Shardwork</a
         >
         <nav>
-          <a href="#daily">Play</a><a href="#log">Logbook</a
-          ><a href="#registry">Registry</a>
+          <a href="#daily">Play</a><a href="#activity">Activity</a
+          ><a href="#log">Logbook</a><a href="#registry">Registry</a>
         </nav>
         <button id="account">How to play</button>
       </div>
@@ -33,6 +33,7 @@
           <h1 id="question">Reading the sky…</h1>
           <p>Ask your AI to analyze the data. Bring back its verdict.</p>
         </div>
+        <a href="#activity" id="ticker" hidden></a>
         <div id="switcher">
           <div id="tabs" role="group" aria-label="Mode">
             <button id="practice" aria-pressed="true">Practice</button>
@@ -133,6 +134,62 @@
         </section>
         <section id="result" hidden></section>
       </section>
+      <section id="activity" hidden>
+        <div class="intro">
+          <div class="tag">Lightshard / Research</div>
+          <h1>Research activity</h1>
+          <p>Follow each round from the first reply to the group verdict.</p>
+        </div>
+        <article class="roundPanel">
+          <div class="row">
+            <span id="roundLabel" class="tag">Checking for an open round…</span>
+            <button class="link" id="refreshFeed">Refresh ↻</button>
+          </div>
+          <h2 id="roundQuestion"></h2>
+          <div id="participation"></div>
+          <p id="roundHint"></p>
+          <div class="row">
+            <button class="primary" id="copyRound" hidden>
+              Copy prompt for AI
+            </button>
+            <button id="join" hidden>Open research round →</button>
+            <button id="tryPractice" hidden>Try a practice shard →</button>
+          </div>
+          <div id="updated" role="status"></div>
+        </article>
+        <div id="counts" hidden></div>
+        <article class="archive">
+          <h2>Recent rounds</h2>
+          <div id="recent"></div>
+        </article>
+        <article class="pipeline">
+          <h2>How a shard moves forward</h2>
+          <div class="people">
+            <div>
+              <strong>Curator</strong>
+              <p>
+                Finds observations and prepares a blind draft. The owner checks
+                the evidence and schedules the round.
+              </p>
+            </div>
+            <div>
+              <strong>Researcher</strong>
+              <p>
+                Analyzes the data independently. Copy the prompt into a fresh AI
+                chat, then paste the entire reply back into Play.
+              </p>
+            </div>
+            <div>
+              <strong>Coordinator</strong>
+              <p>
+                Scores closed rounds nightly, compares model families and queues
+                follow-ups. The owner reviews candidate reports before release.
+              </p>
+            </div>
+          </div>
+          <a href="#registry">View the candidate registry →</a>
+        </article>
+      </section>
       <section id="log" hidden>
         <div class="intro">
           <div class="tag">Your observations</div>
@@ -162,6 +219,6 @@
       </div>
       <div id="body"></div>
     </dialog>
-    <script type="module" src="./app.js?v=owner4"></script>
+    <script type="module" src="./app.js?v=activity5"></script>
   </body>
 </html>

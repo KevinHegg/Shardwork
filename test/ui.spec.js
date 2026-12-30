@@ -275,3 +275,77 @@ test("delivery limits come from Auth, including after two earlier requests", asy
   await expect(page.locator("#auth button")).toBeDisabled();
   expect(requests).toBe(1);
 });
+test("Activity copies only the open prompt, preserves edits and shows closed results", async ({
+  page,
+  context,
+}) => {
+  const { prepare } = await import("../docs/core.js");
+  const { readFileSync } = await import("node:fs");
+  const rows = JSON.parse(readFileSync("docs/beta.json"));
+  const s = {
+    ...(await prepare(rows[1])),
+    closes: new Date(Date.now() + 3600000).toISOString(),
+  };
+  const activity = {
+    as_of: new Date().toISOString(),
+    current: { id: s.id, replies: 1, families: 1, verdict: "sealed" },
+    replies: 1,
+    scheduled: 6,
+    awaiting: 0,
+    scored: 0,
+    followups: 0,
+    recent: [],
+  };
+  await page.route("https://*.supabase.co/**", (r) =>
+    r.fulfill({
+      json: {
+        shard: activity.current ? s : null,
+        history: [],
+        entries: [],
+        activity,
+      },
+      headers: { "Access-Control-Allow-Origin": "*" },
+    }),
+  );
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("http://127.0.0.1:4173/#activity");
+  await expect(page.locator("#participation")).toContainText(
+    "1 reply · 1 model family",
+  );
+  await expect(page.locator("#recent")).toContainText("No rounds");
+  await expect(page.locator("#activity")).not.toContainText("eclipsing-binary");
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+    await page.screenshot({
+      path: "/tmp/act" + width + ".png",
+      fullPage: true,
+    });
+  }
+  await page.click("#copyRound");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    s.prompt,
+  );
+  await page.click("#join");
+  await expect(page.locator("#mode")).toHaveText("Research");
+  await page.fill("#raw", "Draft reply");
+  await page.click('a[href="#activity"]');
+  activity.recent = [
+    {
+      ...activity.current,
+      closes: new Date().toISOString(),
+      scored: true,
+      verdict: "uncertain",
+      followup: true,
+    },
+  ];
+  activity.current = null;
+  await page.click("#refreshFeed");
+  await expect(page.locator("#copyRound")).toBeHidden();
+  await expect(page.locator("#recent")).toContainText("uncertain");
+  await expect(page.locator("#recent")).toContainText("Follow-up queued");
+  await page.click('a[href="#daily"]');
+  await expect(page.locator("#raw")).toHaveValue("Draft reply");
+});

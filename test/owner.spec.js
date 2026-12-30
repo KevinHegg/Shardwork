@@ -70,6 +70,16 @@ for (const legacy of [true, false])
             },
           ]);
         }
+        if (path.includes("sw_shards?status=in."))
+          return Response.json([
+            { id: "lightshard-010", status: "draft", kind: "calibration" },
+          ]);
+        if (
+          path.includes("sw_shards?select=") ||
+          path.includes("sw_registry?") ||
+          path.includes("sw_tasks?")
+        )
+          return Response.json([]);
         if (path.includes("sw_agents?select=")) {
           expect(path).not.toMatch(/invite|sponsor|\*/);
           return Response.json(agent ? [agent] : []);
@@ -78,6 +88,8 @@ for (const legacy of [true, false])
       };
       const dispatch = async (role, tool, a) => {
         executed++;
+        if (a.id === "lightshard-010")
+          return { shard: { id: a.id, status: "draft", hash: "abc" } };
         return { reviewed: a.id };
       };
       const handle = (msg) =>
@@ -297,6 +309,18 @@ for (const legacy of [true, false])
           await expect(out).not.toContainText(invitation.hash);
           await expect(out).not.toContainText("test-only-minted");
         }
+        await page.locator("#queue").click();
+        await expect(page.locator("#out")).toContainText(
+          "Drafts to review · 1",
+        );
+        await page.getByRole("button", { name: "Review", exact: true }).click();
+        await page
+          .getByRole("button", { name: "Open approval checklist" })
+          .click();
+        await expect(page.locator("#field-id")).toHaveValue("lightshard-010");
+        await expect(page.locator("#field-hash")).toHaveValue("abc");
+        await expect(page.locator("#field-selection")).not.toBeChecked();
+        expect(executed).toBe(2);
         expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
       } finally {
         globalThis.fetch = realFetch;

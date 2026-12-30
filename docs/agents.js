@@ -26,11 +26,17 @@ const call = async (path, body) => {
   return value;
 };
 const clear = () => {
+  if (pendingCurator && !$("retryCurator").hidden) {
+    $("addCurator").hidden = false;
+    for (const input of $("customize").querySelectorAll("input,select"))
+      input.disabled = false;
+  }
   pendingCurator = null;
   $("retryCurator").hidden = true;
   for (const href of urls) URL.revokeObjectURL(href);
   urls = [];
   $("out").hidden = true;
+
   $("credentialActions").replaceChildren();
   $("invite").value = "";
   $("montage").replaceChildren();
@@ -103,6 +109,20 @@ function displayAccess(data, heading, note, pre) {
       ),
       ...(data.invitations.length ? [] : ["No invitations."]),
     ].join("\n\n");
+    for (const agent of data.agents.filter(
+      (a) => a.role === "curator" && a.status === "active",
+    )) {
+      actionButton("New token for " + agent.name, async () => {
+        if (
+          !confirm(
+            "Replace this curator’s token? The old token will stop working.",
+          )
+        )
+          return;
+        const issued = await access("refresh", { id: agent.id });
+        await show(issued);
+      });
+    }
   } else if (data.invite && data.invited) {
     const { name, model, family, role, sponsor } = data.invited;
     heading.textContent = "Invitation ready";
@@ -150,7 +170,7 @@ function displayAccess(data, heading, note, pre) {
       note.textContent =
         "Token copied. Use the connector’s private credential form, then clear this result.";
     }).classList.add("primary");
-    if (data.curator) {
+    if (data.role === "curator") {
       actionButton("Copy first task", async () => {
         await navigator.clipboard.writeText(firstTask);
         note.textContent =
@@ -188,6 +208,81 @@ function displayAccess(data, heading, note, pre) {
     });
   }
 }
+function queueView(data, heading, note, pre) {
+  const container = $("credentialActions");
+  heading.textContent = "Review queue";
+  note.textContent =
+    "Choose a shard to inspect its evidence. Approval and scheduling each require your passkey.";
+  const groups = [
+    ["Drafts to review", data.drafts.filter((s) => s.status === "draft")],
+    ["Approved", data.drafts.filter((s) => s.status === "approved")],
+    ["Follow-ups for curators", data.followups],
+    ["Candidate reports", data.registry],
+  ];
+  for (const [title, items] of groups) {
+    const h = document.createElement("h3");
+    h.textContent = title + " · " + items.length;
+    container.append(h);
+    for (const item of items) {
+      const id = item.id && item.kind ? item.id : item.parent || item.shard_id;
+      if (!id) continue;
+      const row = document.createElement("div"),
+        b = document.createElement("button");
+      row.className = "queueItem";
+      b.textContent = "Review";
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          await run(() => admin("review", { id }));
+        } finally {
+          b.disabled = false;
+        }
+      };
+      row.append([id, item.kind || item.title].filter(Boolean).join(" · "), b);
+      container.append(row);
+    }
+  }
+  const scheduled = data.portfolio
+    .filter((s) => Date.parse(s.opens) > Date.now())
+    .sort((a, b) => Date.parse(a.opens) - Date.parse(b.opens));
+  const h = document.createElement("h3");
+  h.textContent = "Upcoming in the latest 14 slots";
+  container.append(h);
+  pre.textContent =
+    scheduled
+      .map((s) => s.id + " · " + new Date(s.opens).toLocaleString())
+      .join("\n") || "No upcoming rounds.";
+  if (data.followups.length)
+    pre.textContent +=
+      "\n\nFollow-up evidence\n" + JSON.stringify(data.followups, null, 2);
+}
+function reviewActions(data) {
+  const s = data.shard;
+  $("out").querySelector("h2").textContent = s.id + " · " + s.status;
+  $("out").querySelector("p").textContent =
+    "Review the complete private record below. Opening a form will not change the shard.";
+  function fill(tool, extra) {
+    $("owner").open = $("manage").open = true;
+    $("action").value = tool;
+    $("action").onchange();
+    $("field-id").value = s.id;
+    for (const [k, v] of Object.entries(extra)) $("field-" + k).value = v;
+    $("manage").scrollIntoView({ block: "start" });
+  }
+  if (s.status === "draft")
+    actionButton("Open approval checklist", () =>
+      fill("approve_shard", { hash: s.hash }),
+    );
+  if (s.status === "approved" && !data.build?.training_class)
+    actionButton("Choose start time", () => fill("publish", { hash: s.hash }));
+  if (data.registry && !data.registry.approved_at)
+    actionButton("Review release checklist", () =>
+      fill("approve_registry_entry", { revision: data.registry.revision }),
+    );
+  if (s.status === "scored")
+    actionButton("Record outcome", () => fill("record_resolution", {}));
+  actionButton("Return to queue", () => run(() => admin("queue")));
+}
 async function show(data) {
   if (!data) return;
   clear();
@@ -200,7 +295,14 @@ async function show(data) {
     ? "Save these eight recovery codes offline now. They appear only once. Then set up an authenticator under Authenticator and recovery."
     : "Keep this on your device. Never paste credentials into a conversation.";
   const pre = document.querySelector("pre");
-  if (data.token || data.invitations || (data.invite && data.invited))
+  if (data.drafts && data.portfolio)
+    queueView(
+      data,
+      $("out").querySelector("h2"),
+      $("out").querySelector("p"),
+      pre,
+    );
+  else if (data.token || data.invitations || (data.invite && data.invited))
     displayAccess(
       data,
       $("out").querySelector("h2"),
@@ -211,6 +313,7 @@ async function show(data) {
     pre.textContent = data.print_once
       ? data.print_once.join("\n")
       : JSON.stringify(data, null, 2);
+  if (data.shard?.status) reviewActions(data);
   if (data.agent) $("agent").value = data.agent;
   for (const file of data.images || []) {
     const blob = await (await fetch(file.url, { cache: "no-store" })).blob();
@@ -442,7 +545,7 @@ async function prepareEnrollment() {
     button.textContent = "Retry setup";
     if (e.message === "Check passkey enrollment") {
       ownerDashboard();
-      $("manage").open = true;
+      $("manage").open = false;
       $("setupMessage").textContent =
         "Passkey registered. Confirm owner actions with your device.";
     }
@@ -572,6 +675,12 @@ $("action").onchange = () => {
     l.textContent =
       checks[k] ||
       {
+        id: $("action").value === "revoke" ? "Agent ID" : "Shard ID",
+        role: "Role",
+        family: "Model family",
+        name: "Agent name",
+        model: "Exact model and version",
+        sponsor: "Sponsor ID",
         hash: "Full reviewed SHA-256",
         opens: "Start in local time",
         training_class: "Use exclusively for training?",
@@ -618,6 +727,7 @@ if (setupMode) {
 try {
   u = await call("/auth/v1/user");
   check(u.email_confirmed_at, "Verify email");
+  $("sponsorInfo").textContent = "Sponsor ID · " + u.id;
   $("controls").hidden = false;
   $("status").textContent = statusText();
   if (setupMode) $("owner").open = true;

@@ -54,7 +54,7 @@ dialog.addEventListener("close", () => {
 });
 $("#help").onclick = help;
 function route() {
-  let page = ["log", "registry"].includes(location.hash.slice(1))
+  let page = ["log", "registry", "activity"].includes(location.hash.slice(1))
     ? location.hash.slice(1)
     : "daily";
   for (let a of document.querySelectorAll("nav a")) {
@@ -62,22 +62,24 @@ function route() {
     a.classList.toggle("active", active);
     $(a.hash).hidden = !active;
   }
+  if (page === "activity" && feed && Date.now() - feedTime > 30000)
+    refreshFeed();
   if (page === "daily" && shard?.format === "curve") plot(shard.data);
   window.scrollTo(0, 0);
 }
 window.onhashchange = route;
-function viewPrompt() {
+function viewPrompt(prompt = shard.prompt) {
   modal(
     "Complete prompt",
     '<textarea readonly aria-label="Full prompt" style="height:55vh"></textarea><button id="select">Select all</button>',
   );
-  $("#body textarea").value = shard.prompt;
+  $("#body textarea").value = prompt;
   $("#select").onclick = () => {
     $("#body textarea").focus();
     $("#body textarea").select();
   };
 }
-$("#preview").onclick = viewPrompt;
+$("#preview").onclick = () => viewPrompt();
 $("#copy").onclick = async () => {
   try {
     await navigator.clipboard.writeText(shard.prompt);
@@ -547,6 +549,7 @@ $("#submit").onsubmit = async (e) => {
       };
       historyRows = [row, ...practiceRows()].slice(0, 150);
       localStorage.setItem("sw-demo", JSON.stringify(historyRows));
+      if (feed) renderFeed(feed);
       $("#raw").value = "";
       $("#model").value = "";
       showResult(row);
@@ -560,6 +563,7 @@ $("#submit").onsubmit = async (e) => {
       check(model && family, "Enter the model and select its family.");
       const res = await call("submit", { raw, model, family, id: shard.id });
       liveRows = res.history;
+      if (res.activity) renderFeed(res.activity);
       if (ticket !== generation) return;
       historyRows = res.history;
       showResult(historyRows.find((r) => r.shard_id === shard.id));
@@ -764,6 +768,167 @@ $("#practice").onclick = () => {
 $("#research").onclick = () => {
   if (practiceMode) jump(-1);
 };
+let feed,
+  feedTime = 0,
+  polling = false;
+const countText = (n, word, plural = word + "s") =>
+  n.toLocaleString() + " " + (n === 1 ? word : plural);
+const roundTime = (value) =>
+  new Date(value).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+function renderFeed(value) {
+  feed = value;
+  feedTime = Date.now();
+  const round = value?.current,
+    current = round && round.id === openShard?.id ? openShard : null;
+  const closed = Date.parse(current?.closes) <= Date.now();
+  const eligible =
+    current &&
+    !closed &&
+    !liveRows.some((r) => r.shard_id === current.id) &&
+    !practiceRows().some((r) => r.shard_id === current.id);
+  $("#ticker").hidden = !value;
+  $("#roundLabel").textContent = current
+    ? "Open · " + current.id
+    : value
+      ? "Between rounds"
+      : "Activity unavailable";
+  $("#roundQuestion").textContent =
+    current?.question ||
+    (value ? "No round open right now" : "We couldn’t load the research feed.");
+  $("#participation").textContent = current
+    ? countText(round.replies, "reply", "replies") +
+      " · " +
+      countText(round.families, "model family", "model families") +
+      " · Closes " +
+      roundTime(current.closes)
+    : "";
+  $("#roundHint").textContent = current
+    ? eligible
+      ? "Use a fresh AI chat. Sign in to submit one independent reply. Verdicts stay sealed until closing."
+      : "This round is closed or you’ve already worked on this shard. You can still follow the results."
+    : value?.next_open
+      ? "Next round opens " + roundTime(value.next_open) + "."
+      : "You can still explore the practice collection.";
+  $("#join").hidden = !current;
+  $("#copyRound").hidden = !eligible;
+  $("#tryPractice").hidden = !!current;
+  $("#counts").hidden = !value;
+  $("#recent").textContent = value
+    ? "No rounds have closed yet. Group verdicts appear after scoring."
+    : "Refresh to check again.";
+  $("#updated").textContent = value
+    ? "Updated " +
+      new Date(value.as_of).toLocaleTimeString() +
+      " · Checks every minute"
+    : "";
+  if (!value) return;
+  $("#ticker").textContent =
+    (current
+      ? "Open now · " +
+        current.id +
+        " · " +
+        countText(round.replies, "research reply", "research replies")
+      : "Research activity") + " →";
+  $("#counts").innerHTML = [
+    [value.replies, "Total replies"],
+    [value.scheduled, "Scheduled"],
+    [value.awaiting, "To score"],
+    [value.scored, "Scored"],
+    [value.followups, "Follow-ups"],
+  ]
+    .map(
+      ([n, label]) =>
+        "<div><strong>" + html(n) + "</strong>" + label + "</div>",
+    )
+    .join("");
+  if (value.recent.length)
+    $("#recent").innerHTML = value.recent
+      .map((r) => {
+        const outcome = !r.scored
+          ? "Awaiting scoring"
+          : !r.replies
+            ? "No replies"
+            : r.verdict || "Scored";
+        return (
+          '<div class="roundEntry"><div><b>' +
+          html(r.id) +
+          "</b><small>" +
+          html(roundTime(r.closes)) +
+          "</small></div><div>" +
+          html(countText(r.replies, "reply", "replies")) +
+          "<small>" +
+          html(countText(r.families, "family", "families")) +
+          "</small></div><strong>" +
+          html(outcome) +
+          (r.followup ? "<small>Follow-up queued</small>" : "") +
+          "</strong></div>"
+        );
+      })
+      .join("");
+  $("#join").onclick = () => jump(-1);
+  $("#copyRound").onclick = async () => {
+    if (
+      !eligible ||
+      current !== openShard ||
+      Date.parse(current.closes) <= Date.now()
+    )
+      return refreshFeed();
+    try {
+      await navigator.clipboard.writeText(current.prompt);
+      $("#updated").textContent =
+        current.format === "plates"
+          ? "Copied. Open the round to save and attach the images."
+          : "Copied. Paste into a fresh AI chat, then open the round to return the reply.";
+    } catch {
+      viewPrompt(current.prompt);
+      $("#select").click();
+    }
+  };
+}
+async function refreshFeed() {
+  if (!live || polling) return;
+  polling = true;
+  $("#refreshFeed").disabled = true;
+  try {
+    const data = await api("/functions/v1/intake", { action: "home" }, false);
+    check(data.activity, "Missing activity");
+    if (data.shard)
+      check(
+        (await digest(data.shard.data)) === data.shard.hash,
+        "Invalid daily data",
+      );
+    openShard = data.shard ? plateLinks(data.shard) : null;
+    available = true;
+    entries = data.entries;
+    renderFeed(data.activity);
+    logbook();
+  } catch {
+    $("#updated").textContent =
+      "Update failed. " +
+      (feed
+        ? "Showing the last counts from " + roundTime(feed.as_of) + "."
+        : "Try again shortly.");
+    if (openShard && Date.parse(openShard.closes) <= Date.now()) {
+      $("#copyRound").hidden = $("#join").hidden = $("#ticker").hidden = true;
+      $("#roundLabel").textContent = "Last round ended";
+    }
+  } finally {
+    polling = false;
+    $("#refreshFeed").disabled = false;
+  }
+}
+$("#refreshFeed").onclick = refreshFeed;
+$("#tryPractice").onclick = () => jump(0);
+const refreshVisible = () => {
+  if (!document.hidden && location.hash === "#activity") refreshFeed();
+};
+document.addEventListener("visibilitychange", refreshVisible);
+setInterval(refreshVisible, 60000);
 async function init() {
   $("#research").disabled = true;
   const requested = new URLSearchParams(location.search)
@@ -801,6 +966,7 @@ async function init() {
   } else if (live)
     $("#notice").textContent =
       "Live feed unavailable. Practice is available on this device.";
+  renderFeed(data?.activity);
   if (requested === "research") {
     await choose(openShard ? -1 : selected);
     if (!openShard)
