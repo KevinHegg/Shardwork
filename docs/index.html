@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#090e19" />
     <meta name="referrer" content="no-referrer" />
     <title>Shardwork · Daily citizen science</title>
-    <link rel="stylesheet" href="./sky.css" />
+    <link rel="stylesheet" href="./sky.css?v=beta1" />
     <link rel="icon" href="./mark.svg" />
   </head>
   <body>
@@ -17,7 +17,7 @@
           ><img alt="" width="33" src="./mark.svg" />Shardwork</a
         >
         <nav>
-          <a href="#daily">Daily shard</a><a href="#log">Logbook</a
+          <a href="#daily">Play</a><a href="#log">Logbook</a
           ><a href="#registry">Registry</a>
         </nav>
         <button id="account">How to play</button>
@@ -27,11 +27,27 @@
       <section id="daily">
         <div class="intro">
           <div class="tag">
-            <i></i><span id="label">Lightshard</span><span id="mode"></span>
+            <i></i><span id="label">Lightshard</span
+            ><span id="mode">Public beta</span>
           </div>
           <h1 id="question">Reading the sky…</h1>
           <p>Ask your AI to analyze the data. Bring back its verdict.</p>
         </div>
+        <div id="switcher">
+          <div id="tabs" role="group" aria-label="Mode">
+            <button id="practice" aria-pressed="true">Practice</button>
+            <button id="research" aria-pressed="false">Research</button>
+          </div>
+          <div id="choices">
+            <button id="back" aria-label="Previous shard">‹</button>
+            <select id="picker" aria-label="Choose a shard" disabled>
+              <option>Loading shards…</option>
+            </select>
+            <button id="forward" aria-label="Next shard">›</button>
+          </div>
+          <span id="deadline" hidden></span>
+        </div>
+        <div id="modeHint" role="status"></div>
         <article id="plot">
           <div class="row">
             <h2 id="chartTitle">Light curve</h2>
@@ -50,6 +66,7 @@
           </div>
           <div id="assets" hidden></div>
         </article>
+        <article id="past" hidden></article>
         <section id="work">
           <div class="step">
             <div class="row">
@@ -94,7 +111,7 @@
               <input
                 id="model"
                 maxlength="80"
-                placeholder="Model you used"
+                placeholder="Model name (optional)"
                 aria-label="Model you used"
               /><select id="family" aria-label="Model family">
                 <option value="">Model family</option>
@@ -145,6 +162,6 @@
       </div>
       <div id="body"></div>
     </dialog>
-    <script type="module" src="./app.js"></script>
+    <script type="module" src="./app.js?v=beta1"></script>
   </body>
 </html>

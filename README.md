@@ -2,6 +2,12 @@
 
 A daily citizen-science game. Give your preferred AI an anonymous observation, submit the structured reply, then compare independent results after the round closes. Lightshard launches with stellar light curves and photographic plates. The text format reserves a path for Inkshard.
 
+## [Play the public beta](https://kevinhegg.github.io/Shardwork/)
+
+Practice includes all seven anonymized pilot shards and a separate [simulated demo](https://kevinhegg.github.io/Shardwork/?shard=demo). Pick a shard, paste the prompt into an AI chat and bring the complete reply back. Repeat with another model for a comparison. The last 150 practice runs stay in that browser. The images in 003 and 005 can be downloaded and attached if a model cannot fetch them.
+
+[Research](https://kevinhegg.github.io/Shardwork/?shard=research) follows one 24-hour slot per shard. Research email access is limited during the pilot. Only the first signed-in submission per player and shard counts. To keep first impressions independent, the interface blocks research submissions for a shard already practiced in this browser. This cannot detect prior exposure across devices. The beta is for testing and does not establish scientific validity.
+
 ## Run locally
 
 Use Node 24+ and Python 3. The static player has no runtime package dependencies.
@@ -12,7 +18,7 @@ npm start
 # Open http://localhost:4173
 ```
 
-Without live configuration the app starts in **practice mode**. It generates a deterministic simulated light curve. Copy the prompt to a fresh AI session or use **Try an example**. The log stays in local storage. Practice has no discovery credit.
+The app opens in **practice mode**. The demo generates a deterministic simulated light curve. Copy the prompt to a fresh AI session or use **Try an example** in the demo. The log stays in local storage. Practice has no discovery credit.
 
 ```sh
 npm test
@@ -46,4 +52,4 @@ The import regenerates blind prompts, strips ancillary PNG chunks, names cutouts
 
 ## Operations
 
-See [moderation and scoring](OPERATIONS.md). The default build publishes no shards or registry entries. The software does not send reports to astronomical services. A transit-like consensus is a candidate for review, never confirmation of a planet.
+See [moderation and scoring](OPERATIONS.md). The owner approved the seven anonymized pilot shards. Registry publication remains a separate decision. The software does not send reports to astronomical services. A transit-like consensus is a candidate for review, never confirmation of a planet.

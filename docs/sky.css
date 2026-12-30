@@ -492,3 +492,172 @@ dialog input {
     width: 100%;
   }
 }
+#daily .intro {
+  padding-block: 40px 30px;
+}
+#switcher,
+#tabs,
+#choices {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#switcher {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+#tabs,
+#choices {
+  border: 1px solid #354456;
+  border-radius: 12px;
+  background: #0e1828ee;
+  gap: 3px;
+  padding: 4px;
+}
+#tabs button,
+#choices button,
+#picker {
+  border: none;
+  background: none;
+  padding: 9px 20px;
+  color: #b3c2d7;
+  white-space: nowrap;
+}
+#tabs button[aria-pressed="true"] {
+  background: var(--mint);
+  color: #092423;
+}
+#choices button {
+  font-size: 24px;
+  width: 40px;
+  height: 39px;
+  padding: 0;
+}
+#picker {
+  font-size: 16px;
+  padding: 7px 12px;
+  color: #edf6ff;
+  background-color: #112034;
+  border-radius: 7px;
+  min-width: 180px;
+  cursor: pointer;
+}
+#modeHint,
+#deadline {
+  font-size: 14px;
+  color: #b5c7d9;
+}
+#modeHint {
+  margin: 12px 0 19px;
+}
+#deadline {
+  color: var(--gold);
+}
+.compare h3 {
+  font-size: 16px;
+  font-weight: 560;
+  margin: 0 0 10px;
+}
+.compare {
+  min-width: 0;
+  margin: 5px 0 10px;
+}
+.scroller {
+  overflow-x: auto;
+  max-width: 100%;
+  border-radius: 8px;
+  margin-bottom: 7px;
+}
+.compare table {
+  width: 100%;
+  font-size: 14px;
+  text-align: left;
+  border-collapse: collapse;
+}
+.compare th,
+.compare td {
+  padding: 10px 14px;
+  white-space: nowrap;
+  background: #0b1423;
+  border-bottom: 1px solid var(--line);
+}
+.compare th {
+  color: var(--muted);
+  font-weight: 500;
+}
+.compare td:first-child,
+.compare th:first-child {
+  position: sticky;
+  left: 0;
+  background: #142235;
+  color: var(--mint);
+  white-space: normal;
+  min-width: 96px;
+  max-width: 210px;
+  overflow-wrap: anywhere;
+}
+details summary {
+  cursor: pointer;
+  color: var(--mint);
+  margin-top: 16px;
+}
+#assets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+}
+.epoch {
+  min-width: 0;
+  text-align: center;
+  padding: 4px 0;
+}
+.epoch button {
+  border-radius: 10px;
+  padding: 0;
+  overflow: hidden;
+  display: block;
+  width: 100%;
+  margin-bottom: 7px;
+}
+#assets img,
+.full {
+  width: 100%;
+  display: block;
+}
+.full {
+  margin-top: 15px;
+}
+.epoch a {
+  font-size: 14px;
+}
+#log article,
+#result {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  #daily .intro {
+    padding-block: 26px 22px;
+  }
+  #tabs,
+  #choices {
+    width: 100%;
+  }
+  #tabs button {
+    flex: 1;
+  }
+  #choices select {
+    flex: 1;
+    min-width: 0;
+  }
+  #modeHint {
+    margin: 10px 0 14px;
+    font-size: 13px;
+  }
+  .compare th,
+  .compare td {
+    padding: 9px 10px;
+    font-size: 13px;
+  }
+  #assets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

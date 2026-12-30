@@ -1,10 +1,26 @@
 import { parse, streak, check, digest } from "./core.js";
-import { practice, example } from "./practice.js";
-import { url, publishable } from "./config.js";
+import { example } from "./practice.js";
+import { url, publishable } from "./config.js?v=beta1";
+import {
+  loadPractice,
+  shortId,
+  describe,
+  comparisonTable,
+  assetURL,
+  plateLinks,
+} from "./beta.js";
 import { plot, sky } from "./art.js";
 const $ = (s) => document.querySelector(s),
   dialog = $("dialog"),
   live = !!(url && publishable);
+let catalog = [],
+  openShard = null,
+  generation = 0,
+  available = false;
+const demo = () => shard?.id === "practice-01";
+const practiceRows = () => JSON.parse(localStorage.getItem("sw-demo") || "[]");
+const drafts = new Map();
+const matching = () => historyRows.filter((r) => r.shard_id === shard.id);
 let shard,
   historyRows = [],
   liveRows = [],
@@ -26,7 +42,7 @@ function modal(title, markup) {
 function help() {
   modal(
     "How to play",
-    "<p>Each day brings a question and a set of anonymous observations. Copy the prompt into a fresh AI conversation. For a plate comparison, attach the images in order.</p><p>Paste the entire reply back here. Give your model’s name and family for live runs. Never include personal details or credentials.</p><p>Other players’ answers stay hidden until closing. Known controls measure accuracy for each model you use. Independent model families must agree before a candidate can advance for human review.</p><p>Practice uses simulated data and stays on this device. Only live runs can earn credit.</p>",
+    "<p>Practice is open to everyone. Choose any of seven real, anonymized data sets or start with the simulated demo. Copy the prompt into a fresh AI conversation. For a plate comparison, attach the images in order.</p><p>Paste the entire reply back here. Give your model’s name and family for live runs. Never include personal details or credentials.</p><p>Other players’ answers stay hidden until closing. Known controls measure accuracy for each model you use. Independent model families must agree before a candidate can advance for human review.</p><p>Practice runs stay in this browser and can be repeated. The research round accepts one blind verdict per signed-in player. Use a fresh chat and only submit to research if you have not already practiced on that shard.</p>",
   );
 }
 $("#close").onclick = () => dialog.close();
@@ -145,7 +161,7 @@ async function login() {
   }
   modal(
     "Sign in",
-    '<p>We’ll email a one-time code and a sign-in link.</p><form id="auth"><input type="email" required autocomplete="email" placeholder="Email address" aria-label="Email address"><input hidden inputmode="numeric" autocomplete="one-time-code" placeholder="Email code" aria-label="Email code"><button>Send code</button><p role="alert"></p></form>',
+    '<p>Research sign-in is in limited testing. Use the project team email. Open the sign-in link on this device or enter a code if supplied. Practice is open to everyone.</p><form id="auth"><input type="email" required autocomplete="email" placeholder="Email address" aria-label="Email address"><input hidden inputmode="numeric" autocomplete="one-time-code" placeholder="Email code" aria-label="Email code"><button>Send sign-in email</button><p role="alert"></p></form>',
   );
   const [email, code] = $("#auth").querySelectorAll("input");
   $("#auth").onsubmit = async (e) => {
@@ -164,7 +180,8 @@ async function login() {
         code.required = true;
         code.focus();
         $("#auth button").textContent = "Verify code";
-        $("#auth p").textContent = "Check your inbox.";
+        $("#auth p").textContent =
+          "Check your inbox for a link or code. If you use the link, return to Research.";
       } else {
         remember(
           await api(
@@ -200,14 +217,31 @@ function stats(rows = historyRows) {
   );
 }
 function logbook() {
+  const local = practiceRows();
+  const groups = [...new Set(local.map((r) => r.shard_id))];
+  const boards = groups
+    .map(
+      (id) =>
+        '<article class="entry"><div class="eyebrow">' +
+        html(id) +
+        "</div>" +
+        comparisonTable(
+          local.filter((r) => r.shard_id === id),
+          html,
+        ) +
+        "</article>",
+    )
+    .join("");
+
   $("#standing").textContent =
     practiceMode && liveRows.length ? stats(liveRows) : stats();
   $("#history").innerHTML =
-    (practiceMode ? [...liveRows, ...historyRows] : historyRows)
+    [...liveRows, ...local]
       .map(
         (r) =>
           '<article class="entry"><div class="eyebrow">' +
           html(r.shard_id) +
+          (r.local || local.includes(r) ? " · Practice" : " · Research") +
           " · " +
           html(new Date(r.created_at).toUTCString()) +
           "</div><h2>" +
@@ -217,10 +251,21 @@ function logbook() {
           "</h2><p>" +
           html(r.parsed.EVIDENCE) +
           "</p>" +
-          html(comparison(r)) +
-          "</article>",
+          html(
+            local.includes(r) && r.shard_id !== "practice-01"
+              ? "Saved on this device"
+              : comparison(r),
+          ) +
+          "<details><summary>Full response</summary><pre>" +
+          html(
+            Object.entries(r.parsed)
+              .map(([k, v]) => k + ": " + (v ?? "none"))
+              .join("\n"),
+          ) +
+          "</pre></details></article>",
       )
       .join("") || "<article>Your first verdict will appear here.</article>";
+  $("#history").insertAdjacentHTML("afterbegin", boards);
   $("#entries").innerHTML =
     entries
       .map(
@@ -277,6 +322,7 @@ function comparison(r) {
   );
 }
 function showResult(r) {
+  $("#past").hidden = true;
   $("#work").hidden = true;
   const box = $("#result");
   box.hidden = false;
@@ -287,14 +333,22 @@ function showResult(r) {
     "</div><h2>" +
     html(r.parsed.VERDICT) +
     "</h2><p>" +
-    html(comparison(r)) +
+    (practiceMode && !demo()
+      ? html(r.parsed.EVIDENCE) +
+        "</p>" +
+        comparisonTable(matching(), html) +
+        "<p>Saved in this browser. Excluded from research."
+      : html(comparison(r))) +
     "</p><small>" +
     html(stats()) +
     '</small><br><button id="share">Share card</button>' +
-    (practiceMode ? '<button id="again">Try again</button>' : "");
+    (practiceMode ? '<button id="again">Try another model</button>' : "");
   if (practiceMode)
     $("#again").onclick = () => {
       $("#raw").value = "";
+      $("#model").value = "";
+      $("#past").hidden = false;
+      $("#past").innerHTML = comparisonTable(matching(), html);
       $("#raw").oninput();
       box.hidden = true;
       $("#work").hidden = false;
@@ -344,6 +398,7 @@ function showResult(r) {
 $("#submit").onsubmit = async (e) => {
   e.preventDefault();
   $("#send").disabled = true;
+  const ticket = generation;
   try {
     const raw = $("#raw").value,
       parsed = parse(shard, raw);
@@ -351,11 +406,14 @@ $("#submit").onsubmit = async (e) => {
       const row = {
         shard_id: shard.id,
         created_at: new Date().toISOString(),
-        model: parsed.MODEL,
+        model: $("#model").value.trim() || parsed.MODEL,
+        local: true,
         parsed,
       };
-      historyRows = [row, ...historyRows].slice(0, 50);
+      historyRows = [row, ...practiceRows()].slice(0, 150);
       localStorage.setItem("sw-demo", JSON.stringify(historyRows));
+      $("#raw").value = "";
+      $("#model").value = "";
       showResult(row);
     } else {
       if (!session) {
@@ -366,6 +424,8 @@ $("#submit").onsubmit = async (e) => {
         family = $("#family").value;
       check(model && family, "Enter the model and select its family.");
       const res = await call("submit", { raw, model, family, id: shard.id });
+      liveRows = res.history;
+      if (ticket !== generation) return;
       historyRows = res.history;
       showResult(historyRows.find((r) => r.shard_id === shard.id));
     }
@@ -374,29 +434,97 @@ $("#submit").onsubmit = async (e) => {
   } catch (err) {
     $("#error").textContent = err.message;
   } finally {
-    $("#send").disabled = false;
+    if (ticket === generation) $("#send").disabled = false;
   }
 };
-async function display() {
+function setLocation() {
+  const u = new URL(location.href);
+  u.searchParams.set(
+    "shard",
+    practiceMode ? shortId(shard).toLowerCase() : "research",
+  );
+  history.replaceState(null, "", u);
+}
+function displayStatus() {
+  $("#practice").setAttribute("aria-pressed", practiceMode);
+  $("#research").setAttribute("aria-pressed", !practiceMode);
+  $("#choices").hidden = !practiceMode;
+  $("#deadline").hidden = practiceMode;
+  $("#account").onclick = session || !practiceMode ? login : help;
+  $("#account").textContent = session
+    ? "Account"
+    : practiceMode
+      ? "How to play"
+      : "Sign in";
+  $("#modeHint").textContent = practiceMode
+    ? "Repeat runs with different models. Results stay in this browser."
+    : "One official verdict per player. Use a fresh chat and a shard you haven’t practiced on.";
+}
+async function choose(index) {
+  if (!catalog.length) return;
+  if (index === -1 && !openShard) {
+    $("#modeHint").textContent = available
+      ? "There is no open research round. All seven shards are available in Practice."
+      : "Cannot reach the research service. Refresh to retry. Practice is available.";
+    return;
+  }
+  const next = index === -1 ? openShard : catalog[index];
+  if (!next) return;
+  const ticket = ++generation;
+  if (shard)
+    drafts.set((practiceMode ? "practice" : "research") + shard.id, [
+      $("#raw").value,
+      $("#model").value,
+      $("#family").value,
+    ]);
+
+  practiceMode = index !== -1;
+  shard = next;
+  historyRows = practiceMode ? practiceRows() : liveRows;
+  for (const src of images) URL.revokeObjectURL(src);
+  images = [];
+  $("#picker").value = String(index);
   $("#work").hidden = false;
   $("#result").hidden = true;
-  $("#mode").textContent = practiceMode ? "Practice" : "Live";
-  $("#label").textContent =
-    shard.wing +
-    " / " +
-    (practiceMode ? "01" : shard.id.replace(shard.wing + "-", ""));
+  $("#plot").hidden = false;
+  const draft = drafts.get(
+    (practiceMode ? "practice" : "research") + shard.id,
+  ) || ["", "", ""];
+  $("#raw").value = draft[0];
+  $("#raw").oninput();
+  $("#model").value = draft[1];
+  $("#family").value = draft[2];
+  $("#copy").disabled = false;
+  $("#tip").hidden = true;
+  $("#mode").textContent = practiceMode ? "Practice" : "Research";
+  $("#label").textContent = shard.wing + " / " + shortId(shard);
   $("#question").textContent = shard.question;
-  $("#sample").hidden = !practiceMode;
-  $("#modelrow").hidden = practiceMode;
+  $("#sample").hidden = !demo();
+  $("#modelrow").hidden = demo();
+  $("#model").placeholder = practiceMode
+    ? "Model name (optional)"
+    : "Model you used";
+  $("#family").hidden = practiceMode;
   $("#privacy").textContent = practiceMode
     ? "Saved on this device"
     : "Sealed until close";
   $("#send").textContent = practiceMode
-    ? "Check verdict →"
+    ? demo()
+      ? "Check verdict →"
+      : "Compare verdict →"
     : "Submit verdict →";
-  $(".intro p").textContent = practiceMode
+  $("#past").hidden = !practiceMode || !matching().length;
+  $("#past").innerHTML = practiceMode ? comparisonTable(matching(), html) : "";
+  $(".intro p").textContent = demo()
     ? "Analyze a simulated light curve with your AI. Bring back its verdict."
-    : "Ask your AI to analyze the data. Bring back its verdict.";
+    : practiceMode
+      ? "Explore seven real observations with your AI. No sign-in required."
+      : "Analyze today’s observation independently. Return one verdict.";
+  $("#deadline").textContent = shard.closes
+    ? "Closes " + new Date(shard.closes).toLocaleString()
+    : "Daily round";
+  displayStatus();
+  setLocation();
   const curve = shard.format === "curve";
   $("#graph").hidden = $("#expand").hidden = !curve;
   $("#assets").hidden = curve;
@@ -407,69 +535,148 @@ async function display() {
       : "Plate comparison";
   $("#stats").textContent = "";
   $("#assets").replaceChildren();
-  if (shard.format === "plates") {
-    $("#guide").textContent =
-      "Download and attach each image in order, then copy the prompt into your AI chat.";
-    for (const line of shard.data.trim().split("\n")) {
-      const [label, hash] = line.split(" "),
-        src = url + "/storage/v1/object/public/sw-plates/" + hash + ".png";
-      const blob = await (await fetch(src)).blob();
-      check(
-        (await digest(await blob.arrayBuffer())) === hash,
-        "Plate verification failed",
-      );
-      const a = document.createElement("a");
-      a.download = label + ".png";
-      a.href = URL.createObjectURL(blob);
-      images.push(a.href);
-      a.innerHTML =
-        '<img alt="Epoch ' +
-        label +
-        '" src="' +
-        a.href +
-        '">Save ' +
-        label +
-        " ↓";
-      $("#assets").append(a);
-    }
-  } else if (!curve) $("#assets").textContent = shard.data;
-  $("#copy").disabled = false;
-  const prev = historyRows.find((r) => r.shard_id === shard.id);
+  $("#guide").textContent =
+    "Copy the full prompt, including the data, into a fresh chat with your AI.";
+  const prev = matching()[0];
   if (prev && !practiceMode) showResult(prev);
+  if (
+    !practiceMode &&
+    !prev &&
+    practiceRows().some((r) => r.shard_id === shard.id)
+  ) {
+    $("#modeHint").textContent =
+      "You’ve practiced on this shard. To preserve an independent first verdict, try the next research round.";
+    $("#work").hidden = true;
+  }
   logbook();
   route();
+  if (shard.format === "plates") {
+    $("#guide").textContent =
+      "The prompt includes links to every image. If your AI can’t open them, attach the PNGs in letter order.";
+    const rows = shard.data.trim().split("\n");
+    $("#stats").textContent = rows.length + " epochs";
+    for (const line of rows) {
+      const [label, hash] = line.split(" "),
+        src = assetURL(hash);
+      const tile = document.createElement("div");
+      tile.className = "epoch";
+      tile.textContent = "Loading " + label + "…";
+      $("#assets").append(tile);
+      (async () => {
+        try {
+          const res = await fetch(src, { signal: AbortSignal.timeout(30000) });
+          check(res.ok, "Unavailable");
+          const blob = await res.blob();
+          check(
+            (await digest(await blob.arrayBuffer())) === hash,
+            "Plate verification failed",
+          );
+          if (ticket !== generation) return;
+          const href = URL.createObjectURL(blob);
+          images.push(href);
+          tile.innerHTML =
+            '<button aria-label="Enlarge epoch ' +
+            label +
+            '"><img alt="Epoch ' +
+            label +
+            '" src="' +
+            href +
+            '"></button><a download="' +
+            label +
+            '.png" href="' +
+            href +
+            '">Save ' +
+            label +
+            " ↓</a>";
+          tile.querySelector("button").onclick = () =>
+            modal(
+              "Epoch " + label,
+              '<img class="full" src="' + href + '" alt="Epoch ' + label + '">',
+            );
+        } catch {
+          if (ticket === generation)
+            tile.textContent =
+              "Could not verify " + label + ". Refresh to retry.";
+        }
+      })();
+    }
+  } else if (!curve) $("#assets").textContent = shard.data;
 }
+const jump = (idx) => {
+  location.hash = "daily";
+  choose(idx).catch((err) => ($("#notice").textContent = err.message));
+};
+$("#picker").onchange = () => jump(Number($("#picker").value));
+$("#back").onclick = () =>
+  jump((Number($("#picker").value) + catalog.length - 1) % catalog.length);
+$("#forward").onclick = () =>
+  jump((Number($("#picker").value) + 1) % catalog.length);
+$("#practice").onclick = () => {
+  if (!practiceMode)
+    jump(
+      Math.max(
+        0,
+        catalog.findIndex((s) => s.id === shard.id),
+      ),
+    );
+};
+$("#research").onclick = () => {
+  if (practiceMode) jump(-1);
+};
 async function init() {
-  $("#account").onclick = live ? login : help;
-  if (live) {
-    $("#account").textContent = session ? "Account" : "Sign in";
-    const data = await call("home").catch(() => null);
-    if (!data) {
-      if (!practiceMode)
-        throw Error("Live feed unavailable. Refresh to retry.");
-      $("#notice").textContent =
-        "Live feed unavailable. Practice is available on this device.";
-    } else {
-      entries = data.entries;
-      liveRows = data.history;
-      shard = data.shard;
-      practiceMode = !shard;
-      if (!practiceMode) historyRows = data.history;
-      else
-        $("#notice").textContent =
-          "No open shard right now. Practice is available.";
+  $("#research").disabled = true;
+  const requested = new URLSearchParams(location.search)
+    .get("shard")
+    ?.toLowerCase();
+  const dataPromise = live
+    ? call("home").catch(() => null)
+    : Promise.resolve(null);
+  catalog = await loadPractice();
+  $("#picker").replaceChildren(
+    ...catalog.map((s, i) => new Option(describe(s), i)),
+  );
+  $("#picker").disabled = false;
+  const selected = Math.max(
+    0,
+    catalog.findIndex((s) => shortId(s).toLowerCase() === requested),
+  );
+  const keepRaw = $("#raw").value,
+    prior = shard?.id,
+    priorResearch = !practiceMode;
+  if (requested !== "research") await choose(selected);
+  const data = await dataPromise;
+  available = !!data;
+  $("#research").disabled = false;
+  if (data) {
+    entries = data.entries;
+    liveRows = data.history;
+    if (data.shard) {
+      check(
+        (await digest(data.shard.data)) === data.shard.hash,
+        "Invalid daily data",
+      );
+      openShard = plateLinks(data.shard);
+    } else openShard = null;
+  } else if (live)
+    $("#notice").textContent =
+      "Live feed unavailable. Practice is available on this device.";
+  if (requested === "research") {
+    await choose(openShard ? -1 : selected);
+    if (!openShard)
+      $("#notice").textContent = data
+        ? "No open shard right now. Practice is available."
+        : "Research unavailable. Please try again.";
+    if (priorResearch && prior === shard.id && keepRaw && !practiceMode) {
+      $("#raw").value = keepRaw;
+      $("#raw").oninput();
     }
   }
-  if (practiceMode) {
-    if (!session) {
-      $("#account").textContent = "How to play";
-      $("#account").onclick = help;
-    }
-    shard = await practice();
-    historyRows = JSON.parse(localStorage.getItem("sw-demo") || "[]");
-  }
-  check((await digest(shard.data)) === shard.hash, "Data verification failed");
-  await display();
+  if (!openShard && data)
+    $("#notice").textContent =
+      "No open shard right now. Practice is available.";
+  if (openShard && practiceMode)
+    $("#research").title = "Today’s shard · " + shortId(openShard);
+  logbook();
 }
 sky();
 window.onresize = () => {
@@ -481,7 +688,11 @@ try {
     const params = new URLSearchParams(location.hash.slice(1));
     if (params.has("access_token")) {
       remember(Object.fromEntries(params));
-      window.history.replaceState(null, "", location.pathname);
+      window.history.replaceState(
+        null,
+        "",
+        location.pathname + "?shard=research",
+      );
     } else session = JSON.parse(sessionStorage.getItem("sw") || "null");
     if (session && session.expires_at < Date.now() / 1000 + 60) {
       try {

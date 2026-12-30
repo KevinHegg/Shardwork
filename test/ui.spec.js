@@ -4,7 +4,7 @@ for (const width of [390, 1280, 320]) {
     await page.setViewportSize({ width, height: 910 });
     const errors = [];
     page.on("pageerror", (err) => errors.push(err.message));
-    await page.route("**/config.js", (route) =>
+    await page.route("**/config.js*", (route) =>
       route.fulfill({
         contentType: "text/javascript",
         body: "export const url='https://test.invalid',publishable='public';",
@@ -18,7 +18,7 @@ for (const width of [390, 1280, 320]) {
             headers: { "Access-Control-Allow-Origin": "*" },
           }),
     );
-    await page.goto("http://127.0.0.1:4173");
+    await page.goto("http://127.0.0.1:4173/?shard=demo");
     await expect(page.locator("#notice")).toContainText(
       width === 320 ? "Live feed unavailable" : "No open shard",
     );
@@ -51,7 +51,7 @@ test("blind live session, code sign-in, submission and logbook", async ({
   s.id = "lightshard-test";
   const raw = example(s);
   const history = [];
-  await page.route("**/config.js", (route) =>
+  await page.route("**/config.js*", (route) =>
     route.fulfill({
       contentType: "text/javascript",
       body: "export const url='https://test.invalid',publishable='public';",
@@ -78,8 +78,8 @@ test("blind live session, code sign-in, submission and logbook", async ({
     }
     await route.fulfill({ headers, json: { history, entries: [], shard: s } });
   });
-  await page.goto("http://127.0.0.1:4173");
-  await expect(page.locator("#mode")).toHaveText("Live");
+  await page.goto("http://127.0.0.1:4173/?shard=research");
+  await expect(page.locator("#mode")).toHaveText("Research");
   await expect(page.locator("#sample")).toBeHidden();
   await page.click("#account");
   await page.getByLabel("Email address").fill("player@example.com");
@@ -97,4 +97,79 @@ test("blind live session, code sign-in, submission and logbook", async ({
   await expect(page.locator("#result")).toContainText("sealed");
   await page.click('a[href="#log"]');
   await expect(page.locator("#history")).toContainText("sealed");
+});
+test("all public shards, independent runs and model comparison", async ({
+  page,
+}) => {
+  const { example } = await import("../docs/practice.js");
+  const { prepare } = await import("../docs/core.js");
+  const { readFileSync, existsSync } = await import("node:fs");
+  const rows = JSON.parse(readFileSync("docs/beta.json"));
+  expect(rows).toHaveLength(7);
+  const writes = [],
+    errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 390, height: 870 });
+  await page.route("https://*.supabase.co/**", async (route) => {
+    const req = route.request();
+    if (req.url().endsWith(".png")) {
+      const file = "private/plates/" + req.url().split("/").at(-1);
+      if (existsSync(file))
+        return route.fulfill({
+          path: file,
+          headers: { "Access-Control-Allow-Origin": "*" },
+        });
+      return route.abort();
+    }
+    if (req.postDataJSON().action !== "home") writes.push(req.postData());
+    return route.fulfill({
+      json: { shard: await prepare(rows[0]), history: [], entries: [] },
+      headers: { "Access-Control-Allow-Origin": "*" },
+    });
+  });
+  await page.goto("http://127.0.0.1:4173/");
+  await expect(page.locator("#label")).toContainText("000");
+  await expect(page.locator("#picker option")).toHaveCount(8);
+  await page.screenshot({ path: "/tmp/pilot.png", fullPage: true });
+  for (const [i, row] of rows.entries()) {
+    await page.selectOption("#picker", String(i));
+    await expect(page.locator("#label")).toContainText(
+      row.id.split("-").at(-1).toUpperCase(),
+    );
+    await page.click("#preview");
+    const prompt = await page.locator("dialog textarea").inputValue();
+    expect(prompt).toContain(row.hash);
+    expect(prompt).not.toMatch(
+      /\b(KIC|KOI|Kepler|DASCH|J2000)\b|\d{4}-\d\d-\d\d/i,
+    );
+    await page.click("#close");
+    if (row.format === "plates" && existsSync("private/plates")) {
+      await expect(page.locator(".epoch img")).toHaveCount(
+        row.data.trim().split("\n").length,
+      );
+      await page.locator(".epoch button").first().click();
+      await expect(page.locator("dialog img")).toBeVisible();
+      await page.click("#close");
+    }
+  }
+  await page.selectOption("#picker", "0");
+  const raw = example(rows[0]);
+  for (const name of ["Model One", "Model Two"]) {
+    await page.fill("#raw", raw);
+    await page.fill("#model", name);
+    await page.click("#send");
+    await expect(page.locator("#result")).toContainText(name);
+    await page.click("#again");
+  }
+  await expect(page.locator("#past tbody tr")).toHaveCount(2);
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
+  await page.click("#research");
+  await expect(page.locator("#modeHint")).toContainText("practiced");
+  await expect(page.locator("#work")).toBeHidden();
+  await page.click("#practice");
+  await expect(page.locator("#past tbody tr")).toHaveCount(2);
+  await page.reload();
+  await expect(page.locator("#past tbody tr")).toHaveCount(2);
+  expect(writes).toEqual([]);
+  expect(errors).toEqual([]);
 });
