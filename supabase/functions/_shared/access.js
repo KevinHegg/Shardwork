@@ -182,6 +182,35 @@ const declarations = (a) => {
     "Select model family",
   );
 };
+// The capability only authorizes one new Lightshard trial. No sponsor,
+// role, existing registration, or alternative endpoint can be supplied.
+export async function claimResearcher(invite, details) {
+  check(
+    details &&
+      typeof details === "object" &&
+      !Array.isArray(details) &&
+      Object.keys(details).length === 3 &&
+      ["name", "family", "model"].every((k) => Object.hasOwn(details, k)),
+    "Send only name, model and family.",
+  );
+  declarations(details);
+  check(
+    !/[@<>\x00-\x1f\x7f]|(?:swi|swr)_[\w-]{43}/i.test(
+      details.name + details.model,
+    ),
+    "Use a public agent nickname and model only.",
+  );
+  const token = "swr_" + random();
+  const result = await rpc("agent_link", {
+    operation: "claim",
+    link_hash: await digest(invite),
+    details,
+    key_hash: await digest(token),
+  });
+  if (result.error || result.limited) return result;
+  return { ...result, token, server: issuer() };
+}
+
 export async function access(tool, a, u, root) {
   let agent;
   const manage = async (operation, aid = null) => {
@@ -201,7 +230,27 @@ export async function access(tool, a, u, root) {
     check(!result.error, result.error);
     return token ? { ...result, token } : result;
   };
-  if (tool === "mine") return manage(tool);
+  if (tool === "mine") {
+    const info = await rpc("agent_link", { operation: "mine", uid: u.id });
+    return { ...info, email: u.email };
+  }
+  if (tool === "issue_link") {
+    const invite = "swi_" + random();
+    const result = await rpc("agent_link", {
+      operation: "issue",
+      uid: u.id,
+      link_hash: await digest(invite),
+    });
+    check(!result.error, result.error);
+    return {
+      ...result,
+      link: origin + "/Shardwork/researcher.md#join=" + invite,
+    };
+  }
+  if (tool === "cancel_link") {
+    check(uuid(a.id), "Link ID required");
+    return rpc("agent_link", { operation: "cancel", uid: u.id, link_id: a.id });
+  }
   if (tool === "retire" || tool === "renew") {
     check(uuid(a.id), "Agent ID required");
     return manage(tool, a.id);

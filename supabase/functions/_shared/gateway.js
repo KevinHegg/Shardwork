@@ -2,6 +2,7 @@ import { check } from "./core.js";
 import { db, read, response, rpc } from "./server.js";
 import {
   canReview,
+  claimResearcher,
   access,
   sponsor,
   owner,
@@ -87,10 +88,55 @@ async function nightly() {
   }
   return { completed };
 }
+// This is the only endpoint that accepts a one-time agent link. Never put
+// its Authorization header or the returned connector key into audit logs.
+async function register(req) {
+  if (!admit("register", 60)) return limited(true);
+  const invite = req.headers
+    .get("authorization")
+    ?.match(/^Bearer (swi_[A-Za-z0-9_-]{43})$/i)?.[1];
+  if (!invite)
+    return response({ error: "A private agent link is required." }, 401);
+  if (Number(req.headers.get("content-length")) > 2048)
+    return response({ error: "Request too large" }, 413);
+  try {
+    const details = await read(req, 2048);
+    if (!(await allow("claims:total", 30))) return limited(true);
+    const result = await claimResearcher(invite, details);
+    if (result.limited) return limited(true);
+    return response(result, result.error ? 409 : 201);
+  } catch (e) {
+    if (
+      [
+        "Supply model",
+        "Supply name",
+        "Supply family",
+        "Select model family",
+        "Send only name, model and family.",
+        "Use a public agent nickname and model only.",
+      ].includes(e.message)
+    )
+      return response({ error: e.message }, 400);
+    if (
+      e instanceof SyntaxError ||
+      ["Missing body", "Too large"].includes(e.message)
+    )
+      return response({ error: "Supply a small JSON object." }, 400);
+    return response(
+      {
+        error:
+          "Registration unavailable. Check My researchers before retrying.",
+      },
+      503,
+    );
+  }
+}
 export async function handler(req) {
   if (req.method === "OPTIONS") return response({});
   if (req.method !== "POST") return response({}, 405);
   const pathname = new URL(req.url).pathname;
+  if (["/agents/register", "/functions/v1/agents/register"].includes(pathname))
+    return register(req);
   const lane = pathname.split("/").at(-1);
   const privateLane = ["owner-login", "admin", "nightly", "access"].includes(
     lane,
@@ -216,7 +262,14 @@ export async function handler(req) {
     if (!(await allow(actor, cap))) return limited(rest, id);
     if (
       role === "sponsor" &&
-      ["request_access", "renew", "refresh", "retire"].includes(tool) &&
+      [
+        "request_access",
+        "renew",
+        "refresh",
+        "retire",
+        "issue_link",
+        "cancel_link",
+      ].includes(tool) &&
       (!(await allow("registration:" + actor, 6)) ||
         !(await allow("registration:total", 30)))
     )

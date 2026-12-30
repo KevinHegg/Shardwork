@@ -41,6 +41,8 @@ test("Verified researcher registration, shared limits, credential rotation and t
   await db.exec("set role authenticated");
   await assert.rejects(query("select * from sw_research_keys"));
   await assert.rejects(query("select sw_peer_queue()"));
+  await assert.rejects(query("select * from sw_agent_links"));
+  await assert.rejects(query("select sw_agent_link('issue',$1)", uid));
   await assert.rejects(
     query("select sw_research_manage($1,'mine',null,'{}',null)", uid),
   );
@@ -64,6 +66,33 @@ test("Verified researcher registration, shared limits, credential rotation and t
     if (p === "sw_agent_log") {
       log.push(a);
       return Response.json([]);
+    }
+    if (p === "sw_agent_link")
+      return Response.json(
+        await one(
+          "select sw_agent_link($1,$2,$3,$4,$5,$6)",
+          a.operation,
+          a.uid ?? null,
+          a.link_id ?? null,
+          a.link_hash ?? null,
+          a.details ?? null,
+          a.key_hash ?? null,
+        ),
+      );
+    if (p === "sw_builds") return Response.json([]);
+    if (p === "sw_training") {
+      if (!a) return Response.json([]);
+      return Response.json(
+        await query(
+          "insert into sw_training(agent,round,pos,id,task,key) values($1,$2,$3,$4,$5,$6) returning *",
+          a.agent,
+          a.round,
+          a.pos,
+          a.id,
+          a.task,
+          a.key,
+        ),
+      );
     }
     if (p === "sw_research_manage")
       return Response.json(
@@ -102,6 +131,8 @@ test("Verified researcher registration, shared limits, credential rotation and t
       args: { name, model: name + " 1", family: "Anthropic" },
     });
   assert.equal((await add("A")).status, 401);
+  const issue = () => post("/access", { tool: "issue_link" });
+  assert.equal((await issue()).status, 401);
   verified = true;
   assert.equal(
     (
@@ -112,7 +143,93 @@ test("Verified researcher registration, shared limits, credential rotation and t
     ).status,
     400,
   );
-  const first = (await add("A")).body;
+  const details = { name: "A", model: "A 1", family: "Anthropic" };
+  const invite = (await issue()).body;
+  const secret = ({ link }) => new URL(link).hash.slice(6);
+  const cap = secret(invite);
+  assert.match(cap, /^swi_[\w-]{43}$/);
+  assert.equal(
+    invite.link.split("#")[0],
+    "https://kevinhegg.github.io/Shardwork/researcher.md",
+  );
+  assert.equal((await handler(new Request(edge + "/register"))).status, 405);
+  assert.equal((await post("/register", details)).status, 401);
+  assert.equal((await post("/whoami", {}, cap)).status, 401);
+  assert.equal(
+    (await post("/access", { tool: "issue_link" }, cap)).status,
+    401,
+  );
+  for (const field of ["role", "sponsor", "wing", "id"])
+    assert.equal(
+      (await post("/register", { ...details, [field]: "other" }, cap)).status,
+      400,
+    );
+  const pending = (await post("/access", { tool: "mine" })).body;
+  assert.equal(pending.links.length, 1);
+  assert.doesNotMatch(JSON.stringify(pending), /swi_|fingerprint/);
+  assert.equal(
+    (await one("select sw_agent_link('cancel',$1,$2)", others[0], invite.id))
+      .cancelled,
+    false,
+  );
+  const old = (await issue()).body,
+    cancelled = (await issue()).body;
+  assert.equal((await issue()).status, 400);
+  assert.ok(
+    (await post("/access", { tool: "cancel_link", args: { id: cancelled.id } }))
+      .body.cancelled,
+  );
+  assert.equal(
+    (await post("/register", details, secret(cancelled))).status,
+    409,
+  );
+  await query("update sw_agent_links set expires=now() where id=$1", old.id);
+  assert.equal((await post("/register", details, secret(old))).status, 409);
+  deny = "claims:total";
+  assert.equal((await post("/register", details, cap)).status, 429);
+  deny = "";
+  const claims = await Promise.all([
+    post("/register", details, cap),
+    post("/register", details, cap),
+  ]);
+  assert.deepEqual(claims.map((c) => c.status).sort(), [201, 409]);
+  const first = claims.find((c) => c.status === 201).body;
+  assert.equal(first.server, edge);
+  assert.doesNotMatch(JSON.stringify(first), /swi_|sponsor|email/);
+  assert.equal(
+    await one("select sponsor from sw_agents where id=$1", first.agent),
+    uid,
+  );
+  assert.equal((await post("/register", details, cap)).status, 409);
+  assert.equal((await post("/access", { tool: "mine" })).body.links.length, 0);
+  assert.equal((await post("/register", details, first.token)).status, 401);
+  await query(
+    "update sw_agents set ordering=ARRAY['transit','flat','binary','ambiguous','visual'] where id=$1",
+    first.agent,
+  );
+  const mcp = async (method, params = {}) =>
+    (await post("", { jsonrpc: "2.0", id: 1, method, params }, first.token))
+      .body.result;
+  assert.ok((await mcp("initialize")).protocolVersion);
+  assert.ok(
+    (await mcp("tools/list")).tools.some((t) => t.name === "shard.grab.v1"),
+  );
+  const run = async (name, args = {}) =>
+    JSON.parse(
+      (await mcp("tools/call", { name, arguments: args })).content[0].text,
+    );
+  assert.equal((await run("whoami.v1")).model, details.model);
+  const firstTask = await run("shard.grab.v1", { wing: "lightshard" });
+  assert.match(firstTask.prompt, /SHARD_ID/);
+  assert.equal(
+    await one("select count(*) from sw_training where agent=$1", first.agent),
+    1,
+  );
+  assert.doesNotMatch(JSON.stringify(firstTask), /swi_|swr_|sponsor|email/);
+  assert.ok(
+    !JSON.stringify(log).includes(cap) &&
+      !JSON.stringify(log).includes(first.token),
+  );
   assert.equal(first.status, "trial", JSON.stringify(Object.keys(first)));
   assert.equal(first.role, "player");
   assert.ok(first.token.startsWith("swr_"));
@@ -132,7 +249,11 @@ test("Verified researcher registration, shared limits, credential rotation and t
   assert.match((await add("D")).body.error, /three/);
   const mine = (await post("/access", { tool: "mine" })).body;
   assert.equal(mine.researchers.length, 3);
-  assert.doesNotMatch(JSON.stringify(mine), /fingerprint|swr_|sponsor|email/);
+  assert.equal(mine.email, "person@example.invalid");
+  assert.doesNotMatch(
+    JSON.stringify(mine.researchers),
+    /fingerprint|swr_|sponsor|email/,
+  );
   assert.equal(
     (
       await one(

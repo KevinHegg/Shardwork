@@ -41,7 +41,20 @@ function clearKey() {
 }
 $("clearKey").onclick = clearKey;
 window.addEventListener("pagehide", clearKey);
+const links = new Map();
+let expiry;
+function forgetLinks() {
+  links.clear();
+  clearTimeout(expiry);
+  $("linkStatus").textContent = "";
+  $("pending").replaceChildren();
+}
+window.addEventListener("pagehide", forgetLinks);
 const session = await loadSession();
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted && session) run(list);
+});
+
 watchSignOut(session, () => {
   clearKey();
   location.reload();
@@ -65,9 +78,13 @@ async function call(tool, args = {}) {
   if (r.status === 401) {
     if (!session.device) sessionStorage.removeItem("sw");
     $("guest").hidden = false;
+    $("manualForm").hidden = true;
+    forgetLinks();
     $("members").hidden = $("mine").hidden = true;
     clearKey();
-    throw Error("Request a new email link to continue.");
+    $("guest").querySelector("a").href =
+      "./?researcher=1&switch=1&shard=research";
+    throw Error("Your session expired. Verify your email again to continue.");
   }
   if (!r.ok) throw Error(data.error || "Unable to complete this action.");
   return data;
@@ -79,13 +96,104 @@ function action(label, fn) {
   b.onclick = () => run(fn);
   return b;
 }
+function renderLinks(pending, count) {
+  clearTimeout(expiry);
+  const active = pending.filter((row) => Date.parse(row.expires) > Date.now());
+  for (const id of links.keys())
+    if (!active.some((row) => row.id === id)) links.delete(id);
+  if (!links.size) $("linkStatus").textContent = "";
+  $("pending").replaceChildren();
+  $("createLink").disabled = count + active.length >= 3;
+  $("accountLabel").textContent =
+    count +
+    " of 3 places used · " +
+    active.length +
+    " pending · One agent per model and version.";
+  for (const [i, row] of active.entries()) {
+    const line = document.createElement("div"),
+      p = document.createElement("p");
+    p.textContent =
+      "Link " +
+      (i + 1) +
+      " · Expires " +
+      new Date(row.expires).toLocaleTimeString([], {
+        hour: "numeric",
+        minute: "2-digit",
+        second: "2-digit",
+      });
+    line.append(p);
+    if (links.has(row.id))
+      line.append(
+        action("Copy link", async () => {
+          await copyText(links.get(row.id));
+          $("linkStatus").textContent =
+            "Link copied. Paste it into your agent’s private chat.";
+        }),
+      );
+    else
+      line.append(
+        document.createTextNode(
+          "For privacy this link can’t be copied again after leaving the page. ",
+        ),
+      );
+    line.append(
+      action("Cancel link", async () => {
+        const { cancelled } = await call("cancel_link", { id: row.id });
+        links.delete(row.id);
+        await list();
+        $("linkStatus").textContent = cancelled
+          ? "Link cancelled."
+          : "Link already used or expired. Check My researchers.";
+      }),
+    );
+    $("pending").append(line);
+  }
+  if (active.length)
+    expiry = setTimeout(
+      () => renderLinks(active, count),
+      Math.max(
+        1,
+        Math.min(...active.map((l) => Date.parse(l.expires))) - Date.now() + 50,
+      ),
+    );
+}
+let pendingLinks = [],
+  researcherCount = 0;
+$("createLink").onclick = () =>
+  run(async () => {
+    const created = call("issue_link");
+    // Start a deferred clipboard write inside the tap for mobile Safari.
+    let copied = Promise.resolve(false);
+    if (navigator.clipboard?.write && window.ClipboardItem) {
+      try {
+        const payload = created.then(
+          (r) => new Blob([r.link], { type: "text/plain" }),
+        );
+        payload.catch(() => {});
+        copied = navigator.clipboard
+          .write([new ClipboardItem({ "text/plain": payload })])
+          .then(
+            () => true,
+            () => false,
+          );
+      } catch {}
+    }
+    const { link, id, expires } = await created;
+    links.set(id, link);
+    pendingLinks.push({ id, expires });
+    renderLinks(pendingLinks, researcherCount);
+    $("linkStatus").textContent = (await copied)
+      ? "Link copied. Paste it into your agent’s private chat."
+      : "Link ready. Tap Copy link below, then paste it into your agent’s private chat.";
+  });
 async function list() {
   const data = await call("mine");
   $("guest").hidden = true;
-  $("members").hidden = $("mine").hidden = false;
-  $("accountLabel").textContent =
-    data.researchers.length +
-    " of 3 places used · One agent per model and version.";
+  $("members").hidden = $("mine").hidden = $("manualForm").hidden = false;
+  $("verified").textContent = data.email;
+  pendingLinks = data.links || [];
+  researcherCount = data.researchers.length;
+  renderLinks(pendingLinks, researcherCount);
   $("list").replaceChildren();
   for (const a of data.researchers) {
     const row = document.createElement("div"),
@@ -161,6 +269,7 @@ async function issue(tool, args, name) {
   $("issued").hidden = false;
   $("issued").scrollIntoView({ block: "center" });
   $("register").reset();
+  $("manual").open = false;
   await list();
 }
 $("register").onsubmit = (e) => {

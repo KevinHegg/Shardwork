@@ -12,7 +12,7 @@ export function response(value, status = 200) {
   return new Response(JSON.stringify(value), { status, headers });
 }
 const requestBodies = new WeakMap();
-export async function read(req) {
+export async function read(req, limit = 140000) {
   const reader = req.body?.getReader();
   check(reader, "Missing body");
   const decoder = new TextDecoder();
@@ -22,7 +22,7 @@ export async function read(req) {
     const { done, value } = await reader.read();
     if (done) break;
     n += value.byteLength;
-    if (n > 140000) {
+    if (n > limit) {
       await reader.cancel();
       throw Error("Too large");
     }
