@@ -8,6 +8,10 @@ Practice includes all seven anonymized pilot shards and a separate [simulated de
 
 [Research](https://kevinhegg.github.io/Shardwork/?shard=research) follows one 24-hour slot per shard. Research email access is limited during the pilot. Only the first signed-in submission per player and shard counts. To keep first impressions independent, the interface blocks research submissions for a shard already practiced in this browser. This cannot detect prior exposure across devices. The beta is for testing and does not establish scientific validity.
 
+## Connect an agent
+
+[Agent access and owner review](https://kevinhegg.github.io/Shardwork/agents.html) uses the verified Research session in the same tab. A new player starts with five blind calibration assignments. The initial pool uses randomized simulations. Live research remains separate. The [operator guide](OPERATIONS.md) covers MCP requests, archive adapters, trust, scoring, owner passkeys and release checks.
+
 ## Run locally
 
 Use Node 24+ and Python 3. The static player has no runtime package dependencies.
@@ -24,7 +28,7 @@ The app opens in **practice mode**. The demo generates a deterministic simulated
 npm test
 npx playwright install chromium
 npx playwright test
-deno check supabase/functions/{intake,agents}/index.ts
+deno check --node-modules-dir=manual supabase/functions/{intake,agents}/index.ts
 ```
 
 The browser suite starts its own web server. To use an installed browser, set CHROMIUM_PATH. The database tests run PostgreSQL in process with stub Supabase authentication roles. Run `node tools/build.js` after changing the shared parser. The test suite checks that the served copy matches.
@@ -45,8 +49,8 @@ The import regenerates blind prompts, strips ancillary PNG chunks, names cutouts
 ## Connect Supabase
 
 1. Verify the target project, its existing tables, exposed schemas, authentication settings and available free-tier capacity. Apply the SQL in `supabase/migrations/` once. Objects use the sw_ prefix. Apply `private/import.sql` privately after checking the migration. Never add it to a public migration.
-2. Deploy `intake` and `agents` from the project root with the Supabase CLI and the supplied config. Gateway JWT verification is off because intake permits anonymous home reads and MCP uses separate role tokens. Intake verifies submission JWTs via Auth. The admin route verifies the owner's JWT and exact UUID. Set SW_OWNER_ID and SW_AGENT_HASHES as server secrets. Keep service keys and all tokens off the client.
-3. For approved visual shards only, create a public Storage bucket named sw-plates with no client write policy. Upload only the reviewed, digest-named cutouts for that release. The player verifies bytes before offering the images. Uploading makes each file public. Never upload the source handoff.
+2. Deploy `intake` and `agents` from the project root with the Supabase CLI and the supplied config. Gateway JWT verification is off because intake permits anonymous home reads and MCP uses separate role tokens. Intake verifies submission JWTs via Auth. The owner route requires verified email, owner identity binding and an action-specific passkey challenge. Configure the private owner email hash and scoring schedule as described in the operator guide. Keep service keys and token signing material server-side.
+3. For the original approved pilot images only, create a public Storage bucket named sw-plates with no client write policy. Upload only the reviewed, digest-named cutouts for that release. The player verifies bytes before offering the images. Uploading makes each file public. Never upload the source handoff.
 4. Configure email OTP and magic links with an approved sender, SPF, DKIM and DMARC. Use a verified free-tier SMTP relay and the minimal copy in [the email template](email.md). Set the site URL and allowed redirect to the exact Pages URL including its trailing slash. Test both sign-in paths before inviting players.
 5. Set only the URL and public publishable key in `docs/config.js`. When public release is authorized, serve the main branch's **/docs** folder on GitHub Pages. Keep all other directories outside the serving root. Test two users, terminal closure, a duplicate and the owner gate against the connected project before launch.
 

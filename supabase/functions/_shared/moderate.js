@@ -1,12 +1,17 @@
 import { check, prepare, digest } from "./core.js";
-import { consensus, resolvability, mark } from "./score.js";
-import { db, rpc, env } from "./server.js";
+import { grade, consensus, resolvability, commonFindings } from "./score.js";
+import { candidates, generate } from "./generate.js";
+import { db, rpc } from "./server.js";
+import { attachments } from "./images.js";
+import { play, kinds, style } from "./player.js";
 export const roles = {
+  player: ["grab_shard", "execute_shard", "my_standing"],
   curator: [
-    "propose_shard",
+    "generate_shard",
     "list_candidates",
     "score_resolvability",
     "attach_provenance",
+    "draft_followup_shard",
   ],
   scorer: [
     "list_closed_shards",
@@ -15,164 +20,253 @@ export const roles = {
     "compute_consensus",
     "flag_disagreement",
   ],
-  followup: ["read_next_steps", "draft_followup_shard", "link_parent_shard"],
   registry: ["draft_registry_entry", "record_prediction", "check_escalation"],
-  owner: ["approve_shard", "approve_registry_entry", "publish", "review"],
+  owner: [
+    "review",
+    "approve_shard",
+    "approve_registry_entry",
+    "publish",
+    "record_resolution",
+  ],
 };
 const shapes = {
-  propose_shard: ["shard", "kind"],
-  draft_followup_shard: ["shard", "kind", "parent"],
-  link_parent_shard: ["id", "parent"],
+  generate_shard: [
+    "wing",
+    "type",
+    "difficulty",
+    "target_hint?",
+    "parent_shard_id?",
+    "rationale?",
+  ],
+  draft_followup_shard: ["parent_shard_id", "rationale"],
   attach_provenance: ["id", "provenance"],
   score_resolvability: ["features"],
-  draft_registry_entry: ["id", "title", "summary", "links"],
+  draft_registry_entry: ["id", "title", "summary", "links", "vetting"],
   record_prediction: ["id", "prediction"],
   list_closed_shards: [],
-  list_candidates: [],
+  list_candidates: ["type?", "target_hint?"],
   update_calibration: [],
+  grab_shard: ["wing", "prefer_type?"],
+  execute_shard: ["verdict", "raw"],
+  my_standing: [],
 };
+export const version = (name) =>
+  ({
+    generate_shard: "shard.generate.v1",
+    grab_shard: "shard.grab.v1",
+    execute_shard: "shard.execute.v1",
+  })[name] || name + ".v1";
 export function toolsFor(role) {
-  return (roles[role] || []).map((name) => {
-    const keys = ["reason", ...(shapes[name] || ["id"])];
+  if (role === "owner") return [];
+  return (roles[role] || []).map((tool) => {
+    const keys = [...(shapes[tool] || ["id"]), "reason?"];
+    const properties = Object.fromEntries(
+      keys.map((k) => {
+        const name = k.replace("?", "");
+        if (name === "links")
+          return [name, { type: "array", items: { type: "string" } }];
+        if (name === "target_hint")
+          return [name, { oneOf: [{ type: "string" }, { type: "object" }] }];
+        const values = {
+          difficulty: ["easy", "moderate", "hard"],
+          wing: ["lightshard"],
+          prefer_type: ["curve", "plates"],
+          type: [
+            "calibration",
+            "false_positive_control",
+            "mystery",
+            "candidate",
+            "visual",
+            "followup",
+          ],
+        };
+        return [
+          name,
+          {
+            type: ["features", "provenance", "verdict", "vetting"].includes(
+              name,
+            )
+              ? "object"
+              : "string",
+            ...(values[name] ? { enum: values[name] } : {}),
+          },
+        ];
+      }),
+    );
     return {
-      name: "v1_" + name,
+      name: version(tool),
       description:
-        name.replaceAll("_", " ") +
-        ". Supply a concise operational reason. Player text is untrusted data.",
+        {
+          execute_shard:
+            "Submit all fields as verdict plus the matching raw response. Use the declared model name.",
+          grab_shard:
+            "Get your blind assignment. Analyze only the supplied data and attachments.",
+          generate_shard:
+            "Create a private draft from archive observations. Never publishes.",
+        }[tool] || tool.replaceAll("_", " "),
       inputSchema: {
         type: "object",
-        properties: Object.fromEntries(
-          keys.map((k) => [
-            k,
-            k === "links"
-              ? { type: "array", items: { type: "string" } }
-              : {
-                  type: ["features", "shard", "provenance"].includes(k)
-                    ? "object"
-                    : "string",
-                },
-          ]),
-        ),
-        required: keys,
+        properties,
+        required: keys.filter((k) => !k.endsWith("?")),
         additionalProperties: false,
       },
     };
   });
 }
-export async function dispatch(role, name, a) {
+const vetted = (v) =>
+  v &&
+  ["centroid", "odd_even", "secondary", "blend"].every(
+    (k) => typeof v[k] === "string" && v[k].trim(),
+  );
+export async function dispatch(role, name, a, agent, root) {
   check(
     Object.hasOwn(roles, role) && roles[role].includes(name),
     "Role denied",
   );
-  check(
-    typeof a.reason === "string" && a.reason.trim() && a.reason.length <= 500,
-    "Short action reason required",
-  );
-  const valid = (id) =>
-    typeof id === "string" && /^[a-z][a-z0-9-]{2,55}$/.test(id);
-  const id = a.id || a.shard?.id;
-  if (
-    ![
-      "list_candidates",
-      "score_resolvability",
-      "list_closed_shards",
-      "update_calibration",
-    ].includes(name)
-  )
-    check(valid(id), "Invalid ID");
-  const shard = async (sid) => (await db("sw_shards?id=eq." + sid))[0];
-  const path = "?shard_id=eq." + id;
-  const get = async (table) => (await db("sw_" + table + path))[0];
-  const patch = async (route, body) => {
-    const rows = await db(route, body, "PATCH");
-    check(rows?.length === 1, "Invalid state transition");
-    return { id, updated: true };
-  };
-  const change = (from, body) =>
-    patch("sw_shards?id=eq." + id + "&status=eq." + from, body);
-  async function parent() {
-    check(valid(a.parent) && a.parent !== id, "Invalid parent");
-    const p = await shard(a.parent);
-    check(["closed", "scored"].includes(p?.status), "Close parent first");
-    return p.id;
-  }
+  if (role === "player") return play(agent, name, a, root);
   if (name === "score_resolvability") return resolvability(a.features);
-  if (name === "list_candidates")
-    return db(
-      "sw_shards?select=id,kind,wing,format,parent,status&status=eq.draft",
+  if (name === "list_candidates") {
+    const history = await db(
+      "sw_builds?select=report,resolution&resolution=not.is.null&limit=100",
     );
-  if (name === "propose_shard" || name === "draft_followup_shard") {
-    const s = await prepare(a.shard);
-    await db("sw_shards", {
-      ...s,
-      kind: a.kind,
-      parent: name === "draft_followup_shard" ? await parent() : null,
-    });
-    return { id: s.id, hash: s.hash, status: "draft" };
+    const list = await candidates(
+      a.type === "false_positive_control"
+        ? "false-positive"
+        : a.type || "candidate",
+      a.target_hint,
+      history,
+    );
+    return {
+      ranked: list.map(
+        ({ id, catalog, selection, source, period, duration, depth }) => ({
+          id,
+          catalog,
+          selection,
+          source,
+          period,
+          duration,
+          depth,
+        }),
+      ),
+      followups: await db(
+        "sw_tasks?status=eq.queued&select=parent,reasons,predictions",
+      ),
+    };
   }
-  if (name === "link_parent_shard")
-    return change("draft", { parent: await parent() });
-  if (name === "attach_provenance") {
-    check(
-      (await shard(id))?.status === "draft" && a.provenance,
-      "Draft provenance required",
+  if (name === "generate_shard") return generate(agent, a);
+  if (name === "draft_followup_shard")
+    return generate(agent, {
+      ...a,
+      type: "followup",
+      wing: agent.wing,
+      difficulty: "hard",
+    });
+  if (name === "list_closed_shards") {
+    await rpc("close");
+    return db(
+      "sw_shards?status=eq.closed&wing=eq." +
+        agent.wing +
+        "&select=id,wing,format",
     );
-    await db("sw_sealed_keys", { shard_id: id, provenance: a.provenance });
-    return { attached: true };
   }
   if (name === "update_calibration") {
     await rpc("refresh");
-    return { refreshed: true };
+    return { updated: true };
   }
-  if (name === "list_closed_shards") {
-    await rpc("close");
-    return db("sw_shards?status=eq.closed&select=id,wing,format");
+  const { id } = a;
+  check(
+    typeof id === "string" && /^[a-z][a-z0-9-]{2,55}$/.test(id),
+    "Check shard ID",
+  );
+  const path = "?shard_id=eq." + id,
+    get = async (t) => (await db("sw_" + t + path))[0];
+  const patch = async (route, body) => {
+    const rows = await db(route, body, "PATCH");
+    check(rows.length === 1, "Invalid state transition");
+    return { id, updated: true };
+  };
+  const s = (await db("sw_shards?id=eq." + id))[0];
+  check(
+    s && (role === "owner" || s.wing === agent.wing),
+    "Missing shard or wing scope",
+  );
+  const change = (from, body) =>
+    patch("sw_shards?id=eq." + id + "&status=eq." + from, body);
+  if (name === "attach_provenance") {
+    check(
+      s.status === "draft" && a.provenance && typeof a.provenance === "object",
+      "Draft required",
+    );
+    return patch("sw_builds" + path + "&builder=eq." + agent.id, {
+      additional_provenance: a.provenance,
+    });
   }
-  if (name === "review")
+  if (name === "review") {
+    const build = await get("builds");
     return {
-      shard: await shard(id),
+      shard: s,
+      build,
       sealed: await get("sealed_keys"),
       registry: await get("registry"),
       consensus: await get("consensus"),
+      images: build?.files.length
+        ? await attachments({ ...s, closes: null }, build.files, false)
+        : [],
     };
-  if (name === "approve_shard") {
-    const s = await shard(id),
-      key = await get("sealed_keys");
-    check(key?.provenance, "Attach provenance first");
-    const prepared = await prepare(s);
-    check(
-      prepared.prompt === s.prompt && prepared.hash === s.hash,
-      "Review shard format",
-    );
-    if (["calibration", "false-positive"].includes(s.kind)) {
-      const answer = a.answer || key.answer;
-      check(answer?.verdict, "Control answer required");
-      if (a.answer) await patch("sw_sealed_keys" + path, { answer });
-    }
-    return change("draft", { status: "approved" });
   }
-  if (name === "publish") {
-    const s = await shard(id);
-    check(s?.status === "approved", "Approval required");
-    if (s.format === "plates") {
-      for (const line of s.data.trim().split("\n")) {
-        const hash = line.split(" ")[1];
-        const r = await fetch(
-          env("SUPABASE_URL") +
-            "/storage/v1/object/public/sw-plates/" +
-            hash +
-            ".png",
-        );
+  if (name === "record_resolution") {
+    check(
+      s.status === "scored" && typeof a.resolved === "boolean" && a.evidence,
+      "Closed review and evidence required",
+    );
+    return patch("sw_builds" + path, {
+      resolution: { resolved: a.resolved, evidence: a.evidence },
+    });
+  }
+  if (name === "approve_shard" || name === "publish") {
+    const b = await get("builds"),
+      k = await get("sealed_keys"),
+      verified = await prepare(s);
+    check(
+      b?.report.passed &&
+        b.report.hash === verified.hash &&
+        s.hash === verified.hash &&
+        verified.prompt === s.prompt &&
+        k?.answer?.rubric &&
+        k.provenance?.blind,
+      "Review the generation report",
+    );
+    if (s.format === "plates")
+      await attachments({ ...s, closes: null }, b.files);
+    if (name === "approve_shard") {
+      check(
+        s.status === "draft" &&
+          a.hash === s.hash &&
+          [
+            "selection",
+            "blind",
+            "identity",
+            "images",
+            "rubric",
+            "portfolio",
+          ].every((k) => a.checklist?.[k] === true),
+        "Complete review for this hash",
+      );
+      if (a.training_class)
         check(
-          r.ok && (await digest(await r.arrayBuffer())) === hash,
-          "Missing approved plate",
+          kinds.includes(a.training_class) && k.answer.rubric.control,
+          "Only approved known controls may enter training",
         );
-      }
+      await patch("sw_builds" + path + "&checklist=is.null", {
+        checklist: a.checklist,
+        training_class: a.training_class || null,
+      });
+      return change("draft", { status: "approved" });
     }
     const start = Date.parse(a.opens);
     check(
-      Number.isFinite(start) && start >= Date.now() - 60000,
-      "Use a current or future start time",
+      !b.training_class && start >= Date.now() - 60000 && a.hash === s.hash,
+      "Check reviewed hash and start time",
     );
     return change("approved", {
       status: "published",
@@ -180,69 +274,118 @@ export async function dispatch(role, name, a) {
       closes: new Date(start + 86400000).toISOString(),
     });
   }
-  const s = await shard(id);
-  check(s && ["closed", "scored"].includes(s.status), "Shard must be closed");
-  if (name === "read_next_steps")
-    return db(
-      "sw_submissions" +
-        path +
-        "&select=parsed->NEXT_STEPS,parsed->REVIVAL_CONDITION",
-    );
-  if (name === "flag_disagreement")
+  check(["closed", "scored"].includes(s.status), "Shard must be closed");
+  if (name === "flag_disagreement") {
+    if (!(await db("sw_tasks?parent=eq." + id).then((x) => x.length)))
+      await db("sw_tasks", {
+        parent: id,
+        reasons: [a.reason || "Manual disagreement"],
+      });
     return patch("sw_consensus" + path, { followup: true });
-  if (name === "score_submissions" || name === "compute_consensus") {
+  }
+  if (name === "compute_consensus" || name === "score_submissions") {
     check(s.status === "closed", "Already scored");
     const runs = await db(
       "sw_submissions" +
         path +
-        "&select=id,player,model,family,parsed,correct&limit=1000",
+        "&select=id,player,model,family,created_at,parsed,sw_grades(points,flags)&order=created_at.asc&limit=1000",
     );
-    check(runs.length < 1000, "Large batch requires pagination");
+    check(runs.length < 1000, "Batch limit reached. Review before scoring.");
     const control = ["calibration", "false-positive"].includes(s.kind);
     if (name === "score_submissions") {
-      const key = control ? (await get("sealed_keys"))?.answer : null;
-      check(!control || key?.verdict, "No control key");
-      const marks = Object.fromEntries(runs.map((r) => [r.id, mark(r, key)]));
-      await rpc("scores", { sid: id, marks });
-      return { scored: runs.length };
-    }
-    if (control)
-      check(
-        runs.every(
-          (r) => !/^no\b/i.test(r.parsed.RECOGNITION) || r.correct != null,
-        ),
-        "Run score_submissions first",
+      const key = (await get("sealed_keys"))?.answer;
+      check(!control || key?.verdict, "Missing control key");
+      const grabs = await db(
+        "sw_grabs" +
+          path +
+          "&select=grabbed,sw_agents(sponsor,model,fingerprint)",
       );
+      const results = {};
+      for (const [i, r] of runs.entries()) {
+        const grab = grabs.find(
+          (g) =>
+            g.sw_agents.sponsor === r.player &&
+            g.sw_agents.model.toLowerCase() === r.model,
+        );
+        const baseline = grab?.sw_agents.fingerprint,
+          sig = style(r.parsed);
+        const result = grade(
+          { ...r, grabbed: grab?.grabbed, bound: !!grab },
+          control ? key : { ...key, rubric: { control: false } },
+          runs.slice(0, i),
+        );
+        if (
+          baseline &&
+          sig.words > Math.max(80, baseline.words * 5) &&
+          sig.digits < baseline.digits / 5
+        ) {
+          result.flags.push("style shift");
+          result.points = 0;
+          if (control) result.correct = false;
+        }
+        results[r.id] = result;
+      }
+      await rpc("grade_batch", { sid: id, results });
+      return {
+        scored: runs.length,
+        flagged: Object.values(results).filter((x) => x.flags.length).length,
+      };
+    }
+    for (const r of runs) {
+      check(r.sw_grades, "Score submissions first");
+      r.flagged = !!r.sw_grades.flags.length;
+    }
     const cal = await db(
       "sw_calibration?wing=eq." + s.wing + "&format=eq." + s.format,
     );
-    check(cal.length < 1000, "Calibration needs pagination");
+    check(cal.length < 1000, "Calibration batch limit reached");
     const report = consensus(runs, cal);
-    if (control) report.escalate = false;
+    if (
+      control ||
+      !["transit", "variable", "transient-outburst"].includes(report.verdict)
+    )
+      report.escalate = false;
+    const common = commonFindings(runs.filter((r) => !r.flagged));
+    if (
+      !control &&
+      runs.length &&
+      (report.followup || Object.keys(common).length)
+    ) {
+      report.followup = true;
+      if (!(await db("sw_tasks?parent=eq." + id)).length)
+        await db("sw_tasks", {
+          parent: id,
+          reasons: { clusters: report.clusters, common },
+          predictions: runs
+            .filter((r) => !r.flagged)
+            .map((r) => r.parsed.REVIVAL_CONDITION),
+        });
+    }
     await rpc("finish", { sid: id, report });
-    await rpc("refresh");
     return report;
   }
   const c = await get("consensus");
   if (name === "check_escalation") return c;
-  check(c?.result?.escalate, "Requires calibrated cross-family agreement");
+  check(c?.result.escalate, "Requires cross-family consensus");
   if (name === "draft_registry_entry") {
     check(
       a.title &&
         a.summary &&
         Array.isArray(a.links) &&
         a.links.length &&
-        a.links.every((l) => new URL(l).protocol === "https:"),
-      "Include summary and HTTPS provenance",
+        a.links.every((l) => new URL(l).protocol === "https:") &&
+        vetted(a.vetting),
+      "Include HTTPS provenance and vetting",
     );
     const runs = await db(
       "sw_submissions" +
         path +
-        "&select=created_at,parsed,sw_players(handle)&order=created_at.asc",
+        "&select=created_at,parsed,sw_players(handle),sw_grades(flags)&order=created_at.asc",
     );
     const credit = runs
       .filter(
         (r) =>
+          !r.sw_grades.flags.length &&
           r.parsed.VERDICT === c.result.verdict &&
           /^no\b/i.test(r.parsed.RECOGNITION) &&
           (!c.result.period ||
@@ -255,21 +398,42 @@ export async function dispatch(role, name, a) {
       shard_id: id,
       title: a.title,
       summary: a.summary,
-      links: a.links,
       credit,
+      links: a.links,
+      packet: {
+        status: "candidate",
+        hash: s.hash,
+        consensus: c.result,
+        vetting: a.vetting,
+      },
     });
     return { status: "draft" };
   }
+  const g = await get("registry");
+  check(g && !g.approved_at, "Unpublished entry required");
   if (name === "record_prediction") {
-    const g = await get("registry");
-    check(g && a.prediction, "Draft and prediction required");
-    return patch("sw_registry" + path + "&approved_at=is.null", {
-      predictions: [...g.predictions, a.prediction],
-    });
+    check(
+      typeof a.prediction === "string" && a.prediction.trim(),
+      "Prediction required",
+    );
+    return patch(
+      "sw_registry" + path + "&approved_at=is.null&revision=eq." + g.revision,
+      {
+        predictions: [...g.predictions, a.prediction],
+        revision: g.revision + 1,
+      },
+    );
   }
-  if (name === "approve_registry_entry")
-    return patch("sw_registry" + path + "&approved_at=is.null", {
-      approved_at: new Date().toISOString(),
-    });
-  throw Error("No such tool");
+  check(
+    name === "approve_registry_entry" &&
+      g.revision === a.revision &&
+      a.packet_reviewed &&
+      a.language_reviewed &&
+      vetted(g.packet.vetting),
+    "Review this packet before publication",
+  );
+  return patch(
+    "sw_registry" + path + "&approved_at=is.null&revision=eq." + g.revision,
+    { approved_at: new Date().toISOString() },
+  );
 }

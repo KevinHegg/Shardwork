@@ -2,16 +2,24 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { digest, parse } from "../supabase/functions/_shared/core.js";
 import { practice, example } from "../docs/practice.js";
+import { sign } from "../supabase/functions/_shared/access.js";
 import { randomUUID } from "node:crypto";
 
 // Run the actual edge handlers against in-memory app secrets and a fake data API.
 test("edge handlers reject anonymous writes and separate agent tools from owner actions", async () => {
-  const secret = randomUUID();
+  const root = { signing: randomUUID() + randomUUID() };
+  const agent = {
+    id: randomUUID(),
+    rev: 1,
+    role: "curator",
+    status: "active",
+    wing: "lightshard",
+    level: 0,
+    model: "a",
+    family: "Other",
+    score: 0,
+  };
   const settings = {
-    SW_AGENT_HASHES: JSON.stringify({
-      [await digest(secret)]: { id: "curator1", role: "curator" },
-    }),
-    SW_OWNER_ID: randomUUID(),
     SUPABASE_URL: "https://example.invalid",
   };
   const fetchBefore = globalThis.fetch;
@@ -24,9 +32,13 @@ test("edge handlers reject anonymous writes and separate agent tools from owner 
       current = fn;
     },
   };
+  const { token: secret } = await sign(agent, root);
   const s = await practice();
   globalThis.fetch = async (url, options) => {
     const value = options.body ? JSON.parse(options.body) : null;
+    if (url.includes("/sw_root?")) return Response.json([root]);
+    if (url.includes("/sw_agents?")) return Response.json([agent]);
+    if (url.endsWith("sw_limit")) return Response.json(true);
     if (url.endsWith("auth/v1/user")) return Response.json({ id: "player" });
     if (url.endsWith("/sw_agent_log")) {
       logs.push(value);
@@ -55,7 +67,7 @@ test("edge handlers reject anonymous writes and separate agent tools from owner 
     assert.equal((await post("agents", list)).status, 401);
     const tools = (await (await post("agents", list, secret)).json()).result
       .tools;
-    assert.equal(tools.length, 4);
+    assert.equal(tools.length, 5);
     const approve = {
       name: "v1_publish",
       arguments: { id: "example-1", reason: "test role boundaries" },
@@ -66,7 +78,7 @@ test("edge handlers reject anonymous writes and separate agent tools from owner 
       secret,
     );
     assert.match((await denied.json()).error.message, /Role denied/);
-    assert.equal(logs.length, 2);
+    assert.ok(logs.some((l) => l.outcome === "denied" && l.role === "curator"));
     assert.equal(
       (
         await post(
@@ -75,8 +87,10 @@ test("edge handlers reject anonymous writes and separate agent tools from owner 
           secret,
         )
       ).status,
-      400,
+      401,
     );
+    agent.status = "revoked";
+    assert.equal((await post("agents", list, secret)).status, 401);
     await import("../supabase/functions/intake/index.ts");
     const body = {
       action: "submit",

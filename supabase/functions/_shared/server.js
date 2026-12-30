@@ -2,6 +2,7 @@ import { check } from "./core.js";
 export const env = (k) => Deno.env.get(k) || "";
 export const headers = {
   "Content-Type": "application/json",
+  "Cache-Control": "no-store",
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization,apikey,content-type,mcp-protocol-version",
@@ -36,6 +37,7 @@ export async function db(path, body, method = body ? "POST" : "GET") {
       apikey: key,
       Authorization: "Bearer " + key,
       "Content-Type": "application/json",
+      "Cache-Control": "no-store",
       Prefer: "return=representation",
     },
     body: body ? JSON.stringify(body) : undefined,
@@ -50,7 +52,7 @@ export async function db(path, body, method = body ? "POST" : "GET") {
   }
   return r.status === 204 ? null : r.json();
 }
-export async function user(req) {
+export async function identity(req) {
   const auth = req.headers.get("authorization");
   if (!auth) return null;
   const r = await fetch(env("SUPABASE_URL") + "/auth/v1/user", {
@@ -59,6 +61,7 @@ export async function user(req) {
   check(r.ok, "Sign in again to continue");
   const u = await r.json();
   check(u.id, "Missing user");
-  return u.id;
+  return u;
 }
+export const user = async (req) => (await identity(req))?.id ?? null;
 export const rpc = (name, params = {}) => db("rpc/sw_" + name, params);

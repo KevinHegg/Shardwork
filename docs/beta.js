@@ -4,7 +4,7 @@ import { practice } from "./practice.js";
 export const assetURL = (hash) =>
   url + "/storage/v1/object/public/sw-plates/" + hash + ".png";
 export function plateLinks(s) {
-  if (s.format !== "plates") return s;
+  if (s.format !== "plates" || s.attachments) return s;
   const links = s.data
     .trim()
     .split("\n")

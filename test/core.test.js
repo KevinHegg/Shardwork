@@ -70,7 +70,7 @@ test("calibration and independent families gate escalation", () => {
   assert.equal(resolvability({ snr: 8, events: 4 }).preferred, false);
 });
 test("no agent can publish or approve", async () => {
-  for (const role of ["curator", "registry", "followup", "scorer"]) {
+  for (const role of ["curator", "registry", "player", "scorer"]) {
     assert.ok(toolsFor(role).length >= 3);
     for (const name of ["publish", "approve_shard", "approve_registry_entry"])
       await assert.rejects(

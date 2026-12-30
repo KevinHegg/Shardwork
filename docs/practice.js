@@ -29,6 +29,7 @@ export function example(s) {
     PERIOD_DAYS: 5.38,
     DEPTH_PPM: 1050,
     DURATION_HOURS: 5,
+    ADDITIONAL_SIGNALS: "No other periodic dips after subtraction.",
     CONFIDENCE: 84,
     EVIDENCE:
       "Similar dips around days 1.6, 7.0 and 12.3 repeat across the window.",

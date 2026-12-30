@@ -11,6 +11,12 @@ export function check(ok, msg) {
 }
 export function blind(text) {
   check(
+    !/\b(?:(?:KIC|KOI|TIC|Kepler|TOI|Gaia|HIP|HD|NGC|Messier|GSC|ASASSN|2MASS|EPIC)[- +]?\d+|[a-z]{1,3}\d{4,6}|plate[- #]+\w*\d+|(?:RA|DEC)\s*[=:]|(?:CRVAL|CRPIX|CTYPE|CD[12]_)\d|(?:18|19|20)\d{6})\b/i.test(
+      text,
+    ),
+    "Identity or plate metadata detected",
+  );
+  check(
     !/(?:\b(?:KOI|KIC|Kepler|TIC|Gaia|DASCH|RA|DEC|J2000|MJD|BJD)\b|\b(?:1[6789]|20)\d\d[-/.]\d{1,2}[-/.]\d{1,2}|\b\d{1,2}[-/.]\d{1,2}[-/.](?:1[6789]|20)\d{2}|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\s+\d{1,2},?\s+\d{4}|\d{1,3}[:h°]\d{1,2}[:m′']\d|[+-]?\d{1,3}\.\d{4,}\s*[, ]\s*[+-]?\d{1,2}\.\d{4,}|https?:\/\/)/i.test(
       text,
     ),
@@ -25,10 +31,12 @@ const rules = {
     DURATION_HOURS: "number or none",
   },
   plates: {
-    VERDICT: "variable / transient-outburst / steady / uncertain",
-    BRIGHTEST: "letter",
-    FAINTEST: "letter",
-    RANKING: "brightest to faintest using >",
+    TARGET_IDENTIFICATION:
+      "verify neighbors and report centroids and shifts for every epoch, or state unverified",
+    VERDICT: "variable / transient-outburst / no-change / artifact / uncertain",
+    BRIGHTEST_EPOCH: "letter",
+    FAINTEST_EPOCH: "letter",
+    RANKING_BRIGHT_TO_FAINT: "brightest to faintest using >",
     CHANGE_MAGNITUDES: "number or none",
   },
   text: { VERDICT: "supported / contradicted / uncertain" },
@@ -38,6 +46,7 @@ export function template(s) {
     SHARD_ID: s.id,
     SHARD_HASH: s.hash,
     ...rules[s.format],
+    ADDITIONAL_SIGNALS: "residual findings or none",
     CONFIDENCE: "integer 0 to 100",
     EVIDENCE: "cite specific observations",
     ALTERNATIVES: "another explanation",
@@ -66,7 +75,7 @@ export async function prepare({ id, format, wing, data, question }) {
       data.length < 80000 &&
       typeof question === "string" &&
       question.trim() &&
-      question.length < 500,
+      question.length < 900,
     "Check data or question",
   );
   blind([id, wing, question, data].join("\n"));
@@ -81,32 +90,51 @@ export async function prepare({ id, format, wing, data, question }) {
       prior = Number(row.split(",")[0]);
     }
   }
-  if (format === "plates")
+  if (format === "plates") {
+    const manifest = data.startsWith(id + "\n");
+    if (manifest)
+      check(
+        /\nreference [a-f0-9]{64}\n$/.test(data),
+        "Missing marked reference",
+      );
+    const epochs = manifest
+      ? data.trim().split("\n").slice(1, -1).join("\n")
+      : data;
     check(
-      /^A [a-f0-9]{64}(?:\n[A-Z] [a-f0-9]{64})+\n?$/.test(data) &&
-        data
+      /^A [a-f0-9]{64}(?:\n[A-Z] [a-f0-9]{64})+\n?$/.test(epochs) &&
+        epochs
           .trim()
           .split("\n")
           .every((r, i) => r[0] === String.fromCharCode(65 + i)),
       "Invalid plate manifest",
     );
-  const s = { id, format, wing, data, question, hash: await digest(data) };
+  }
+  const s = {
+    id,
+    format,
+    wing,
+    data,
+    question,
+    prompt: "",
+    hash: await digest(data),
+  };
   const description = {
     curve:
-      "One star. Rows give relative day and brightness in parts per million from the median. Test repeating dips, odd/even depths, secondary events and noise.",
+      "One star. Rows give relative day and brightness in parts per million from the median. Test repeating dips, odd/even depths, secondary events and noise. Fit the strongest signal, then search residuals.",
     plates:
-      "Use the attached images in letter order. Compare the central star against stable neighbors across epochs. Allow for differences in exposure and seeing. Data lists epoch labels and image SHA-256 checksums.",
+      "Use the attached images in letter order. Verify the target with the neighbor pattern before photometry. Lower confidence if unverified. Ignore handwritten marks. Use neighbor-relative brightness. Account for percentile stretch, saturation, depth, seeing and elongation. Data lists epoch labels and image SHA-256 checksums.",
     text: "Use only the supplied document excerpt.",
   };
   s.prompt = [
     wing.toUpperCase() + " • " + question,
     description[format],
-    "No web search, catalog lookup or identity guessing. Return exactly these fields, one per line. Echo ID and hash verbatim. Write unknown rather than guessing.",
+    "Verify SHA-256. No web search, catalog lookup or identity guessing. Return exactly these fields, one per line. Echo ID and hash verbatim. Write unknown rather than guessing.",
     Object.entries(template(s))
       .map(([k, v]) => k + ": " + v)
       .join("\n"),
     "DATA (SHA-256 covers the rows including final line break):\n" + data,
   ].join("\n\n");
+  blind(s.prompt);
   return s;
 }
 export function parse(s, raw) {
@@ -164,11 +192,22 @@ export function parse(s, raw) {
     }
   }
   if (a.VERDICT === "transit") check(a.PERIOD_DAYS, "A transit needs a period");
+  if (s.format === "plates") {
+    a.RANKING = a.RANKING_BRIGHT_TO_FAINT;
+    a.BRIGHTEST = a.BRIGHTEST_EPOCH.toUpperCase();
+    a.FAINTEST = a.FAINTEST_EPOCH.toUpperCase();
+    if (/^(unknown|none)$/i.test(a.RANKING))
+      check(
+        a.BRIGHTEST === "UNKNOWN" && a.FAINTEST === "UNKNOWN",
+        "Unknown ranking requires unknown endpoints",
+      );
+  }
   if (s.format === "plates" && !/^(unknown|none)$/i.test(a.RANKING)) {
     a.RANKING = a.RANKING.toUpperCase().replaceAll(" ", "");
     const labels = s.data
       .trim()
       .split("\n")
+      .filter((r) => /^[A-Z] /.test(r))
       .map((r) => r[0])
       .join("");
     check(
@@ -182,6 +221,10 @@ export function parse(s, raw) {
   check(
     /^(yes|no|unknown)\b/i.test(a.RECOGNITION),
     "Start RECOGNITION with yes, no or unknown",
+  );
+  check(
+    !/^yes\b/i.test(a.RECOGNITION) || a.RECOGNITION.trim().length > 8,
+    "Explain recognition and influence",
   );
   check(
     a.TIMESTAMP_UTC.toLowerCase() === "unknown" ||

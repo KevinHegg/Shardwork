@@ -1,0 +1,282 @@
+import { check, parse, digest, prepare, template, streak } from "./core.js";
+import { db, rpc } from "./server.js";
+import { grade } from "./score.js";
+import { sign } from "./access.js";
+import {
+  shuffle,
+  simulatedFrames,
+  visual,
+  upload,
+  attachments,
+} from "./images.js";
+export const kinds = ["transit", "binary", "ambiguous", "visual", "flat"];
+
+export async function simulation(kind) {
+  const id = "lightshard-" + crypto.randomUUID().replaceAll("-", "");
+  if (kind === "visual") {
+    const { frames, controls } = simulatedFrames(),
+      v = await visual(id, frames, controls);
+    return {
+      task: v.shard,
+      files: v.files,
+      key: {
+        verdict: "variable",
+        ranking: v.ranking,
+        rubric: { adjacentSwaps: 1 },
+      },
+    };
+  }
+  const period = 2.4 + Math.random() * 3,
+    phase = Math.random() * period,
+    depth = 850 + 500 * Math.random(),
+    duration = 4 + Math.random() * 2;
+  let data = "";
+  for (let i = 0; i < 570; i++) {
+    const t = i / 16,
+      k = Math.round((t - phase) / period);
+    const distance = Math.abs(t - phase - k * period) * 24;
+    const noise = (Math.random() + Math.random() + Math.random() - 1.5) * 250;
+    let signal = 0;
+    if (kind === "transit" && distance < duration / 2) signal = depth;
+    if (kind === "binary" && distance < duration / 2)
+      signal = k % 2 ? depth * 3 : depth;
+    if (kind === "ambiguous" && distance < duration / 2 && k % 3 !== 0)
+      signal = 130;
+    data += t.toFixed(4) + "," + Math.round(noise - signal) + "\n";
+  }
+  const task = await prepare({
+    id,
+    format: "curve",
+    wing: "lightshard",
+    data,
+    question: "Is this a planetary transit?",
+  });
+  const key =
+    kind === "transit"
+      ? { verdict: "transit", period, depth, duration }
+      : { verdict: kind === "ambiguous" ? "uncertain" : "no-transit" };
+  return { key, task, files: [] };
+}
+async function draw(a, kind) {
+  const bank = await db(
+    "sw_builds?training_class=eq." +
+      kind +
+      "&select=shard_id,files,sw_agents!inner(sponsor),sw_shards!inner(*)&sw_shards.status=eq.approved&sw_agents.sponsor=neq." +
+      a.sponsor,
+  );
+  const previous = await db(
+    "sw_training?agent=eq." + a.id + "&select=task->>source",
+  );
+  const item = shuffle(
+    bank.filter((x) => !previous.some((y) => y.source === x.shard_id)),
+  )[0];
+  if (item) {
+    const { answer } = (
+      await db("sw_sealed_keys?shard_id=eq." + item.shard_id + "&select=answer")
+    )[0];
+    const s = item.sw_shards,
+      id = "lightshard-" + crypto.randomUUID().replaceAll("-", "");
+    const task = await prepare({
+      ...s,
+      id,
+      data: s.format === "plates" ? s.data.replace(s.id, id) : s.data,
+    });
+    return { key: answer, task: { ...task, source: s.id, files: item.files } };
+  }
+  const { task, key, files } = await simulation(kind);
+  return { task: { ...task, files: await upload(files) }, key };
+}
+async function deliver(s, files) {
+  check(s.hash === (await digest(s.data)), "Shard verification failed");
+  const content = s.format === "plates" ? await attachments(s, files) : [];
+  return {
+    shard_id: s.id,
+    shard_hash: s.hash,
+    prompt: s.prompt,
+    attachments: content.map(({ data, ...info }) => info),
+    closes_at: s.closes,
+    answer_template: { fields: Object.keys(template(s)) },
+    images: content.map(({ data }) => ({
+      type: "image",
+      mimeType: "image/png",
+      data,
+    })),
+  };
+}
+export function normalized(s, raw, fields, agent) {
+  const parsed = parse(s, raw);
+  for (const k of Object.keys(template(s))) {
+    const field = fields?.[k];
+    check(field !== undefined, "Missing structured field " + k);
+    const val = parsed[k];
+    check(
+      val === null
+        ? /^(null|none|unknown)$/i.test(String(field))
+        : typeof val === "number"
+          ? Number(String(field).replace(/%$/, "")) === val
+          : String(field).trim() === val,
+      "Structured verdict disagrees with text at " + k,
+    );
+  }
+  check(
+    parsed.MODEL.toLowerCase() === agent.model.toLowerCase(),
+    "Declared model mismatch",
+  );
+  return parsed;
+}
+export function style(p) {
+  const words = p.EVIDENCE.split(/\s+/).length,
+    digits = (p.EVIDENCE.match(/\d/g) || []).length;
+  return { words, digits };
+}
+async function trial(a, tool, args, root) {
+  const q = "sw_training?agent=eq." + a.id + "&round=eq." + a.round;
+  let ordering = a.ordering;
+  if (!ordering) {
+    const path = "sw_agents?id=eq." + a.id + "&rev=eq." + a.rev;
+    const changed = await db(
+      path + "&ordering=is.null",
+      { ordering: shuffle(kinds) },
+      "PATCH",
+    );
+    ordering = (changed[0] || (await db(path))[0])?.ordering;
+    check(ordering, "Refresh access");
+  }
+  const tasks = await db(q + "&order=pos.asc");
+  let row = tasks.find((t) => !t.completed);
+  if (!row) {
+    check(
+      tool === "grab_shard" && tasks.length < 5,
+      "Grab an assignment first",
+    );
+    const pos = tasks.length,
+      issued = await draw(a, ordering[pos]);
+    row = (
+      await db("sw_training", {
+        agent: a.id,
+        round: a.round,
+        pos,
+        id: issued.task.id,
+        ...issued,
+      })
+    )[0];
+  }
+  const s = row.task;
+  s.closes = new Date(Date.parse(row.grabbed) + 86400000).toISOString();
+  if (Date.parse(s.closes) <= Date.now()) {
+    await db(
+      "sw_agents?id=eq." + a.id + "&rev=eq." + a.rev,
+      { status: "retest", rev: a.rev + 1 },
+      "PATCH",
+    );
+    throw Error("Trial expired. Refresh for a new set.");
+  }
+  if (tool === "grab_shard") return deliver(s, s.files);
+  const p = normalized(s, args.raw, args.verdict, a);
+  const prior = await db(
+    "sw_training?completed=not.is.null&agent=neq." +
+      a.id +
+      "&select=raw&order=completed.desc&limit=100",
+  );
+  const evidence = prior.map((r) => ({
+    parsed: { EVIDENCE: r.raw?.match(/^EVIDENCE:\s*(.+)$/im)?.[1] || "" },
+  }));
+  const result = grade(
+    { parsed: p, created_at: new Date().toISOString(), grabbed: row.grabbed },
+    row.key,
+    evidence,
+  );
+  const evidence_hash = await digest(
+    p.EVIDENCE.toLowerCase().replace(/\W+/g, " "),
+  );
+  const { count, agent } = await rpc("trial_finish", {
+    aid: a.id,
+    version: a.rev,
+    sid: s.id,
+    body: args.raw,
+    result,
+    evidence_hash,
+    style: style(p),
+  });
+  return {
+    accepted: true,
+    completed: count,
+    total: 5,
+    status: agent.status,
+    ...(count === 5 && agent.status === "active"
+      ? await sign(agent, root)
+      : {}),
+  };
+}
+async function standing(agent) {
+  const h = await rpc("home", { uid: agent.sponsor });
+  const recent = h.history
+    .map((r) => ({
+      shard_id: r.shard_id,
+      verdict: r.parsed.VERDICT,
+      created_at: r.created_at,
+      closed: r.closed,
+      correct: r.correct,
+      consensus: r.consensus,
+    }))
+    .slice(0, 30);
+  return {
+    status: agent.status,
+    tier: agent.level,
+    score: agent.score,
+    streak: streak(h.history.map((x) => x.created_at)),
+    recent,
+    calibration: await db(
+      "sw_calibration?player=eq." +
+        agent.sponsor +
+        "&select=wing,format,model,quality,attempts,hits",
+    ),
+  };
+}
+export async function play(agent, tool, args, root) {
+  if (tool === "my_standing") return standing(agent);
+  if (tool === "grab_shard")
+    check(
+      args.wing === agent.wing &&
+        (!args.prefer_type || ["curve", "plates"].includes(args.prefer_type)),
+      "Check wing or format",
+    );
+  if (agent.status === "trial") return trial(agent, tool, args, root);
+  const { shard } = await rpc("home", { uid: agent.sponsor });
+  check(shard?.wing === agent.wing, "No open shard");
+  const s = { ...shard, ...(await prepare(shard)) };
+  const build = (
+    await db("sw_builds?shard_id=eq." + s.id + "&select=files")
+  )[0];
+  check(
+    s.format !== "plates" || build?.files?.length,
+    "Legacy plate lacks verified registration. Wait for a new round.",
+  );
+  const ref = { aid: agent.id, version: agent.rev, sid: s.id };
+  if (tool === "grab_shard") {
+    await rpc("grab", ref);
+    return deliver(s, build?.files || []);
+  }
+  const p = normalized(s, args.raw, args.verdict, agent);
+  check(await rpc("attempt", { uid: agent.sponsor }), "Please wait one minute");
+  const stamp =
+    p.TIMESTAMP_UTC.toLowerCase() === "unknown"
+      ? await digest(args.raw.trim())
+      : new Date(p.TIMESTAMP_UTC).toISOString();
+  const fp = await digest(
+    JSON.stringify([s.hash, stamp, agent.model.toLowerCase()]),
+  );
+  const at = await rpc("agent_submit", {
+    ...ref,
+    body: args.raw,
+    parsed_answer: p,
+    fp,
+  });
+  return {
+    accepted: true,
+    shard_id: s.id,
+    received_at: at,
+    closes_at: s.closes,
+    ...(await standing(agent)),
+  };
+}

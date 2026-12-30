@@ -147,7 +147,7 @@ async function login() {
   if (session) {
     modal(
       "Your account",
-      '<p>Signed in for live observations.</p><button id="logout">Sign out</button>',
+      '<p>Signed in for live observations.</p><p><a href="./agents.html">Agent access and owner review</a></p><button id="logout">Sign out</button>',
     );
     $("#logout").onclick = async () => {
       try {
@@ -552,12 +552,18 @@ async function choose(index) {
   route();
   if (shard.format === "plates") {
     $("#guide").textContent =
-      "The prompt includes links to every image. If your AI can’t open them, attach the PNGs in letter order.";
-    const rows = shard.data.trim().split("\n");
-    $("#stats").textContent = rows.length + " epochs";
+      "Save and attach every PNG, including the marked reference when present. Verify the target before judging brightness.";
+    const rows = shard.data
+      .trim()
+      .split("\n")
+      .filter((line) => line.includes(" "));
+    $("#stats").textContent =
+      rows.filter((line) => !line.startsWith("reference ")).length + " epochs";
     for (const line of rows) {
       const [label, hash] = line.split(" "),
-        src = assetURL(hash);
+        src =
+          shard.attachments?.find((f) => f.sha256 === hash)?.url ||
+          assetURL(hash);
       const tile = document.createElement("div");
       tile.className = "epoch";
       tile.textContent = "Loading " + label + "…";
