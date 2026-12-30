@@ -550,15 +550,23 @@ async function runOwnerAction(tool, args, dispatch) {
       agents: await db(
         "sw_agents?select=id,name,model,family,role,wing,status,level,score",
       ),
-      drafts: await db(
-        "sw_shards?status=in.(approved,draft)&select=id,status,kind,sw_curations!sw_curations_shard_id_fkey(state)",
-      ),
+      drafts: (
+        await db(
+          "sw_shards?status=in.(approved,draft)&select=id,status,kind,sw_curations!sw_curations_shard_id_fkey(state,archived_at)",
+        )
+      )
+        .map((s) => ({
+          ...s,
+          // A unique foreign key can be embedded as a single object.
+          sw_curations: [s.sw_curations].flat().filter(Boolean),
+        }))
+        .filter((s) => !s.sw_curations.some((c) => c.archived_at)),
       registry: await db(
         "sw_registry?approved_at=is.null&select=shard_id,title",
       ),
       followups: await db("sw_tasks?status=eq.queued"),
       portfolio: await db(
-        "sw_shards?select=id,format,kind,opens&order=opens.desc.nullslast&limit=14",
+        "sw_shards?select=id,format,kind,opens&status=neq.draft&order=opens.desc.nullslast&limit=14",
       ),
     };
   return dispatch("owner", tool, args);

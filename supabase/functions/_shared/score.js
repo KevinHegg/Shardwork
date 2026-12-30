@@ -11,7 +11,7 @@ export function mark(run, key) {
 }
 export function resolvability(x) {
   const checks = {
-    snr: x.snr >= 7 && x.snr <= 30,
+    snr: x.snr >= 7,
     events: x.events >= 3,
     binning: x.binning ?? null,
     blindRecovery: x.blindBLS ?? null,

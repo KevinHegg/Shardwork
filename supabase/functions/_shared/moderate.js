@@ -172,7 +172,7 @@ export function toolsFor(role) {
           grab_shard:
             "Get your blind assignment. Analyze only the supplied data and attachments.",
           generate_shard:
-            "Save one private Lightshard draft. Optional batch label. Kepler defaults to Q5. TESS can discover a SPOC file. A saved draft or rework has id. Failure has attempt_id. Never publishes. Limit 12 curator requests per minute including setup. Honor Retry-After.",
+            "Save one private Lightshard draft. Optional batch label. Kepler starts at Q5 and may extend through four additional quarters. Weak controls return screened without a draft. Research requires separate review. TESS can discover a SPOC file. A saved draft or rework has id. Failure has attempt_id. Never publishes. Limit 12 curator requests per minute including setup. Honor Retry-After.",
           list_candidates:
             "List unused eligible targets by archive and difficulty. Kepler uses KIC and TESS uses TIC. Pin a listed id with its source and difficulty to generate.",
           curator_status:
@@ -257,7 +257,9 @@ export async function dispatch(role, name, a, agent, root) {
       build,
       curation: (
         await db(
-          "sw_curations?shard_id=eq." + id + "&select=state,detail,batch",
+          "sw_curations?shard_id=eq." +
+            id +
+            "&select=state,detail,batch,archived_at",
         )
       )[0],
       sealed: await get("sealed_keys"),
@@ -279,11 +281,11 @@ export async function dispatch(role, name, a, agent, root) {
   }
   if (name === "approve_shard" || name === "publish") {
     const [attempt] = await db(
-      "sw_curations?shard_id=eq." + id + "&select=state",
+      "sw_curations?shard_id=eq." + id + "&select=state,archived_at",
     );
     check(
-      !attempt || attempt.state === "ready",
-      "Rework and rejected drafts cannot be approved.",
+      !attempt || (attempt.state === "ready" && !attempt.archived_at),
+      "Archived, rework and rejected drafts cannot be approved.",
     );
     const b = await get("builds"),
       k = await get("sealed_keys"),
@@ -300,6 +302,13 @@ export async function dispatch(role, name, a, agent, root) {
     if (s.format === "plates")
       await attachments({ ...s, closes: null }, b.files);
     if (name === "approve_shard") {
+      if (b.report.track === "research")
+        check(
+          a.checklist?.research === true &&
+            !a.training_class &&
+            k.answer.rubric.control === false,
+          "Research requires a review of competing signals and timing. It cannot be training material.",
+        );
       check(
         s.status === "draft" &&
           a.hash === s.hash &&

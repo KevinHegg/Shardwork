@@ -100,7 +100,8 @@ test("Real MCP, FITS, draft transactions and dashboard for a ten-call batch", as
     );
   const { token } = await sign(agent, root);
   const reply = (x) => Response.json(x);
-  let mismatch = false,
+  let weak = false,
+    mismatch = false,
     limited = false;
   const { frames, controls } = simulatedFrames();
   const ordered = frames.sort(
@@ -122,6 +123,7 @@ test("Real MCP, FITS, draft transactions and dashboard for a ten-call batch", as
             toi: "123.01",
             tfopwg_disp: "CP",
             pl_orbper: 4,
+            pl_tranmid: 2457000.09375,
             pl_trandep: 2500,
             pl_trandurh: 5,
           },
@@ -131,7 +133,8 @@ test("Real MCP, FITS, draft transactions and dashboard for a ten-call batch", as
           kepid: i + 101,
           koi_period: mismatch ? 7 : 4,
           koi_duration: 5,
-          koi_depth: 2000,
+          koi_time0bk: 0.09375,
+          koi_depth: weak ? 1 : 2000,
           koi_model_snr: [25, 16, 8][i % 3],
           koi_fpflag_co: 0,
           koi_fpflag_ss: 0,
@@ -140,8 +143,11 @@ test("Real MCP, FITS, draft transactions and dashboard for a ten-call batch", as
         })),
       );
     }
-    if (u.hostname === "archive.stsci.edu")
+    if (u.hostname === "archive.stsci.edu") {
+      if (!p.includes("2010174085026"))
+        return new Response("", { status: 404 });
       return new Response(fits(Number(p.slice(4, 13))));
+    }
     if (p === "invoke")
       return reply({
         data: JSON.parse(opt.body.get("request")).service.endsWith("Filtered")
@@ -332,6 +338,24 @@ test("Real MCP, FITS, draft transactions and dashboard for a ten-call batch", as
     ),
     7,
   );
+  const exploratory = await make({ type: "candidate", batch: "research" });
+  assert.equal(exploratory.status, "draft");
+  assert.equal(exploratory.report.track, "research");
+  assert.equal(exploratory.report.diagnostics.agreement.period, false);
+  assert.equal(exploratory.report.passed, true);
+  assert.equal(
+    (await call("curator_status.v1", { batch: "research" })).totals.research,
+    1,
+  );
+  weak = true;
+  const screened = await make({ batch: "weak" });
+  assert.equal(screened.status, "screened");
+  assert.equal(screened.saved, false);
+  assert.equal(screened.id, undefined);
+  const summary = await call("curator_status.v1", { batch: "weak" });
+  assert.equal(summary.totals.screened, 1);
+  assert.equal(summary.totals.generated, 0);
+  weak = false;
   limited = true;
   assert.equal((await make({})).retry_after, 81);
   await rows("update sw_builds set checklist=$1", {
@@ -344,6 +368,28 @@ test("Real MCP, FITS, draft transactions and dashboard for a ten-call batch", as
   });
   const approve = (id) =>
     rows("update sw_shards set status='approved' where id=$1", id);
+  await assert.rejects(approve(exploratory.id), /Independent research/);
+  await rows(
+    "update sw_builds set checklist=checklist || '{\"research\":true}'::jsonb,training_class='transit' where shard_id=$1",
+    exploratory.id,
+  );
+  await assert.rejects(approve(exploratory.id), /Independent research/);
+  await rows(
+    "update sw_builds set training_class=null where shard_id=$1",
+    exploratory.id,
+  );
+  await approve(exploratory.id);
+  await rows("update sw_curations set archived_at=now() where batch='test'");
+  assert.equal(
+    (await one("select sw_curation_stats(null,'test')")).totals.attempted,
+    0,
+  );
+  assert.equal(
+    (await one("select sw_curation_stats()")).batches.includes("test"),
+    false,
+  );
+  await assert.rejects(approve(saved[0]), /blocked/);
+  await rows("update sw_curations set archived_at=null where batch='test'");
   await assert.rejects(approve(saved[9]));
   assert.equal(await one("select sw_reject_draft($1)", saved[1]), true);
   await assert.rejects(approve(saved[1]));

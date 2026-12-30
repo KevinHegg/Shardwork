@@ -167,12 +167,15 @@ export async function get(url, body) {
       retry_after: Math.max(1, secs || 75),
     });
   }
-  check(
-    r.ok,
-    "Archive returned HTTP " +
-      r.status +
-      ". Verify the target and coverage before retrying.",
-  );
+  if (!r.ok)
+    throw Object.assign(
+      Error(
+        "Archive returned HTTP " +
+          r.status +
+          ". Verify the target and coverage before retrying.",
+      ),
+      { httpStatus: r.status },
+    );
   return r;
 }
 export function csv(lines) {
@@ -304,7 +307,7 @@ export async function candidates(
       hard: metric + "<" + bands[0],
     }[difficulty];
     let query = tess
-      ? "select top 400 tid,toi,tfopwg_disp,pl_orbper,pl_trandurh,pl_trandep,st_tmag from toi where tfopwg_disp in (" +
+      ? "select top 400 tid,toi,tfopwg_disp,pl_orbper,pl_trandurh,pl_trandep,pl_tranmid,st_tmag from toi where tfopwg_disp in (" +
         (kind === "calibration"
           ? "'CP','KP'"
           : kind === "false-positive"
@@ -335,6 +338,7 @@ export async function candidates(
               id: String(r.tid),
               catalog: r.toi,
               period: +r.pl_orbper,
+              epoch: +r.pl_tranmid > 2457000 ? +r.pl_tranmid - 2457000 : null,
               depth: +r.pl_trandep,
               duration: +r.pl_trandurh,
               mag: +r.st_tmag,
@@ -347,6 +351,10 @@ export async function candidates(
               id: String(r.kepid),
               catalog: r.kepoi_name,
               period: +r.koi_period,
+              epoch:
+                r.koi_time0bk != null && r.koi_time0bk !== ""
+                  ? +r.koi_time0bk
+                  : null,
               duration: +r.koi_duration,
               depth: +r.koi_depth,
               snr: +r.koi_model_snr,
@@ -384,7 +392,9 @@ export async function candidates(
       .filter((c) => followup || !difficulty || c.difficulty === difficulty)
       .sort(
         (a, b) =>
-          b.selection.adjusted - a.selection.adjusted || b.depth - a.depth,
+          (kind === "calibration" || kind === "false-positive"
+            ? (b.snr ?? b.depth) - (a.snr ?? a.depth)
+            : b.selection.adjusted - a.selection.adjusted) || b.depth - a.depth,
       )
       .filter((c) => !seen.has(c.id) && seen.add(c.id));
   }

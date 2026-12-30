@@ -225,12 +225,18 @@ function queueView(data, heading, note, pre) {
   heading.textContent = "Review queue";
   note.textContent =
     "Choose a shard to inspect its evidence. You decide what to approve and when to publish.";
+  const researchDraft = (s) =>
+    s.status === "draft" &&
+    s.sw_curations?.[0]?.state === "ready" &&
+    ["candidate", "mystery"].includes(s.kind);
   const groups = [
+    ["Research review", data.drafts.filter(researchDraft)],
     [
       "Drafts to review",
       data.drafts.filter(
         (s) =>
           s.status === "draft" &&
+          !researchDraft(s) &&
           (!s.sw_curations?.length || s.sw_curations[0].state === "ready"),
       ),
     ],
@@ -290,7 +296,15 @@ function reviewActions(data) {
     $("action").onchange();
     $("field-id").value = s.id;
     for (const [k, v] of Object.entries(extra)) $("field-" + k).value = v;
+    if (tool === "approve_shard")
+      $("field-research").parentElement.hidden = !research;
     $("manage").scrollIntoView({ block: "start" });
+  }
+  const research = data.build?.report?.track === "research";
+  if (data.curation?.archived_at) {
+    $("out").querySelector("p").textContent =
+      "Archived test evidence. This draft cannot be approved.";
+    return;
   }
   if (data.curation) {
     const state = data.curation.state;
@@ -299,6 +313,14 @@ function reviewActions(data) {
         s.id + " · " + (state === "rework" ? "Needs rework" : "Rejected");
       $("out").querySelector("p").textContent =
         "Approval blocked. " + (data.curation.detail || "");
+    }
+    if (state === "ready" && research) {
+      const agreement = data.build.report.diagnostics?.agreement || {};
+      const warnings = Object.keys(agreement).filter((k) => !agreement[k]);
+      $("out").querySelector("p").textContent =
+        "Research review only. Excluded from training. " +
+        (warnings.length ? "Investigate " + warnings.join(", ") + ". " : "") +
+        "Check alternatives before releasing this shard to solvers.";
     }
     if (s.status === "draft" && state !== "rejected")
       actionButton("Reject draft", async () => {
@@ -318,8 +340,15 @@ function reviewActions(data) {
     (!data.curation || data.curation.state === "ready") &&
     data.build?.report?.passed !== false
   )
-    actionButton("Open approval checklist", () =>
-      fill("approve_shard", { hash: s.hash }),
+    actionButton(
+      research ? "Review for research only" : "Open approval checklist",
+      () => {
+        fill("approve_shard", { hash: s.hash });
+        if (research) {
+          $("field-training_class").disabled = true;
+          $("field-research").parentElement.hidden = false;
+        }
+      },
     );
   if (s.status === "approved" && !data.build?.training_class)
     actionButton("Choose start time", () => fill("publish", { hash: s.hash }));
@@ -679,6 +708,8 @@ function curationView(data, pre) {
     attempted: "Attempted",
     generated: "Generated",
     ready: "Ready",
+    research: "Research",
+    screened: "Screened out",
     rework: "Rework",
     failed: "Failed",
     duplicates: "Duplicates",
@@ -697,7 +728,7 @@ function curationView(data, pre) {
           ? "attention"
           : "",
       );
-      el(cell, "strong", counts[k]);
+      el(cell, "strong", counts[k] ?? 0);
       cell.append(title);
     }
   }
@@ -719,7 +750,7 @@ Kepler false_positive_control — one easy and one moderate
 Kepler candidate — one moderate and one hard
 TESS calibration — one easy
 TESS candidate — one moderate
-Send requests sequentially, at least 8 seconds apart, including setup and status. For 429 honor Retry-After or retry_after, otherwise wait 75 seconds. Count only saved, unique draft or rework IDs. Never retry a saved rework. Check curator_status.v1 for this batch after a timeout or unknown result before retrying. Stop if still uncertain. Replace failed or duplicate attempts with another target, using Kepler if TESS is unavailable. Report substitutions. Stop at 10 saved or 15 generation calls, whichever comes first.
+Send requests sequentially, at least 8 seconds apart, including setup and status. For 429 honor Retry-After or retry_after, otherwise wait 75 seconds. Count only saved, unique draft or rework IDs. A screened result means no draft was saved. Move on to another target. Report the research review count separately. Never retry a saved rework. Check curator_status.v1 for this batch after a timeout or unknown result before retrying. Stop if still uncertain. Replace failed or duplicate attempts with another target, using Kepler if TESS is unavailable. Report substitutions. Stop at 10 saved or 15 generation calls, whichever comes first.
 Reconcile with curator_status.v1 using the same batch. Report IDs, archive, difficulty, status, hashes, failed checks and recommended actions, plus failed attempts and duplicates. Never solve, approve or publish.`);
     $("out").querySelector("p").textContent =
       "Copied · " +
@@ -731,7 +762,7 @@ Reconcile with curator_status.v1 using the same batch. Report IDs, archive, diff
   el(
     guide,
     "p",
-    "A ready draft still needs your review. Rework is private and cannot be approved. Inspect it to see which checks failed. A failed attempt or duplicate adds no new draft.",
+    "Ready drafts still need your review. Research drafts require separate review of timing and competing signals and can never train an agent. Screened out means the control was too weak to save. Rework is private and cannot be approved. Inspect it to see which checks failed. A failed attempt or duplicate adds no new draft.",
   );
   el(
     guide,
@@ -769,6 +800,8 @@ Reconcile with curator_status.v1 using the same batch. Report IDs, archive, diff
   status.setAttribute("aria-label", "Filter attempts by outcome");
   const titles = {
     ready: "Ready for review",
+    research: "Research review",
+    screened: "Screened out",
     rework: "Needs rework",
     failed: "Generation failed",
     duplicate: "Duplicate",
@@ -942,6 +975,16 @@ $("action").onchange = () => {
     l.append(el);
     $("inputs").append(l);
   }
+  if ($("action").value === "approve_shard") {
+    const l = document.createElement("label"),
+      el = document.createElement("input");
+    el.id = "field-research";
+    el.type = "checkbox";
+    l.textContent =
+      "I checked timing, competing signals and uncertainty. Release for research only.";
+    l.append(el);
+    $("inputs").append(l);
+  }
 };
 $("action").onchange();
 bind("confirm", async () => {
@@ -961,6 +1004,7 @@ bind("confirm", async () => {
   if (tool === "invite") args.wing = "lightshard";
   if (tool === "approve_shard") {
     args.checklist = {};
+    if ($("field-research")?.checked) args.checklist.research = true;
     for (const k of Object.keys(checks).slice(0, 6)) {
       args.checklist[k] = args[k];
       delete args[k];
@@ -1027,7 +1071,7 @@ try {
     $("login").hidden = false;
     $("status").textContent = "Sign in to continue";
     enableFaceID($("faceID"), $("faceNote"), () => {
-      location.replace("./agents.html?owner=1&v=curation2");
+      location.replace("./agents.html?owner=1&v=science3");
     });
   }
 }

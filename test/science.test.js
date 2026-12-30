@@ -97,3 +97,54 @@ test("owner enrollment is locked and denies a different verified address", async
       /locked/,
     );
 });
+test("Timing disagreement, unresolved fits and competing peaks cannot silently validate controls", async () => {
+  const { assess, plan, bin } = await import(
+    "../supabase/functions/_shared/curves.js"
+  );
+  const rows = Array.from({ length: 3200 }, (_, i) => [
+    i / 48,
+    1 + 0.00005 * Math.sin(i * 1.47) - (i % 192 < 10 ? 0.002 : 0),
+  ]);
+  const star = {
+    source: "Kepler",
+    duration: 5,
+    period: 4,
+    depth: 2000,
+    epoch: 0.094,
+  };
+  const b = plan(rows, star);
+  assert.ok(b.pre.projected > 7);
+  const ok = assess(b, star);
+  assert.ok(ok.pass);
+  assert.ok(ok.blind.peaks.every((p) => p.durationHours >= b.widthHours));
+  const wrong = { ...star, epoch: 2.094 };
+  const c = assess(b, wrong);
+  assert.equal(c.gates.period, true);
+  assert.equal(c.gates.timing, false);
+  assert.equal(c.pass, false);
+  const x = assess(b, wrong, false, true);
+  assert.equal(x.agreement.timing, false);
+  assert.equal(x.pass, true);
+  const gap = bin(
+    rows.filter(([t]) => t < 18 || t > 19),
+    42,
+    5,
+  );
+  assert.ok(gap.masked > 0);
+  assert.ok(
+    gap.data
+      .trim()
+      .split("\n")
+      .every((l) => parseFloat(l) < 17.5 || parseFloat(l) > 19.5),
+  );
+  const extended = plan(
+    rows.concat(rows.map(([t, f]) => [t + 80, f])),
+    star,
+    0,
+    0,
+    true,
+  );
+  assert.ok(
+    extended.count > 700 && extended.span > 140 && extended.data.length < 63000,
+  );
+});

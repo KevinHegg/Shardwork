@@ -56,11 +56,24 @@ export function lightcurve(bytes, target) {
   return rows;
 }
 // Centered time window skips flagged cadences and never interpolates gaps.
-export function bin(rows, span, duration, origin = rows[0][0], fine = false) {
+export function bin(
+  rows,
+  span,
+  duration,
+  origin = rows[0][0],
+  fine = false,
+  budget = 700,
+) {
   const width = Math.max(
-    span / 700,
-    Math.min(span / (fine ? 690 : 560), duration / 48),
+    span / budget,
+    Math.min(span / (fine ? budget : 560), duration / 48),
   );
+  // Keep local medians stable, then trim both sides of long gaps.
+  const edges = [];
+  for (let j = 1; j < rows.length; j++)
+    if (rows[j][0] - rows[j - 1][0] > 0.5)
+      edges.push([rows[j - 1][0] - 0.5, rows[j][0] + 0.5]);
+  let masked = 0;
   const bins = new Map(),
     half = Math.max(0.75, duration / 8);
   // Maintain a sliding sorted window. Re-sorting thousands of short TESS
@@ -92,10 +105,14 @@ export function bin(rows, span, duration, origin = rows[0][0], fine = false) {
     if (!bins.has(k)) bins.set(k, []);
     bins.get(k).push([t - origin, f / trend]);
   }
-  const clean = [...bins.values()].map((b) => [
-    median(b.map((x) => x[0])),
-    median(b.map((x) => x[1])),
-  ]);
+  const clean = [...bins.values()]
+    .map((b) => [median(b.map((x) => x[0])), median(b.map((x) => x[1]))])
+    .filter(([x]) => {
+      const inGap = edges.some(([a, b]) => x + origin >= a && x + origin <= b);
+      if (inGap) masked++;
+      return !inGap;
+    });
+  check(clean.length > 0, "No clean observations after masking gaps.");
   const norm = median(clean.map((r) => r[1]));
   return {
     data: clean
@@ -105,12 +122,14 @@ export function bin(rows, span, duration, origin = rows[0][0], fine = false) {
       )
       .join(""),
     widthHours: width * 24,
+    masked,
+    gaps: edges.length,
     count: clean.length,
     span,
   };
 }
 // Phase-binned, two-level least-squares box fit. No ephemeris enters the search.
-export function blindBLS(data, sparse = false) {
+export function blindBLS(data, sparse = false, widthHours = 0) {
   const rows = data
       .trim()
       .split("\n")
@@ -126,11 +145,13 @@ export function blindBLS(data, sparse = false) {
     N = 96,
     sums = new Float64Array(N * 2 + 1),
     nums = new Int32Array(N * 2 + 1);
-  for (
-    let f = sparse ? Math.max(2.9 / span, 1 / 12) : 2.9 / span;
-    f <= (sparse ? 0.4 : 2.5);
-    f += 1 / (span * 64)
-  ) {
+  // Extended windows use a coarse pass then refine local maxima.
+  // Neither the search grid nor peak selection sees the catalog ephemeris.
+  const start = Math.max(2.9 / span, 1 / 12),
+    stop = sparse ? 0.4 : Math.min(2.5, widthHours ? 4.5 / widthHours : 2.5),
+    resolution = span > 105 && !sparse ? 12 : 64,
+    step = 1 / (span * resolution);
+  function trial(f) {
     sums.fill(0);
     nums.fill(0);
     for (let j = 0; j < n; j++) {
@@ -148,7 +169,7 @@ export function blindBLS(data, sparse = false) {
       length = 0,
       depth = 0;
     for (const w of [1, 2, 3, 4, 6, 9, 13, 18]) {
-      if (w / N / f > 0.65) continue;
+      if (w / N / f > 0.65 || (w / N / f) * 24 < widthHours) continue;
       for (let i = 0; i < N; i++) {
         const k = nums[i + w] - nums[i];
         if (k < 3 || k >= n / 3) continue;
@@ -173,10 +194,35 @@ export function blindBLS(data, sparse = false) {
         snr: Math.sqrt(best) / sigma,
       });
   }
+  for (let f = start; f <= stop; f += step) trial(f);
+  if (!sparse) {
+    const top = [...trials].sort((a, b) => b.power - a.power).slice(0, 96);
+    for (const p of top)
+      for (let i = -5; i <= 5; i++) {
+        const f = 1 / p.period + (step * i) / 6;
+        if (i && f >= start && f <= stop) trial(f);
+      }
+  }
   const peaks = [];
   for (const p of trials.sort((a, b) => b.power - a.power)) {
     if (peaks.some((x) => Math.abs(x.period / p.period - 1) < 0.01)) continue;
-    const events = new Set();
+    const events = new Set(),
+      deficits = new Map();
+    for (const [t, y] of rows) {
+      const phase = t / p.period - p.phase,
+        cycle = Math.floor(phase);
+      if (phase - cycle < p.length)
+        deficits.set(cycle, (deficits.get(cycle) || 0) + mean - y);
+    }
+    const contributions = [...deficits.values()].map((x) => Math.max(0, x));
+    p.largestShare =
+      Math.max(0, ...contributions) /
+      Math.max(
+        1,
+        contributions.reduce((a, b) => a + b, 0),
+      );
+    p.support = contributions.filter((v) => v > p.depth * 0.4).length;
+
     for (const [t, y] of rows)
       if (
         (t / p.period - p.phase + 1) % 1 < p.length &&
@@ -195,55 +241,123 @@ export function blindBLS(data, sparse = false) {
     scatter: sigma,
   };
 }
-export function assess(b, star, survey = false) {
-  const blind = blindBLS(b.data, survey),
-    p = blind.peaks[0];
+// Compare timing only after the blind fit. Check both halves for drift.
+export function timing(b, star, p) {
+  if (!p || !Number.isFinite(star.epoch) || !Number.isFinite(b.origin))
+    return null;
+  const center = (p.phase + p.length / 2) * p.period;
+  const offsets = [0.25, 0.5, 0.75].map((portion) => {
+    const t =
+      b.origin +
+      center +
+      Math.round((b.span * portion - center) / p.period) * p.period;
+    const delta = t - star.epoch;
+    return Math.abs(delta - Math.round(delta / star.period) * star.period) * 24;
+  });
+  return {
+    offsetsHours: offsets,
+    matched: offsets.every((h) => h <= star.duration / 2),
+  };
+}
+export function assess(b, star, survey = false, research = false) {
+  const blind = blindBLS(b.data, survey, survey ? 0 : b.widthHours),
+    p = blind.peaks[0],
+    epoch = timing(b, star, p);
+  const agreement = {
+    period: !!p && Math.abs(p.period / star.period - 1) <= 0.01,
+    alias: blind.aliasMargin >= 0.08,
+    ...((star.source && !survey) || Number.isFinite(star.epoch)
+      ? { timing: epoch?.matched === true }
+      : {}),
+  };
   const gates = {
     independentPeaks: blind.peaks.length >= 2,
-    period: !!p && Math.abs(p.period / star.period - 1) <= 0.01,
     signal: !!p && p.snr >= 7,
-    events: !!p && p.events >= (survey ? 5 : 3),
-    alias: blind.aliasMargin >= 0.08,
+    events: !!p && Math.min(p.events, p.support) >= (survey ? 5 : 3),
+    distributed: !!p && p.largestShare <= 0.5,
     contrast: !!p && p.depth >= blind.scatter * 0.5,
     ...(survey
       ? { coverage: b.count >= 40 && b.span >= 5 * star.period }
-      : { binning: b.widthHours <= star.duration * 0.65 }),
+      : {
+          binning: b.widthHours <= star.duration * 0.65,
+          resolved: !!p && p.durationHours >= b.widthHours,
+        }),
+    ...(research ? {} : agreement),
   };
   const failed = Object.keys(gates).filter((k) => !gates[k]);
-  return { ...b, blind, gates, failed, pass: !failed.length };
+  return { ...b, blind, gates, epoch, agreement, failed, pass: !failed.length };
 }
-export function recover(rows, star, origin = rows[0][0], minimum = 0) {
-  const available = rows.at(-1)[0] - origin;
-  let best;
-  const spans = [
-    ...new Set([
-      // Preserve enough temporal resolution for short, shallow events.
-      Math.min(
-        available,
-        Math.max(
-          Math.min(42, (star.duration * 0.65 * 560) / 24),
-          star.period * 5,
-          minimum + 10,
-        ),
+// Predict contrast on actual serialized rows across phases, without looking up
+// when the expected transits occur. Avoid treating catalog SNR as local SNR.
+export function screen(b, star) {
+  const rows = b.data
+    .trim()
+    .split("\n")
+    .map((x) => x.split(",").map(Number));
+  const scatter = Math.max(1, 1.4826 * median(rows.map((x) => Math.abs(x[1]))));
+  const duty = star.duration / 24 / star.period;
+  const hits = median(
+    Array.from({ length: 24 }, (_, i) =>
+      rows.reduce(
+        (n, [t]) => n + Number((t / star.period + i / 24) % 1 < duty),
+        0,
       ),
-      Math.min(available, Math.max(58, minimum + 16)),
-      Math.min(available, 85),
-    ]),
-  ];
+    ),
+  );
+  const projected =
+    star.depth > 0
+      ? (star.depth * Math.sqrt(hits * (1 - hits / rows.length))) / scatter
+      : null;
+  return {
+    projected,
+    scatter,
+    hits,
+    viable:
+      b.count >= 450 &&
+      b.data.length <= 63000 &&
+      b.widthHours <= star.duration * 0.65 &&
+      b.span >= star.period * 3,
+  };
+}
+export function plan(
+  rows,
+  star,
+  origin = rows[0][0],
+  minimum = 0,
+  extended = false,
+) {
+  const available = rows.at(-1)[0] - origin;
+  const short = Math.min(
+    available,
+    Math.max(
+      Math.min(42, (star.duration * 0.65 * 560) / 24),
+      star.period * 5,
+      minimum + 10,
+    ),
+  );
+  const spans = extended
+    ? [Math.min(available, (star.duration * 0.649 * 4300) / 24)]
+    : [...new Set([short, available])];
+  let best;
   for (const span of spans) {
     if (span <= minimum + 0.1) continue;
-    for (const fine of [false, true]) {
-      const b = bin(rows, span, star.duration, origin, fine);
-      if (b.count < 450 || b.count > 700 || b.data.length > 9000) continue;
-      const r = assess({ ...b, origin }, star);
-      if (r.pass) return r;
-      if (!best || r.failed.length < best.failed.length) best = r;
-      if (r.gates.binning || b.widthHours <= (span * 24) / 700) break;
-    }
+    // Keep a copyable short window where possible. Longer series retain
+    // resolution under a separate bounded data budget.
+    const budget = extended ? 4300 : span === short ? 700 : 2450;
+    const b = {
+      ...bin(rows, span, star.duration, origin, budget > 700, budget),
+      origin,
+    };
+    const pre = screen(b, star);
+    if (!pre.viable) continue;
+    const choice = { ...b, pre };
+    if (!best || pre.projected > best.pre.projected) best = choice;
+    if (pre.projected >= 9) break;
   }
-  check(
-    best,
-    "No usable window with 450–700 bins and at most 9000 characters. Try another target or quarter.",
-  );
   return best;
+}
+export function recover(rows, star, origin = rows[0][0], minimum = 0) {
+  const b = plan(rows, star, origin, minimum);
+  check(b, "No window with adequate observations and time resolution.");
+  return assess(b, star);
 }

@@ -169,6 +169,18 @@ for (const legacy of [true, false])
         if (path.includes("sw_shards?status=in."))
           return Response.json([
             { id: "lightshard-010", status: "draft", kind: "calibration" },
+            {
+              id: "lightshard-011",
+              status: "draft",
+              kind: "candidate",
+              sw_curations: [{ state: "ready" }],
+            },
+            {
+              id: "lightshard-012",
+              status: "draft",
+              kind: "calibration",
+              sw_curations: { state: "ready", archived_at: "2026-12-30" },
+            },
           ]);
         if (
           path.includes("sw_shards?select=") ||
@@ -456,7 +468,13 @@ for (const legacy of [true, false])
         await expect(page.locator("#out")).toContainText(
           "Drafts to review · 1",
         );
-        await page.getByRole("button", { name: "Review", exact: true }).click();
+        await expect(page.locator("#out")).toContainText("Research review · 1");
+        await expect(page.locator("#out")).not.toContainText("lightshard-012");
+        await page
+          .locator(".queueItem")
+          .filter({ hasText: "lightshard-010" })
+          .getByRole("button", { name: "Review", exact: true })
+          .click();
         await page
           .getByRole("button", { name: "Open approval checklist" })
           .click();

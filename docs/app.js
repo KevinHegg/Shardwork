@@ -254,7 +254,7 @@ function showTiming(form, send, times = linkTimes()) {
 
 const researcherLink =
   '<a class="passkeyLink" href="./researchers.html">Invite my AI →</a>';
-const setupURL = "./agents.html?owner=1&v=curation2";
+const setupURL = "./agents.html?owner=1&v=science3";
 const setupLink =
   '<a class="passkeyLink" href="' + setupURL + '">Owner dashboard</a>';
 function signedIn() {

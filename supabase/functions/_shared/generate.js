@@ -1,5 +1,5 @@
 import { check, digest, prepare } from "./core.js";
-import { recover, assess } from "./curves.js";
+import { plan, assess } from "./curves.js";
 import { pixels, shuffle, visual, upload, cleanup } from "./images.js";
 import { db, rpc } from "./server.js";
 import { resolvability } from "./score.js";
@@ -232,6 +232,9 @@ async function plates(id, h, difficulty, previous = [], identify) {
   };
 }
 const advice = {
+  timing: "Check the catalog epoch and drift against independent observations.",
+  distributed: "A single cycle dominates. Check outliers and gaps.",
+  resolved: "The winning dip is shorter than one bin.",
   period: "Try another target or quarter. Check aliases and other signals.",
   independentPeaks: "Use a longer or better sampled series.",
   signal: "Use a stronger signal or a cleaner interval.",
@@ -296,17 +299,90 @@ export async function listCandidates(a) {
 }
 const history = () =>
   db("sw_builds?select=report,resolution&resolution=not.is.null&limit=100");
+// Prefer a compact excerpt. Extend the same object if local sensitivity
+// is inadequate. Choose its window before looking at any fitted period.
+export async function observe(star, hint, prior) {
+  const kepler = star.source === "Kepler";
+  const first = hint.quarter ?? 5,
+    last = kepler ? Math.min(16, first + 4) : first;
+  const files = [],
+    missing = [],
+    rows = [];
+  const start = Date.now();
+  let best;
+  for (let quarter = first; quarter <= last; quarter++) {
+    if (quarter > first && Date.now() - start > 24000) break;
+    let result;
+    try {
+      result = await fits(star, kepler ? { ...hint, quarter } : hint);
+    } catch (e) {
+      if (
+        !kepler ||
+        e.httpStatus !== 404 ||
+        (quarter === first && (hint.quarter !== undefined || prior))
+      )
+        throw e;
+      missing.push(quarter);
+      continue;
+    }
+    const { rows: next, ...meta } = result;
+    check(
+      !rows.length || next[0][0] > rows.at(-1)[0],
+      "Overlapping archive observations.",
+    );
+    rows.push(...next);
+    files.push({ ...meta, ...(kepler ? { quarter } : {}) });
+    if (files.length === 1) {
+      best = plan(rows, star, prior?.origin, prior?.span || 0);
+      if (best?.pre.projected >= 9) break;
+    }
+    if (
+      kepler &&
+      files.length > 1 &&
+      rows.at(-1)[0] - rows[0][0] >= (star.duration * 0.649 * 4300) / 24
+    )
+      break;
+  }
+  if (files.length > 1) {
+    const extended = plan(rows, star, prior?.origin, prior?.span || 0, true);
+    if (extended && (!best || extended.pre.projected > best.pre.projected))
+      best = extended;
+  }
+  check(files.length, "No matching file in the requested archive window.");
+  check(
+    best,
+    "Insufficient well-sampled data for this duration. Choose another target or quarter.",
+  );
+  const included = files.filter((f) => f.start < best.origin + best.span);
+  return {
+    best,
+    archive: {
+      ...included[0],
+      end: included.at(-1).end,
+      segments: included,
+      missing,
+    },
+  };
+}
 async function curve(id, star, hint, prior, kind) {
   const survey = ["Gaia", "ZTF"].includes(star.source);
+  const research = !["calibration", "false-positive"].includes(kind);
   let r, archive;
   if (survey) {
     const { archive: metadata, ...b } = await sparse(hint);
     archive = metadata;
-    r = assess(b, star, true);
+    r = assess(b, star, true, true);
   } else {
-    const { rows, ...meta } = await fits(star, hint);
+    const { best, archive: meta } = await observe(star, hint, prior);
     archive = meta;
-    r = recover(rows, star, prior?.origin, prior?.span || 0);
+    if (!research && best.pre.projected < 7)
+      return {
+        screened: true,
+        pre: best.pre,
+        action:
+          "Projected signal below 7 after screening. Choose another control.",
+      };
+    r = assess(best, star, false, research);
   }
   const selection = resolvability({
     ...star.features,
@@ -329,6 +405,20 @@ async function curve(id, star, hint, prior, kind) {
     files: [],
     selection,
     pass: r.pass,
+    track: research ? "research" : "control",
+    diagnostics: {
+      screening: r.pre,
+      maskedBins: r.masked,
+      largeGaps: r.gaps,
+      segments: archive.segments?.length,
+      missingQuarters: archive.missing,
+      agreement: r.agreement,
+      timing: r.epoch,
+      competing: r.blind.aliasMargin < 0.08,
+      guidance: research
+        ? "Review rival periods and timing independently. Never use this draft for calibration."
+        : "Inspect target timing and independently verify the control label.",
+    },
     gates: r.gates,
     blind: {
       ...r.blind,
@@ -515,13 +605,37 @@ export async function generate(agent, a) {
       selection,
       rationale,
       gates,
+      track,
+      diagnostics,
     } = result;
+    if (result.screened) {
+      const detail =
+        result.action +
+        " Estimated SNR " +
+        result.pre.projected.toFixed(1) +
+        ".";
+      await update({ state: "screened", source, detail });
+      return {
+        attempt_id,
+        source,
+        batch,
+        difficulty,
+        status: "screened",
+        saved: false,
+        action: detail,
+        screening: result.pre,
+      };
+    }
     const failed = Object.keys(gates).filter((k) => !gates[k]);
     const action = pass
-      ? "Ready for owner review."
+      ? track === "research"
+        ? "Research review required. Compare competing periods and timing before release."
+        : "Ready for owner review."
       : failed.map((k) => advice[k]).join(" ");
     const report = {
       hash: shard.hash,
+      track,
+      diagnostics,
       passed: pass,
       blind,
       gates,
