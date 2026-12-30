@@ -1,3 +1,4 @@
+import { copyText } from "./clipboard.js";
 import { url, publishable } from "./config.js";
 import { digest, check } from "./core.js";
 const $ = (id) => document.getElementById(id),
@@ -142,7 +143,7 @@ function displayAccess(data, heading, note, pre) {
         );
       });
     actionButton("Copy invitation", async () => {
-      await navigator.clipboard.writeText(data.invite);
+      await copyText(data.invite);
       note.textContent =
         "Invitation copied. Redeem it in Shardwork before connecting.";
     });
@@ -166,18 +167,18 @@ function displayAccess(data, heading, note, pre) {
       ].join("\n");
     }
     actionButton("Copy token", async () => {
-      await navigator.clipboard.writeText(token);
+      await copyText(token);
       note.textContent =
         "Token copied. Use the connector’s private credential form, then clear this result.";
     }).classList.add("primary");
     if (data.role === "curator") {
       actionButton("Copy first task", async () => {
-        await navigator.clipboard.writeText(firstTask);
+        await copyText(firstTask);
         note.textContent =
           "Task copied. Paste it into your curator’s chat after saving the token in the connector.";
       });
       actionButton("Copy server URL", async () => {
-        await navigator.clipboard.writeText(endpoint);
+        await copyText(endpoint);
         note.textContent =
           "Server URL copied. Choose Streamable HTTP in the connector.";
       });

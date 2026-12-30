@@ -1,3 +1,4 @@
+import { copyText } from "./clipboard.js";
 import { parse, streak, check, digest } from "./core.js";
 import { example } from "./practice.js";
 import { url, publishable } from "./config.js?v=beta1";
@@ -82,7 +83,7 @@ function viewPrompt(prompt = shard.prompt) {
 $("#preview").onclick = () => viewPrompt();
 $("#copy").onclick = async () => {
   try {
-    await navigator.clipboard.writeText(shard.prompt);
+    await copyText(shard.prompt);
     const btn = $("#copy"),
       orig = btn.innerHTML;
     btn.textContent = "Copied ✓";
@@ -815,7 +816,12 @@ function renderFeed(value) {
       ? "Next round opens " + roundTime(value.next_open) + "."
       : "You can still explore the practice collection.";
   $("#join").hidden = !current;
-  $("#copyRound").hidden = !eligible;
+  $("#copyRound").hidden = $("#inspectRound").hidden = !eligible;
+  $("#inspectRound").onclick = () => {
+    if (eligible && Date.parse(current.closes) > Date.now())
+      viewPrompt(current.prompt);
+    else refreshFeed();
+  };
   $("#tryPractice").hidden = !!current;
   $("#counts").hidden = !value;
   $("#recent").textContent = value
@@ -879,7 +885,7 @@ function renderFeed(value) {
     )
       return refreshFeed();
     try {
-      await navigator.clipboard.writeText(current.prompt);
+      await copyText(current.prompt);
       $("#updated").textContent =
         current.format === "plates"
           ? "Copied. Open the round to save and attach the images."
@@ -914,7 +920,11 @@ async function refreshFeed() {
         ? "Showing the last counts from " + roundTime(feed.as_of) + "."
         : "Try again shortly.");
     if (openShard && Date.parse(openShard.closes) <= Date.now()) {
-      $("#copyRound").hidden = $("#join").hidden = $("#ticker").hidden = true;
+      $("#inspectRound").hidden =
+        $("#copyRound").hidden =
+        $("#join").hidden =
+        $("#ticker").hidden =
+          true;
       $("#roundLabel").textContent = "Last round ended";
     }
   } finally {

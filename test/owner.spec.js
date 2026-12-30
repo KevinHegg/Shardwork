@@ -112,6 +112,7 @@ for (const legacy of [true, false])
             url.origin === origin &&
             [
               "agents.js",
+              "clipboard.js",
               "index.html",
               "app.js",
               "art.js",

@@ -328,6 +328,9 @@ test("Activity copies only the open prompt, preserves edits and shows closed res
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
     s.prompt,
   );
+  await page.click("#inspectRound");
+  await expect(page.locator("dialog textarea")).toHaveValue(s.prompt);
+  await page.click("#close");
   await page.click("#join");
   await expect(page.locator("#mode")).toHaveText("Research");
   await page.fill("#raw", "Draft reply");
