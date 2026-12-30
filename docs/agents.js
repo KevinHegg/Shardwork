@@ -1,3 +1,10 @@
+import {
+  webOptions,
+  serialize,
+  enableFaceID,
+  ownerSession,
+  isOwnerSession,
+} from "./passkeys.js";
 import { copyText } from "./clipboard.js";
 import { url, publishable } from "./config.js";
 import { digest, check } from "./core.js";
@@ -344,57 +351,6 @@ const run = async (fn) => {
   }
 };
 const bind = (id, fn) => ($(id).onclick = () => run(fn));
-// Older mobile browsers have WebAuthn but lack the JSON helpers.
-function from64(s) {
-  return Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) =>
-    c.charCodeAt(0),
-  );
-}
-function to64(buf) {
-  return btoa(String.fromCharCode(...new Uint8Array(buf)))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
-}
-function webOptions(options, register) {
-  const C = window.PublicKeyCredential;
-  check(
-    C && navigator.credentials,
-    "Open Shardwork in Safari on your iPhone to use a passkey.",
-  );
-  if (register && C.parseCreationOptionsFromJSON)
-    return C.parseCreationOptionsFromJSON(options);
-  if (!register && C.parseRequestOptionsFromJSON)
-    return C.parseRequestOptionsFromJSON(options);
-  const out = { ...options, challenge: from64(options.challenge) };
-  if (register) out.user = { ...options.user, id: from64(options.user.id) };
-  for (const k of ["allowCredentials", "excludeCredentials"])
-    if (options[k])
-      out[k] = options[k].map((item) => ({ ...item, id: from64(item.id) }));
-  return out;
-}
-function serialize(c) {
-  if (c.toJSON) return c.toJSON();
-  const response = {};
-  for (const k of [
-    "clientDataJSON",
-    "attestationObject",
-    "authenticatorData",
-    "signature",
-    "userHandle",
-  ])
-    if (c.response[k]) response[k] = to64(c.response[k]);
-  if (c.response.getTransports)
-    response.transports = c.response.getTransports();
-  return {
-    id: c.id,
-    rawId: to64(c.rawId),
-    type: c.type,
-    response,
-    clientExtensionResults: c.getClientExtensionResults(),
-    authenticatorAttachment: c.authenticatorAttachment,
-  };
-}
 const ownerPost = (tool, args = {}, extra = {}) =>
   call("/functions/v1/agents/admin", { tool, args, ...extra });
 async function admin(tool, args = {}, ready) {
@@ -721,21 +677,61 @@ bind("confirm", async () => {
   return tool === "invite" ? { ...result, invited: args } : result;
 });
 if (setupMode) {
-  document.title = "Owner setup · Shardwork";
-  document.querySelector("h1").textContent = "Set up Face ID";
+  document.title = "Owner dashboard · Shardwork";
+  document.querySelector("h1").textContent = "Owner dashboard";
   $("playerIntro").hidden = $("player").hidden = true;
 }
 try {
-  u = await call("/auth/v1/user");
+  check(session, "Sign in to continue");
+  u = isOwnerSession(session)
+    ? await ownerSession("user", session)
+    : await call("/auth/v1/user");
   check(u.email_confirmed_at, "Verify email");
   $("sponsorInfo").textContent = "Sponsor ID · " + u.id;
   $("controls").hidden = false;
+  if (isOwnerSession(session)) {
+    $("signOutOwner").hidden = false;
+    $("recoveryControls").hidden = true;
+    $("recoveryNote").hidden = false;
+    $("signOutOwner").onclick = async () => {
+      try {
+        await ownerSession("logout", session);
+      } finally {
+        sessionStorage.removeItem("sw");
+        location.replace("./?owner=1");
+      }
+    };
+    const checkExpiry = () => {
+      if (
+        Date.now() >= session.expires_at * 1000 ||
+        sessionStorage.getItem("sw") === null
+      ) {
+        clear();
+        location.replace("./?owner=1");
+      }
+    };
+    setTimeout(
+      checkExpiry,
+      Math.max(0, session.expires_at * 1000 - Date.now() + 500),
+    );
+    window.addEventListener("pageshow", checkExpiry);
+  }
   $("status").textContent = statusText();
   if (setupMode) $("owner").open = true;
-  await prepareEnrollment();
+  if (isOwnerSession(session)) {
+    $("enroll").hidden = true;
+    ownerDashboard();
+    $("manage").open = false;
+    $("setupMessage").textContent =
+      "Passkey registered. Confirm owner actions with your device.";
+  } else await prepareEnrollment();
   if (!setupMode && $("quick").hidden && $("enroll").hidden)
     $("owner").hidden = true;
 } catch {
   $("login").hidden = false;
-  $("status").textContent = "Verified sign-in required";
+  $("status").textContent = "Sign in to continue";
+  enableFaceID($("faceID"), $("faceNote"), (result) => {
+    sessionStorage.setItem("sw", JSON.stringify(result));
+    location.replace("./agents.html?owner=1");
+  });
 }

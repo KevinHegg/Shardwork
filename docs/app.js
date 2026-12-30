@@ -1,3 +1,4 @@
+import { enableFaceID, ownerSession, isOwnerSession } from "./passkeys.js";
 import { copyText } from "./clipboard.js";
 import { parse, streak, check, digest } from "./core.js";
 import { example } from "./practice.js";
@@ -266,7 +267,8 @@ async function login(ownerSetup = false, expired = false) {
     );
     $("#logout").onclick = async () => {
       try {
-        await api("/auth/v1/logout", {});
+        if (isOwnerSession(session)) await ownerSession("logout", session);
+        else await api("/auth/v1/logout", {});
       } finally {
         remember(null);
         location.reload();
@@ -281,10 +283,15 @@ async function login(ownerSetup = false, expired = false) {
       ? '<p role="alert">That link expired or was already used. If you’re signed in in another tab, continue there. Otherwise request a new link.</p>'
       : "") +
       (owner
-        ? "<p>Open this page in Safari first. If you see a compass at the bottom right, tap it. Request one email, then open the newest link in Safari. Choose Owner dashboard in the tab it opens.</p>"
-        : "<p>Email sign-in is in beta. Open the newest one-time link and continue in that tab.</p>") +
+        ? '<p>Use your saved Shardwork passkey for <strong>kevinhegg.github.io</strong>.</p><button class="primary" id="faceID" disabled>Sign in with Face ID</button><p id="faceNote" role="status"></p><p>Or use email for setup or recovery</p>'
+        : '<p><a class="passkeyLink" href="./?owner=1">Owner sign-in with Face ID →</a></p><p>For researcher access, open your email link and continue in that tab.</p>') +
       '<form id="auth"><label>Email address<input type="email" required autocomplete="email" autocapitalize="none" placeholder="you@example.com"></label><button>Send sign-in link</button><p role="alert"></p></form>',
   );
+  if (owner)
+    enableFaceID($("#faceID"), $("#faceNote"), (result) => {
+      remember(result);
+      location.replace(setupURL);
+    });
   const form = $("#auth"),
     email = $("#auth input"),
     send = $("#auth button");
@@ -1022,7 +1029,13 @@ async function startApp() {
       }
       if (returned) remember(Object.fromEntries(params));
       else session = JSON.parse(sessionStorage.getItem("sw") || "null");
-      if (session && session.expires_at < Date.now() / 1000 + 60) {
+      if (isOwnerSession(session) && session.expires_at <= Date.now() / 1000)
+        remember(null);
+      if (
+        session &&
+        !isOwnerSession(session) &&
+        session.expires_at < Date.now() / 1000 + 60
+      ) {
         try {
           remember(
             await api(
@@ -1038,7 +1051,9 @@ async function startApp() {
       if (returned || ownerSetup) {
         if (session) {
           try {
-            const user = await api("/auth/v1/user");
+            const user = isOwnerSession(session)
+              ? await ownerSession("user", session)
+              : await api("/auth/v1/user");
             if (!user?.email_confirmed_at) remember(null);
           } catch (err) {
             if ([401, 403].includes(err.status)) remember(null);

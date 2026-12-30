@@ -4,6 +4,7 @@ import {
   access,
   sponsor,
   owner,
+  ownerLogin,
   verify,
   origin,
   scopes,
@@ -56,7 +57,14 @@ async function nightly() {
 export async function handler(req) {
   if (req.method === "OPTIONS") return response({});
   if (req.method !== "POST") return response({}, 405);
-  const path = new URL(req.url).pathname.split("/").at(-1),
+  const pathname = new URL(req.url).pathname;
+  if (
+    ["/agents/owner-login", "/functions/v1/agents/owner-login"].includes(
+      pathname,
+    )
+  )
+    return ownerLogin(req);
+  const path = pathname.split("/").at(-1),
     admin = path === "admin",
     diagnostic = path === "whoami",
     rest = diagnostic || admin || path === "access" || path === "nightly";

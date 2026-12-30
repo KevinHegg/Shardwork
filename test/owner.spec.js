@@ -1,5 +1,10 @@
 import { test, expect } from "@playwright/test";
-import { owner, origin } from "../supabase/functions/_shared/access.js";
+import {
+  owner,
+  origin,
+  sponsor,
+} from "../supabase/functions/_shared/access.js";
+import { handler as sourceHandler } from "../supabase/functions/_shared/gateway.js";
 import { digest } from "../docs/core.js";
 import { readFile } from "node:fs/promises";
 
@@ -33,10 +38,50 @@ for (const legacy of [true, false])
         nonce,
         executed = 0,
         replay;
+      let stored, loginProof, loginToken;
+      function loginCall(body, auth = "", from = origin) {
+        return handler(
+          new Request(
+            "https://example.invalid/functions/v1/agents/owner-login",
+            {
+              method: "POST",
+              headers: { origin: from, authorization: auth },
+              body: JSON.stringify(body),
+            },
+          ),
+        );
+      }
+      let handler = sourceHandler;
       const realFetch = globalThis.fetch;
       globalThis.Deno = { env: { get: () => "" } };
+      if (process.env.SW_TEST_BUNDLE) {
+        globalThis.Deno.serve = (fn) => (handler = fn);
+        await import(process.env.SW_TEST_BUNDLE + "?legacy=" + legacy);
+      }
       globalThis.fetch = async (path, opts) => {
         const row = opts.body && JSON.parse(opts.body);
+        if (path.endsWith("/rpc/sw_limit")) return Response.json(true);
+        if (path.includes("sw_root?") && opts.method === "GET")
+          return Response.json([root]);
+        if (path.endsWith("/auth/v1/admin/users/" + u.id))
+          return Response.json(u);
+        if (
+          path.includes("sw_challenges") &&
+          row?.nonce?.startsWith("login:")
+        ) {
+          stored = row;
+          return Response.json([row]);
+        }
+        if (path.includes("sw_challenges?nonce=eq.login%3A")) {
+          const ok =
+            stored &&
+            decodeURIComponent(path).includes(stored.nonce) &&
+            Date.parse(stored.expires) > Date.now() &&
+            path.includes("expires=gt.");
+          const result = ok ? [stored] : [];
+          if (ok && opts.method === "DELETE") stored = null;
+          return Response.json(result);
+        }
         if (path.includes("sw_challenges") && opts.method === "POST") {
           nonce = row;
           return Response.json([row]);
@@ -113,6 +158,7 @@ for (const legacy of [true, false])
             [
               "agents.js",
               "clipboard.js",
+              "passkeys.js",
               "index.html",
               "app.js",
               "art.js",
@@ -137,6 +183,24 @@ for (const legacy of [true, false])
                   ? "text/css"
                   : "text/html",
             });
+          }
+          if (url.origin === origin && file === "owner-login") {
+            const input = route.request().postDataJSON();
+            const result = await loginCall(
+              input,
+              route.request().headers().authorization || "",
+            );
+            const json = await result.json();
+            if (input.action === "finish") {
+              loginProof = input;
+              loginToken = json.access_token;
+            }
+            if (input.action === "start" && result.ok) {
+              expect(json.options.userVerification).toBe("required");
+              expect(JSON.stringify(json)).not.toContain(u.id);
+              expect(JSON.stringify(json)).not.toContain(root.passkey.id);
+            }
+            return route.fulfill({ status: result.status, json });
           }
           if (url.origin === origin && file === "otp") {
             expect(url.searchParams.get("redirect_to")).toBe(
@@ -322,6 +386,56 @@ for (const legacy of [true, false])
         await expect(page.locator("#field-hash")).toHaveValue("abc");
         await expect(page.locator("#field-selection")).not.toBeChecked();
         expect(executed).toBe(2);
+        // Erase the original email session, keeping the enrolled platform passkey.
+        await page.evaluate(() => sessionStorage.clear());
+        await page.goto(
+          origin +
+            "/Shardwork/" +
+            (legacy ? "?owner=1" : "agents.html?owner=1"),
+        );
+        await page
+          .getByRole("button", { name: "Sign in with Face ID" })
+          .click();
+        await expect(page.locator("#addCurator")).toBeVisible();
+        await expect(page.locator("#status")).toContainText(u.email);
+        expect(sent).toBe(1);
+        expect(loginToken).toMatch(/^swowner_/);
+        expect(JSON.stringify(stored)).not.toContain(loginToken);
+        const auth = "Bearer " + loginToken;
+        const identity = () =>
+          sponsor(
+            new Request(origin, { headers: { origin, authorization: auth } }),
+          );
+        expect((await identity()).id).toBe(u.id);
+        expect((await loginCall(loginProof)).status).toBe(401);
+        expect(
+          (await loginCall({ action: "user" }, auth, "https://example.invalid"))
+            .status,
+        ).toBe(401);
+        expect(
+          (
+            await loginCall(
+              { action: "user" },
+              "Bearer swowner_" + "a".repeat(43),
+            )
+          ).status,
+        ).toBe(401);
+        const original = root.passkey;
+        root.passkey = null;
+        await expect(identity()).rejects.toThrow();
+        root.passkey = original;
+        u.banned_until = new Date(Date.now() + 60000).toISOString();
+        await expect(identity()).rejects.toThrow();
+        delete u.banned_until;
+        await page.locator("#queue").click();
+        await expect(page.locator("#out")).toContainText("Drafts to review");
+        await page.locator("#signOutOwner").click();
+        await expect(page.locator("#faceID")).toBeEnabled();
+        await expect(identity()).rejects.toThrow();
+        expect(sent).toBe(1);
+        expect(
+          await page.evaluate(() => sessionStorage.getItem("sw")),
+        ).toBeNull();
         expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
       } finally {
         globalThis.fetch = realFetch;

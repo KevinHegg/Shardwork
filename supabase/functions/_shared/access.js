@@ -5,10 +5,23 @@ import {
   verifyRegistrationResponse,
   verifyAuthenticationResponse,
 } from "@simplewebauthn/server";
-import { db, env, rpc, identity } from "./server.js";
+import {
+  db,
+  env,
+  rpc,
+  identity,
+  ownerOrigin,
+  ownerPrefix,
+  ownerAccount,
+  createOwnerSession,
+  binding,
+  ownerIdentity,
+  read,
+  response,
+} from "./server.js";
 import { check, digest } from "./core.js";
 const rp = "kevinhegg.github.io";
-export const origin = "https://" + rp;
+export const origin = ownerOrigin;
 export const uuid = (x) =>
   typeof x === "string" &&
   /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(x);
@@ -221,6 +234,10 @@ export async function owner(req, msg, u, root, dispatch) {
     "Wrong origin",
   );
   if (tool === "recover") {
+    check(
+      !req.headers.get("authorization")?.startsWith("Bearer " + ownerPrefix),
+      "Email sign-in required for recovery",
+    );
     const jwt = decodeJwt(req.headers.get("authorization").slice(7));
     const hash = await digest(String(args.code));
     check(
@@ -316,23 +333,7 @@ export async function owner(req, msg, u, root, dispatch) {
     check(changed.length === 1, "Already enrolled");
     return { enrolled: true, print_once: codes };
   }
-  const v = await verifyAuthenticationResponse({
-    ...expected,
-    credential: {
-      ...root.passkey,
-      publicKey: base64url.decode(root.passkey.publicKey),
-    },
-  });
-  check(v.verified, "Passkey required");
-  const updated = await db(
-    "sw_root?id=eq.1&passkey->>id=eq." +
-      root.passkey.id +
-      "&passkey->>counter=eq." +
-      root.passkey.counter,
-    { passkey: { ...root.passkey, counter: v.authenticationInfo.newCounter } },
-    "PATCH",
-  );
-  check(updated.length === 1, "Passkey changed");
+  await verifyOwnerProof(root, expected);
   if (tool === "invite") {
     declarations(args);
     check(
@@ -403,4 +404,99 @@ export async function owner(req, msg, u, root, dispatch) {
       ),
     };
   return dispatch("owner", tool, args);
+}
+
+async function verifyOwnerProof(root, expected) {
+  check(expected.response?.id === root.passkey.id, "Incorrect passkey");
+  const v = await verifyAuthenticationResponse({
+    ...expected,
+    credential: {
+      ...root.passkey,
+      publicKey: base64url.decode(root.passkey.publicKey),
+    },
+  });
+  check(v.verified, "Passkey required");
+  const updated = await db(
+    "sw_root?id=eq.1&passkey->>id=eq." +
+      root.passkey.id +
+      "&passkey->>counter=eq." +
+      root.passkey.counter,
+    { passkey: { ...root.passkey, counter: v.authenticationInfo.newCounter } },
+    "PATCH",
+  );
+  check(updated.length === 1, "Passkey changed");
+}
+
+// Separate login from the signed owner-action and agent protocols. Use a
+// discoverable credential so no email, account ID or credential ID is disclosed
+// to a visitor asking for options. An assertion authorizes only one challenge.
+export async function ownerLogin(req) {
+  const fail = () =>
+    response(
+      { error: "Owner sign-in failed. Try your Shardwork passkey again." },
+      401,
+    );
+  try {
+    check(req.headers.get("origin") === origin, "Origin denied");
+    const { action, nonce, credential } = await read(req);
+    if (action === "user" || action === "logout")
+      return response(await ownerIdentity(req, action === "logout"));
+    check(action === "start" || action === "finish", "Unknown action");
+    if (!(await rpc("limit", { who: "owner-login:" + action, cap: 60 })))
+      return response({ error: "Try again in a minute." }, 429);
+    const [root] = await db(
+      "sw_root?id=eq.1&select=owner_id,owner_email_hash,passkey",
+    );
+    check(
+      uuid(root?.owner_id) && root.passkey?.id && root.owner_email_hash,
+      "Owner unavailable",
+    );
+    const action_hash = await binding(root, "sign-in");
+    if (action === "start") {
+      const options = await generateAuthenticationOptions({
+        rpID: rp,
+        userVerification: "required",
+        timeout: 90000,
+      });
+      await db("sw_challenges", {
+        nonce: options.challenge,
+        sponsor: root.owner_id,
+        action_hash,
+      });
+      return response({ options });
+    }
+    check(
+      typeof nonce === "string" && /^[a-zA-Z0-9_-]{32,150}$/.test(nonce),
+      "Invalid nonce",
+    );
+    check(
+      credential?.response?.userHandle ===
+        base64url.encode(new TextEncoder().encode(root.owner_id)),
+      "Incorrect owner",
+    );
+    const consumed = await db(
+      "sw_challenges?nonce=eq." +
+        nonce +
+        "&sponsor=eq." +
+        root.owner_id +
+        "&action_hash=eq." +
+        action_hash +
+        "&expires=gt." +
+        new Date().toISOString(),
+      undefined,
+      "DELETE",
+    );
+    check(consumed.length === 1, "Challenge expired or consumed");
+    await verifyOwnerProof(root, {
+      response: credential,
+      expectedChallenge: nonce,
+      expectedOrigin: origin,
+      expectedRPID: rp,
+      requireUserVerification: true,
+    });
+    await ownerAccount(root);
+    return response(await createOwnerSession(root, ownerPrefix + random()));
+  } catch {
+    return fail();
+  }
 }

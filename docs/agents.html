@@ -190,15 +190,17 @@
       </p>
       <div id="status" role="status">Checking sign-in…</div>
       <section id="login" hidden>
-        <h2>Sign in first</h2>
-        <p>
-          Open a fresh sign-in link in Safari. Finish setup in the tab that
-          opens.
-        </p>
-        <a href="./?owner=1">Sign in as owner →</a>
-        <p><a href="./?shard=research">Open Research →</a></p>
+        <h2>Owner sign-in</h2>
+        <p>Use your saved Shardwork passkey for kevinhegg.github.io.</p>
+        <button id="faceID" class="primary" disabled>
+          Sign in with Face ID
+        </button>
+        <p id="faceNote" role="status"></p>
+        <a href="./?owner=1">Use email for setup or recovery →</a>
+        <p><a href="./?shard=research">Researcher sign-in →</a></p>
       </section>
       <div id="controls" hidden>
+        <button class="link" id="signOutOwner" hidden>Sign out</button>
         <section id="quick" hidden>
           <div class="tag">Lightshard · Curator</div>
           <h2 id="curatorTitle">Finch</h2>
@@ -306,7 +308,10 @@
             <div id="inputs"></div>
             <button id="confirm">Confirm with passkey</button>
           </details>
-          <details>
+          <p id="recoveryNote" hidden>
+            For recovery settings, sign out and use the owner email link.
+          </p>
+          <details id="recoveryControls">
             <summary>Authenticator and recovery</summary>
             <p>
               Enroll an authenticator app, then verify its six-digit code.
@@ -337,6 +342,6 @@
         <pre></pre>
       </section>
     </main>
-    <script type="module" src="./agents.js?v=queue6"></script>
+    <script type="module" src="./agents.js?v=face7"></script>
   </body>
 </html>

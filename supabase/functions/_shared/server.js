@@ -1,4 +1,4 @@
-import { check } from "./core.js";
+import { check, digest } from "./core.js";
 export const env = (k) => Deno.env.get(k) || "";
 export const headers = {
   "Content-Type": "application/json",
@@ -52,9 +52,89 @@ export async function db(path, body, method = body ? "POST" : "GET") {
   }
   return r.status === 204 ? null : r.json();
 }
+// Only Shardwork consumes these opaque sessions. They cannot authorize Auth
+// account changes, agent tool calls, or recovery. A passkey reset deletes all
+// of the owner's challenge rows, including sessions. sw_limit prunes expiry.
+export const ownerOrigin = "https://kevinhegg.github.io";
+export const ownerPrefix = "swowner_";
+const sessionKey = async (token) => "login:" + (await digest(token));
+export const binding = (root, kind) =>
+  digest(
+    JSON.stringify([
+      "shardwork",
+      kind,
+      root.owner_id,
+      root.owner_email_hash,
+      root.passkey.id,
+    ]),
+  );
+export async function ownerAccount(root) {
+  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  const r = await fetch(
+    env("SUPABASE_URL") + "/auth/v1/admin/users/" + root.owner_id,
+    {
+      headers: { apikey: key, Authorization: "Bearer " + key },
+      redirect: "error",
+      cache: "no-store",
+    },
+  );
+  check(r.ok, "Owner unavailable");
+  const u = await r.json();
+  check(
+    u.id === root.owner_id &&
+      u.email_confirmed_at &&
+      !u.is_anonymous &&
+      !u.deleted_at &&
+      (!u.banned_until || Date.parse(u.banned_until) <= Date.now()) &&
+      u.email &&
+      (await digest(u.email.trim().toLowerCase())) === root.owner_email_hash,
+    "Owner unavailable",
+  );
+  return { id: u.id, email: u.email, email_confirmed_at: u.email_confirmed_at };
+}
+export async function createOwnerSession(root, token) {
+  const expires_at = Math.floor(Date.now() / 1000) + 3600;
+  await db("sw_challenges", {
+    nonce: await sessionKey(token),
+    sponsor: root.owner_id,
+    action_hash: await binding(root, "session"),
+    expires: new Date(expires_at * 1000).toISOString(),
+  });
+  return { access_token: token, expires_at };
+}
+export async function ownerIdentity(req, logout = false) {
+  const token = req.headers
+    .get("authorization")
+    ?.match(/^Bearer (swowner_[a-zA-Z0-9_-]{43})$/)?.[1];
+  const denied = "Sign in again to continue";
+  check(token && req.headers.get("origin") === ownerOrigin, denied);
+  const where =
+    "sw_challenges?nonce=eq." +
+    encodeURIComponent(await sessionKey(token)) +
+    "&expires=gt." +
+    encodeURIComponent(new Date().toISOString()) +
+    "&select=sponsor,action_hash";
+  if (logout) {
+    await db(where, undefined, "DELETE");
+    return { signed_out: true };
+  }
+  const [row] = await db(where);
+  check(row, denied);
+  const [root] = await db(
+    "sw_root?id=eq.1&select=owner_id,owner_email_hash,passkey",
+  );
+  check(
+    root?.passkey &&
+      row.sponsor === root.owner_id &&
+      row.action_hash === (await binding(root, "session")),
+    denied,
+  );
+  return ownerAccount(root);
+}
 export async function identity(req) {
   const auth = req.headers.get("authorization");
   if (!auth) return null;
+  if (auth.startsWith("Bearer " + ownerPrefix)) return ownerIdentity(req);
   const r = await fetch(env("SUPABASE_URL") + "/auth/v1/user", {
     headers: { apikey: env("SUPABASE_ANON_KEY"), authorization: auth },
   });
