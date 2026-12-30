@@ -1,7 +1,45 @@
 import { check } from "./core.js";
 import { db, read, response, rpc } from "./server.js";
-import { access, sponsor, owner, verify, origin } from "./access.js";
+import {
+  access,
+  sponsor,
+  owner,
+  verify,
+  origin,
+  scopes,
+  AgentAuthError,
+} from "./access.js";
 import { roles, version, toolsFor, dispatch } from "./moderate.js";
+const who = "whoami.v1";
+const available = (role) => [
+  ...toolsFor(role),
+  {
+    name: who,
+    description:
+      "Check this agent’s verified identity, expiry and available tools.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+];
+function profile({ agent: a, issued_at, expires_at }) {
+  return {
+    agent: a.id,
+    name: a.name,
+    model: a.model,
+    family: a.family,
+    role: a.role,
+    status: a.status,
+    wing: a.wing,
+    scope: scopes(a),
+    issued_at,
+    expires_at,
+    tools: available(a.role).map((t) => t.name),
+  };
+}
 const onboard = ["request_access", "refresh", "redeem_invite"];
 async function nightly() {
   const actor = { wing: "lightshard" },
@@ -20,7 +58,8 @@ export async function handler(req) {
   if (req.method !== "POST") return response({}, 405);
   const path = new URL(req.url).pathname.split("/").at(-1),
     admin = path === "admin",
-    rest = admin || path === "access" || path === "nightly";
+    diagnostic = path === "whoami",
+    rest = diagnostic || admin || path === "access" || path === "nightly";
   let actor = "unverified",
     role = "none",
     tool = "request",
@@ -28,6 +67,7 @@ export async function handler(req) {
     target = "",
     reason = "",
     summary = {},
+    verified,
     agent,
     requested = false;
   const request_id = crypto.randomUUID();
@@ -51,9 +91,11 @@ export async function handler(req) {
         ),
       "Origin denied",
     );
-    const token = req.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
-    check(token, "Missing token");
-    const msg = await read(req);
+    const auth = req.headers.get("authorization");
+    if (!auth) throw new AgentAuthError("missing_token");
+    const token = auth.match(/^Bearer ([^\s]+)$/i)?.[1];
+    if (!token) throw new AgentAuthError("malformed_token");
+    const msg = diagnostic ? { tool: who } : await read(req);
     id = msg.id ?? null;
     const call = msg.method === "tools/call";
     const input = rest ? msg.args : msg.params?.arguments;
@@ -101,7 +143,8 @@ export async function handler(req) {
       role = admin ? "owner-request" : "sponsor";
       actor = u.id;
     } else {
-      agent = await verify(token, root);
+      verified = await verify(token, root);
+      agent = verified.agent;
       role = agent.role;
       actor = agent.id;
     }
@@ -119,7 +162,8 @@ export async function handler(req) {
     requested = true;
     let data,
       notification = false;
-    if (admin) {
+    if (diagnostic) data = profile(verified);
+    else if (admin) {
       data = await owner(req, msg, u, root, dispatch);
       role = "owner";
     } else if (path === "nightly") data = await nightly();
@@ -132,16 +176,21 @@ export async function handler(req) {
           ? msg.params.protocolVersion
           : "2025-11-25",
         capabilities: { tools: {} },
-        serverInfo: { name: "shardwork", version: "1.1.0" },
+        serverInfo: { name: "shardwork", version: "1.2.0" },
       };
     else if (tool === "notifications/initialized") notification = true;
     else if (tool === "ping") data = {};
-    else if (!call && tool === "tools/list") data = { tools: toolsFor(role) };
-    else {
+    else if (!call && tool === "tools/list") data = { tools: available(role) };
+    else if (call && tool === who) {
+      check(Object.keys(args).length === 0, "Check tool arguments");
+      data = {
+        content: [{ type: "text", text: JSON.stringify(profile(verified)) }],
+      };
+    } else {
       const name = roles[role].find(
         (n) => version(n) === tool || tool === n || tool === "v1_" + n,
       );
-      check(call && name, "Role denied");
+      if (!call || !name) throw new AgentAuthError("wrong_scope");
       const schema = toolsFor(role).find(
         (t) => t.name === version(name),
       ).inputSchema;
@@ -168,6 +217,51 @@ export async function handler(req) {
     if (notification) return new Response(null, { status: 202 });
     return response(rest ? data : { jsonrpc: "2.0", id, result: data });
   } catch (e) {
+    if (e instanceof AgentAuthError) {
+      // An unauthenticated caller controls the request body. Never persist
+      // free text from a rejected request or echo it as diagnostic data.
+      reason = "Authentication check";
+      target = "";
+      summary = { auth_error: e.code };
+      if (
+        ![
+          "initialize",
+          "tools/list",
+          who,
+          "ping",
+          "notifications/initialized",
+        ].includes(tool)
+      )
+        tool = "request";
+      await log("denied").catch(() => {});
+      const result = response(
+        rest
+          ? { error: e.message, code: e.code }
+          : {
+              jsonrpc: "2.0",
+              id:
+                typeof id === "number" ||
+                (typeof id === "string" && /^[\w-]{1,64}$/.test(id))
+                  ? id
+                  : null,
+              error: {
+                code: e.status === 403 ? -32003 : -32001,
+                message: e.message,
+                data: { code: e.code },
+              },
+            },
+        e.status,
+      );
+      result.headers.set(
+        "WWW-Authenticate",
+        e.status === 403
+          ? 'Bearer error="insufficient_scope"'
+          : e.code === "missing_token"
+            ? 'Bearer realm="shardwork"'
+            : 'Bearer error="invalid_token"',
+      );
+      return result;
+    }
     const message =
       e instanceof Error &&
       e.constructor === Error &&

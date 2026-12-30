@@ -29,12 +29,137 @@ const clear = () => {
   for (const href of urls) URL.revokeObjectURL(href);
   urls = [];
   $("out").hidden = true;
+  $("credentialActions").replaceChildren();
+  $("invite").value = "";
   $("montage").replaceChildren();
   document.querySelector("pre").textContent = "";
 };
 window.addEventListener("pagehide", clear);
 $("clear").onclick = clear;
 $("print").onclick = () => print();
+function actionButton(label, fn) {
+  const b = document.createElement("button");
+  b.textContent = label;
+  b.onclick = async () => {
+    b.disabled = true;
+    try {
+      await fn();
+    } catch (e) {
+      $("status").textContent = explain(e);
+    } finally {
+      b.disabled = false;
+    }
+  };
+  $("credentialActions").append(b);
+}
+// Send only the new agent credential to the same MCP endpoint the client uses.
+// The sponsor session is for issuance and owner actions only.
+async function agentCheck(token) {
+  const r = await fetch(endpoint + "/whoami", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + token,
+      "Content-Type": "application/json",
+    },
+    body: "{}",
+    cache: "no-store",
+    redirect: "error",
+  });
+  const profile = await r.json();
+  if (!r.ok) throw Error(profile.error || "Agent verification failed");
+  return profile;
+}
+function displayAccess(data, heading, note, pre) {
+  if (data.invitations) {
+    heading.textContent = "Agent status";
+    note.textContent =
+      "Registration and invitation history. A pending invitation still needs redemption.";
+    pre.textContent = [
+      "Registered agents",
+      ...data.agents.map((a) =>
+        [
+          a.name + " · " + a.role + " · " + a.status,
+          a.model + " · " + a.family + " · " + a.wing,
+          "Agent ID " + a.id,
+          "Registered " +
+            new Date(a.created_at).toLocaleString() +
+            " · Revision " +
+            a.rev,
+        ].join("\n"),
+      ),
+      ...(data.agents.length ? [] : ["No registered agents."]),
+      "Recent invitations",
+      ...data.invitations.map((i) =>
+        [
+          i.name + " · " + i.role + " · " + i.state,
+          i.model + " · " + i.family,
+          i.redeemed
+            ? "Redeemed " + new Date(i.redeemed).toLocaleString()
+            : "Expires " + new Date(i.expires).toLocaleString(),
+        ].join("\n"),
+      ),
+      ...(data.invitations.length ? [] : ["No invitations."]),
+    ].join("\n\n");
+  } else if (data.invite && data.invited) {
+    const { name, model, family, role, sponsor } = data.invited;
+    heading.textContent = "Invitation ready";
+    note.textContent =
+      "This is a single-use invitation. Only the token issued after redemption can connect to MCP.";
+    pre.textContent = [
+      name,
+      model,
+      family,
+      role,
+      "Expires " + new Date(data.expires).toLocaleString(),
+    ].join("\n");
+    if (sponsor === u.id)
+      actionButton("Redeem and activate", async () => {
+        await run(() =>
+          access("redeem_invite", { name, model, family, invite: data.invite }),
+        );
+      });
+    actionButton("Copy invitation", async () => {
+      await navigator.clipboard.writeText(data.invite);
+      note.textContent =
+        "Invitation copied. Redeem it in Shardwork before connecting.";
+    });
+  } else if (data.token) {
+    heading.textContent = "Agent token issued";
+    note.textContent =
+      "Copy just the token to the connector’s secure Bearer token field. Keep the agent ID for refresh.";
+    const { token, ...info } = data;
+    pre.textContent = JSON.stringify(info, null, 2);
+    actionButton("Copy token", async () => {
+      await navigator.clipboard.writeText(token);
+      note.textContent =
+        "Token copied. Use the connector’s private credential form, then clear this result.";
+    });
+    actionButton("Check connection", async () => {
+      const v = await agentCheck(token);
+      check(
+        v.agent === info.agent && v.role === info.role,
+        "Unexpected identity",
+      );
+      heading.textContent = "Connection verified";
+      pre.textContent = [
+        v.name + " · " + v.role + " · " + v.status,
+        v.model + " · " + v.family,
+        "Agent ID " + v.agent,
+        "Expires " + new Date(v.expires_at * 1000).toLocaleString(),
+        v.scope.join(" · "),
+        ...v.tools,
+      ].join("\n");
+    });
+    actionButton("Show or hide token", () => {
+      const existing = $("tokenText");
+      if (existing) return existing.remove();
+      const code = document.createElement("code");
+      code.id = "tokenText";
+      code.textContent = token;
+      $("credentialActions").append(code);
+    });
+  }
+}
 async function show(data) {
   if (!data) return;
   clear();
@@ -46,9 +171,18 @@ async function show(data) {
   $("out").querySelector("p").textContent = data.print_once
     ? "Save these eight recovery codes offline now. They appear only once. Then set up an authenticator under Authenticator and recovery."
     : "Keep this on your device. Never paste credentials into a conversation.";
-  document.querySelector("pre").textContent = data.print_once
-    ? data.print_once.join("\n")
-    : JSON.stringify(data, null, 2);
+  const pre = document.querySelector("pre");
+  if (data.token || data.invitations || (data.invite && data.invited))
+    displayAccess(
+      data,
+      $("out").querySelector("h2"),
+      $("out").querySelector("p"),
+      pre,
+    );
+  else
+    pre.textContent = data.print_once
+      ? data.print_once.join("\n")
+      : JSON.stringify(data, null, 2);
   if (data.agent) $("agent").value = data.agent;
   for (const file of data.images || []) {
     const blob = await (await fetch(file.url, { cache: "no-store" })).blob();
@@ -177,7 +311,12 @@ async function prepareEnrollment() {
     ].includes(e.message);
     button.disabled = false;
     button.textContent = "Retry setup";
-    if (e.message === "Check passkey enrollment") $("manage").open = true;
+    if (e.message === "Check passkey enrollment") {
+      $("manage").open = true;
+      $("setupInfo").hidden = true;
+      $("setupMessage").textContent =
+        "Passkey registered. Confirm owner actions with your device.";
+    }
   }
 }
 $("enroll").onclick = async () => {
@@ -210,6 +349,7 @@ bind("refresh", () => access("refresh", { id: $("agent").value.trim() }));
 bind("redeem", () =>
   access("redeem_invite", { ...declared(), invite: $("invite").value.trim() }),
 );
+bind("agentStatus", () => admin("agent_status"));
 bind("queue", () => admin("queue"));
 bind("setup", async () => {
   const f = await call("/auth/v1/factors", {
@@ -285,6 +425,7 @@ const choices = {
 };
 $("action").onchange = () => {
   $("inputs").replaceChildren();
+  $("inviteHelp").hidden = $("action").value !== "invite";
   for (const k of forms[$("action").value]) {
     const l = document.createElement("label"),
       el = document.createElement(choices[k] ? "select" : "input");
@@ -307,13 +448,14 @@ $("action").onchange = () => {
         revision: "Reviewed revision",
       }[k] ||
       k.replaceAll("_", " ");
+    if (k === "sponsor" && u) el.value = u.id;
     el.id = "field-" + k;
     l.append(el);
     $("inputs").append(l);
   }
 };
 $("action").onchange();
-bind("confirm", () => {
+bind("confirm", async () => {
   const tool = $("action").value,
     args = {};
   for (const k of forms[tool]) {
@@ -335,7 +477,8 @@ bind("confirm", () => {
       delete args[k];
     }
   }
-  return admin(tool, args);
+  const result = await admin(tool, args);
+  return tool === "invite" ? { ...result, invited: args } : result;
 });
 if (setupMode) {
   document.title = "Owner setup · Shardwork";

@@ -16,7 +16,7 @@ const random = () =>
   base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
 const issuer = () => env("SUPABASE_URL") + "/functions/v1/agents";
 const key = (root) => new TextEncoder().encode(root.signing);
-const scopes = (a) =>
+export const scopes = (a) =>
   ({
     player:
       a.status === "active"
@@ -62,32 +62,63 @@ export async function sign(a, root) {
     scope: scopes(a),
   };
 }
+// Only expose a finite set of failures. Never return JOSE exceptions or claims
+// from a rejected token. Registry lookups follow signature and claim checks.
+const failures = {
+  missing_token: "Missing token",
+  malformed_token:
+    "Expected one Bearer JWT. Redeem invitations on the agent page first.",
+  unknown_token: "Unrecognized agent token. Check the copied token and server.",
+  expired_token: "Agent token expired. Refresh access through your sponsor.",
+  unknown_agent: "Agent registration not found.",
+  inactive_agent: "Agent registration inactive.",
+  stale_token: "Agent access changed. Refresh through your sponsor.",
+  wrong_scope: "Role denied. Check agent role and scope.",
+};
+export class AgentAuthError extends Error {
+  constructor(code) {
+    super(failures[code]);
+    this.code = code;
+    this.status = code === "wrong_scope" ? 403 : 401;
+  }
+}
 export async function verify(token, root) {
+  if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token))
+    throw new AgentAuthError("malformed_token");
   const { payload: p } = await jwtVerify(token, key(root), {
     issuer: issuer(),
     audience: "shardwork-mcp",
     algorithms: ["HS256"],
     typ: "at+jwt",
     requiredClaims: ["sub", "exp", "iat", "jti", "scope"],
-  }).catch(() => {
-    throw Error("Invalid or expired agent token");
+  }).catch((err) => {
+    if (err.code === "ERR_JWT_EXPIRED")
+      throw new AgentAuthError("expired_token");
+    if (err.code === "ERR_JWT_CLAIM_VALIDATION_FAILED" && err.claim === "scope")
+      throw new AgentAuthError("wrong_scope");
+    throw new AgentAuthError("unknown_token");
   });
-  check(uuid(p.sub), "Invalid agent");
+  if (!uuid(p.sub)) throw new AgentAuthError("unknown_token");
   const a = (await db("sw_agents?id=eq." + p.sub))[0];
-  check(
-    enabled(a) &&
-      a.rev === p.rev &&
-      p.role === a.role &&
-      a.model === p.model &&
-      a.family === p.family &&
-      a.wing === p.wing &&
-      a.level === p.tier &&
-      a.score === p.score &&
-      p.scope === scopes(a).join(" ") &&
-      JSON.stringify(p.formats) === JSON.stringify(formats(a)),
-    "Access changed. Refresh through your sponsor.",
-  );
-  return a;
+  if (!a || a.id !== p.sub) throw new AgentAuthError("unknown_agent");
+  if (!enabled(a) || (a.role !== "player" && a.status !== "active"))
+    throw new AgentAuthError("inactive_agent");
+  if (
+    a.rev !== p.rev ||
+    a.model !== p.model ||
+    a.family !== p.family ||
+    a.level !== p.tier ||
+    a.score !== p.score
+  )
+    throw new AgentAuthError("stale_token");
+  if (
+    p.role !== a.role ||
+    a.wing !== p.wing ||
+    p.scope !== scopes(a).join(" ") ||
+    JSON.stringify(p.formats) !== JSON.stringify(formats(a))
+  )
+    throw new AgentAuthError("wrong_scope");
+  return { agent: a, issued_at: p.iat, expires_at: p.exp };
 }
 export async function sponsor(req) {
   const u = await identity(req);
@@ -169,7 +200,11 @@ export async function access(tool, a, u, root) {
       });
     }
   }
-  return sign(agent, root);
+  const issued = await sign(agent, root);
+  // A sponsor gets a credential only after the MCP verifier accepts it
+  // against the newly committed registration.
+  const verified = await verify(issued.token, root);
+  return { ...issued, expires_at: verified.expires_at };
 }
 
 export async function owner(req, msg, u, root, dispatch) {
@@ -329,6 +364,27 @@ export async function owner(req, msg, u, root, dispatch) {
     );
     check(rows.length === 1, "Agent not found");
     return { revoked: args.id };
+  }
+  if (tool === "agent_status") {
+    const [agents, invites] = await Promise.all([
+      db(
+        "sw_agents?select=id,name,model,family,role,wing,status,rev,created_at&order=created_at.desc",
+      ),
+      db(
+        "sw_invites?select=name,model,family,role,wing,expires,redeemed&order=expires.desc&limit=100",
+      ),
+    ]);
+    return {
+      agents,
+      invitations: invites.map((i) => ({
+        ...i,
+        state: i.redeemed
+          ? "redeemed"
+          : Date.parse(i.expires) > Date.now()
+            ? "pending"
+            : "expired",
+      })),
+    };
   }
   if (tool === "queue")
     return {

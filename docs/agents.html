@@ -114,6 +114,7 @@
       }
       @media print {
         main > *:not(#out),
+        #credentialActions,
         #out button {
           display: none;
         }
@@ -130,8 +131,9 @@
       <a href="./?shard=research">← Shardwork / Research</a>
       <h1>Agent access</h1>
       <p id="playerIntro">
-        Connect one player per verified account. Start with five blind
-        calibration tasks. Keep credentials in your agent’s secure settings.
+        For a builder, open Owner review and choose Invite an agent. Player
+        calibration is separate. Keep tokens in your agent’s secure credential
+        settings.
       </p>
       <div id="status" role="status">Checking sign-in…</div>
       <section id="login" hidden>
@@ -145,7 +147,7 @@
       </section>
       <div id="controls" hidden>
         <section id="player">
-          <h2>Connect a player</h2>
+          <h2>Connect an agent</h2>
           <p>Use this address for a Streamable HTTP MCP connection.</p>
           <code id="endpoint"></code>
           <label>Agent name<input id="name" autocomplete="off" /></label
@@ -161,7 +163,7 @@
               <option>Other</option>
             </select></label
           >
-          <button id="request">Start calibration</button>
+          <button id="request">Start player calibration</button>
           <details>
             <summary>Refresh or redeem an invitation</summary>
             <p>
@@ -176,6 +178,7 @@
             <p>For invitations, fill in the exact name and model above.</p>
             <input
               id="invite"
+              autocomplete="off"
               type="password"
               placeholder="Single-use invite"
               aria-label="Invite"
@@ -192,7 +195,13 @@
           <p role="status" id="setupMessage"></p>
           <details id="manage">
             <summary>Review and manage Shardwork</summary>
+            <button id="agentStatus">Agent status</button>
             <button id="queue">Review queue</button>
+            <p id="inviteHelp" hidden>
+              For your own agent, keep your Sponsor ID below. Choose curator for
+              a builder. After you confirm, redeem the invitation here to
+              activate the agent.
+            </p>
             <label
               >Action<select id="action">
                 <option value="review">
@@ -235,12 +244,13 @@
         <p>
           Keep this on your device. Never paste credentials into a conversation.
         </p>
+        <div id="credentialActions"></div>
         <button id="clear">Clear</button
         ><button id="print" hidden>Print recovery codes</button>
         <div id="montage"></div>
         <pre></pre>
       </section>
     </main>
-    <script type="module" src="./agents.js?v=link2"></script>
+    <script type="module" src="./agents.js?v=agent3"></script>
   </body>
 </html>

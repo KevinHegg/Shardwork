@@ -28,7 +28,9 @@ for (const legacy of [true, false])
         email_confirmed_at: new Date().toISOString(),
       };
       const root = { owner_email_hash: await digest(u.email) };
-      let nonce,
+      let invitation,
+        agent,
+        nonce,
         executed = 0,
         replay;
       const realFetch = globalThis.fetch;
@@ -50,6 +52,27 @@ for (const legacy of [true, false])
         if (path.includes("sw_root") && opts.method === "PATCH") {
           Object.assign(root, row);
           return Response.json([{}]);
+        }
+        if (path.includes("sw_invites") && opts.method === "POST") {
+          invitation = row;
+          return Response.json([row]);
+        }
+        if (path.includes("sw_invites?select=")) {
+          expect(path).not.toMatch(/hash|sponsor|\*/);
+          const { hash, sponsor, ...safe } = invitation;
+          return Response.json([
+            safe,
+            {
+              ...safe,
+              name: "Old invite",
+              expires: "2000-01-01T00:00:00Z",
+              redeemed: null,
+            },
+          ]);
+        }
+        if (path.includes("sw_agents?select=")) {
+          expect(path).not.toMatch(/invite|sponsor|\*/);
+          return Response.json(agent ? [agent] : []);
         }
         throw Error("Unexpected route");
       };
@@ -124,6 +147,51 @@ for (const legacy of [true, false])
             if (msg.credential && msg.tool === "review") replay = msg;
             return route.fulfill({ json: await handle(msg) });
           }
+          if (url.origin === origin && file === "access") {
+            const { tool, args } = route.request().postDataJSON();
+            expect(tool).toBe("redeem_invite");
+            expect(await digest(args.invite)).toBe(invitation.hash);
+            expect(invitation.sponsor).toBe(u.id);
+            expect([
+              args.name,
+              args.model,
+              args.family,
+              invitation.role,
+            ]).toEqual(["Finch", "Muse Spark 1.3", "Meta", "curator"]);
+            invitation.redeemed = new Date().toISOString();
+            agent = {
+              id: crypto.randomUUID(),
+              name: args.name,
+              model: args.model,
+              family: args.family,
+              role: invitation.role,
+              wing: invitation.wing,
+              rev: 1,
+              status: "active",
+              created_at: invitation.redeemed,
+            };
+            return route.fulfill({
+              json: {
+                agent: agent.id,
+                role: agent.role,
+                token: "test-only-minted",
+              },
+            });
+          }
+          if (url.origin === origin && file === "whoami") {
+            expect(route.request().headers().authorization).toBe(
+              "Bearer test-only-minted",
+            );
+            return route.fulfill({
+              json: {
+                ...agent,
+                agent: agent.id,
+                scope: ["shard:generate", "candidate:read"],
+                expires_at: Math.floor(Date.now() / 1000) + 604800,
+                tools: ["shard.generate.v1", "whoami.v1"],
+              },
+            });
+          }
           return route.abort();
         });
         const start = await context.newPage();
@@ -156,6 +224,33 @@ for (const legacy of [true, false])
         await expect(page.locator("pre")).toContainText("reviewed");
         expect(executed).toBe(1);
         await expect(handle(replay)).rejects.toThrow(/consumed/);
+        if (!legacy) {
+          await page.selectOption("#action", "invite");
+          await expect(page.locator("#field-sponsor")).toHaveValue(u.id);
+          await page.fill("#field-name", "Finch");
+          await page.fill("#field-model", "Muse Spark 1.3");
+          await page.selectOption("#field-family", "Meta");
+          await page.locator("#confirm").click();
+          const heading = page.locator("#out h2"),
+            out = page.locator("#out");
+          await expect(heading).toHaveText("Invitation ready");
+          await page
+            .getByRole("button", { name: "Redeem and activate" })
+            .click();
+          await expect(heading).toHaveText("Agent token issued");
+          await expect(out).not.toContainText("test-only-minted");
+          await page.getByRole("button", { name: "Check connection" }).click();
+          await expect(heading).toHaveText("Connection verified");
+          await expect(out).toContainText("shard:generate");
+          await expect(out).toContainText("whoami.v1");
+          await page.locator("#agentStatus").click();
+          await expect(heading).toHaveText("Agent status");
+          await expect(out).toContainText("Finch · curator · active");
+          await expect(out).toContainText("Finch · curator · redeemed");
+          await expect(out).toContainText("Old invite · curator · expired");
+          await expect(out).not.toContainText(invitation.hash);
+          await expect(out).not.toContainText("test-only-minted");
+        }
         expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
       } finally {
         globalThis.fetch = realFetch;
