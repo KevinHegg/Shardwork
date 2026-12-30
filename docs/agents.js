@@ -1,17 +1,21 @@
 import {
+  authorization,
+  loadSession,
+  forgetDevice,
+  watchSignOut,
   webOptions,
   serialize,
   enableFaceID,
   ownerSession,
   isOwnerSession,
-} from "./passkeys.js";
+} from "./passkeys.js?v=device1";
 import { copyText } from "./clipboard.js";
 import { url, publishable } from "./config.js";
 import { digest, check } from "./core.js";
 const $ = (id) => document.getElementById(id),
   endpoint = url + "/functions/v1/agents";
 $("endpoint").textContent = endpoint;
-let session = JSON.parse(sessionStorage.getItem("sw") || "null"),
+let session = await loadSession(),
   u,
   factor,
   urls = [];
@@ -19,7 +23,7 @@ const call = async (path, body) => {
   const r = await fetch(url + path, {
     headers: {
       apikey: publishable,
-      authorization: "Bearer " + session.access_token,
+      authorization: await authorization(session, path, body),
       "content-type": "application/json",
     },
     method: body ? "POST" : "GET",
@@ -220,7 +224,7 @@ function queueView(data, heading, note, pre) {
   const container = $("credentialActions");
   heading.textContent = "Review queue";
   note.textContent =
-    "Choose a shard to inspect its evidence. Approval and scheduling each require your passkey.";
+    "Choose a shard to inspect its evidence. You decide what to approve and when to publish.";
   const groups = [
     ["Drafts to review", data.drafts.filter((s) => s.status === "draft")],
     ["Approved", data.drafts.filter((s) => s.status === "approved")],
@@ -354,6 +358,8 @@ const bind = (id, fn) => ($(id).onclick = () => run(fn));
 const ownerPost = (tool, args = {}, extra = {}) =>
   call("/functions/v1/agents/admin", { tool, args, ...extra });
 async function admin(tool, args = {}, ready) {
+  if (isOwnerSession(session) && tool !== "enroll")
+    return ownerPost(tool, args);
   const { options, register } = ready || (await ownerPost(tool, args));
   const publicKey = webOptions(options, register);
   const credential = register
@@ -412,7 +418,9 @@ async function addCurator(retry) {
       "Enter the curator name, model and family.",
     );
     if (!pendingCurator) {
-      note.textContent = "Confirm Add curator with your device.";
+      note.textContent = isOwnerSession(session)
+        ? "Adding " + c.name + "…"
+        : "Confirm Add curator with your device.";
       const { invite } = await admin("invite", {
         ...c,
         sponsor: u.id,
@@ -697,24 +705,18 @@ try {
       try {
         await ownerSession("logout", session);
       } finally {
-        sessionStorage.removeItem("sw");
-        location.replace("./?owner=1");
-      }
-    };
-    const checkExpiry = () => {
-      if (
-        Date.now() >= session.expires_at * 1000 ||
-        sessionStorage.getItem("sw") === null
-      ) {
+        await forgetDevice(session);
         clear();
         location.replace("./?owner=1");
       }
     };
-    setTimeout(
-      checkExpiry,
-      Math.max(0, session.expires_at * 1000 - Date.now() + 500),
-    );
-    window.addEventListener("pageshow", checkExpiry);
+    watchSignOut(session, () => {
+      clear();
+      location.replace("./?owner=1");
+    });
+    $("curatorNote").textContent =
+      "You’re signed in. No additional Face ID confirmation is needed.";
+    $("confirm").textContent = "Run action";
   }
   $("status").textContent = statusText();
   if (setupMode) $("owner").open = true;
@@ -723,15 +725,24 @@ try {
     ownerDashboard();
     $("manage").open = false;
     $("setupMessage").textContent =
-      "Passkey registered. Confirm owner actions with your device.";
+      "Signed in on this browser until you sign out.";
   } else await prepareEnrollment();
   if (!setupMode && $("quick").hidden && $("enroll").hidden)
     $("owner").hidden = true;
-} catch {
-  $("login").hidden = false;
-  $("status").textContent = "Sign in to continue";
-  enableFaceID($("faceID"), $("faceNote"), (result) => {
-    sessionStorage.setItem("sw", JSON.stringify(result));
-    location.replace("./agents.html?owner=1");
-  });
+} catch (e) {
+  if (isOwnerSession(session) && e.status !== 401) {
+    $("status").textContent =
+      "Couldn’t check this browser’s sign-in. Reload to try again.";
+    const retry = document.createElement("button");
+    retry.textContent = "Retry";
+    retry.onclick = () => location.reload();
+    $("status").after(retry);
+  } else {
+    if (isOwnerSession(session)) await forgetDevice(session);
+    $("login").hidden = false;
+    $("status").textContent = "Sign in to continue";
+    enableFaceID($("faceID"), $("faceNote"), () => {
+      location.replace("./agents.html?owner=1&v=device1");
+    });
+  }
 }

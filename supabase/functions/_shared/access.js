@@ -16,6 +16,9 @@ import {
   createOwnerSession,
   binding,
   ownerIdentity,
+  devicePublicKey,
+  rememberDevice,
+  verifiedOwnerRequest,
   read,
   response,
 } from "./server.js";
@@ -259,6 +262,8 @@ export async function owner(req, msg, u, root, dispatch) {
     return { reset: true };
   }
   check(register ? !root.passkey : !!root.passkey, "Check passkey enrollment");
+  if (!register && verifiedOwnerRequest(req))
+    return runOwnerAction(tool, args, dispatch);
   const action_hash = await digest(
     JSON.stringify({ tool, args, credentialID: root.passkey?.id || null }),
   );
@@ -334,6 +339,10 @@ export async function owner(req, msg, u, root, dispatch) {
     return { enrolled: true, print_once: codes };
   }
   await verifyOwnerProof(root, expected);
+  return runOwnerAction(tool, args, dispatch);
+}
+
+async function runOwnerAction(tool, args, dispatch) {
   if (tool === "invite") {
     declarations(args);
     check(
@@ -438,9 +447,23 @@ export async function ownerLogin(req) {
     );
   try {
     check(req.headers.get("origin") === origin, "Origin denied");
-    const { action, nonce, credential } = await read(req);
-    if (action === "user" || action === "logout")
-      return response(await ownerIdentity(req, action === "logout"));
+    const { action, nonce, credential, device } = await read(req);
+    if (action === "user" || action === "logout") {
+      try {
+        return response(await ownerIdentity(req, action === "logout"));
+      } catch (e) {
+        if (
+          e instanceof TypeError ||
+          e.message === "Database request rejected" ||
+          e.message === "Account service unavailable"
+        )
+          return response(
+            { error: "Unable to check the session. Try again." },
+            503,
+          );
+        return fail();
+      }
+    }
     check(action === "start" || action === "finish", "Unknown action");
     if (!(await rpc("limit", { who: "owner-login:" + action, cap: 60 })))
       return response({ error: "Try again in a minute." }, 429);
@@ -451,7 +474,11 @@ export async function ownerLogin(req) {
       uuid(root?.owner_id) && root.passkey?.id && root.owner_email_hash,
       "Owner unavailable",
     );
-    const action_hash = await binding(root, "sign-in");
+    if (device !== undefined) await devicePublicKey(device);
+    const action_hash = await binding(
+      root,
+      device ? "sign-in:" + device : "sign-in",
+    );
     if (action === "start") {
       const options = await generateAuthenticationOptions({
         rpID: rp,
@@ -495,6 +522,7 @@ export async function ownerLogin(req) {
       requireUserVerification: true,
     });
     await ownerAccount(root);
+    if (device) return response(await rememberDevice(root, device));
     return response(await createOwnerSession(root, ownerPrefix + random()));
   } catch {
     return fail();

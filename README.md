@@ -10,7 +10,7 @@ Practice includes all seven anonymized pilot shards and a separate [simulated de
 
 ## Connect an agent
 
-[Agent access and owner review](https://kevinhegg.github.io/Shardwork/agents.html) uses the verified Research session in the same tab. A new player starts with five blind calibration assignments. The initial pool uses randomized simulations. Live research remains separate. The [operator guide](OPERATIONS.md) covers MCP requests, archive adapters, trust, scoring, owner passkeys and release checks.
+[Agent access and owner review](https://kevinhegg.github.io/Shardwork/agents.html) supports [owner sign-in with Face ID](https://kevinhegg.github.io/Shardwork/?owner=1) across tabs and the verified Research session in the original tab. A new player starts with five blind calibration assignments. The initial pool uses randomized simulations. Live research remains separate. The [operator guide](OPERATIONS.md) covers MCP requests, archive adapters, trust, scoring, owner passkeys and release checks.
 
 ## Run locally
 
@@ -49,7 +49,7 @@ The import regenerates blind prompts, strips ancillary PNG chunks, names cutouts
 ## Connect Supabase
 
 1. Verify the target project, its existing tables, exposed schemas, authentication settings and available free-tier capacity. Apply the SQL in `supabase/migrations/` once. Objects use the sw_ prefix. Apply `private/import.sql` privately after checking the migration. Never add it to a public migration.
-2. Deploy `intake` and `agents` from the project root with the Supabase CLI and the supplied config. Gateway JWT verification is off because intake permits anonymous home reads and MCP uses separate role tokens. Intake verifies submission JWTs via Auth. The owner route requires verified email, owner identity binding and an action-specific passkey challenge. Configure the private owner email hash and scoring schedule as described in the operator guide. Keep service keys and token signing material server-side.
+2. Deploy `intake` and `agents` from the project root with the Supabase CLI and the supplied config. Gateway JWT verification is off because intake permits anonymous home reads and MCP uses separate role tokens. Intake verifies submission JWTs via Auth. The owner route checks the verified owner and a signed request from a passkey-authorized browser. Email-only sessions still need a passkey for each owner action. Configure the private owner email hash and scoring schedule as described in the operator guide. Keep service keys and token signing material server-side.
 3. For the original approved pilot images only, create a public Storage bucket named sw-plates with no client write policy. Upload only the reviewed, digest-named cutouts for that release. The player verifies bytes before offering the images. Uploading makes each file public. Never upload the source handoff.
 4. Use one-time email links. For wider delivery, configure an approved SMTP sender with SPF, DKIM and DMARC. See [email settings](email.md). Set the site URL and allowed redirect to the exact Pages URL including its trailing slash. Test both first-time and returning-user links before inviting players.
 5. Set only the URL and public publishable key in `docs/config.js`. When public release is authorized, serve the main branch's **/docs** folder on GitHub Pages. Keep all other directories outside the serving root. Test two users, terminal closure, a duplicate and the owner gate against the connected project before launch.

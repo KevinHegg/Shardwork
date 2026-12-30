@@ -1,4 +1,12 @@
-import { enableFaceID, ownerSession, isOwnerSession } from "./passkeys.js";
+import {
+  authorization,
+  loadSession,
+  forgetDevice,
+  watchSignOut,
+  enableFaceID,
+  ownerSession,
+  isOwnerSession,
+} from "./passkeys.js?v=device1";
 import { copyText } from "./clipboard.js";
 import { parse, streak, check, digest } from "./core.js";
 import { example } from "./practice.js";
@@ -123,7 +131,7 @@ async function api(path, body, auth = true) {
       apikey: publishable,
       "Content-Type": "application/json",
       ...(auth && session
-        ? { Authorization: "Bearer " + session.access_token }
+        ? { Authorization: await authorization(session, path, body) }
         : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
@@ -244,7 +252,7 @@ function showTiming(form, send, times = linkTimes()) {
   tick();
 }
 
-const setupURL = "./agents.html?owner=1";
+const setupURL = "./agents.html?owner=1&v=device1";
 const setupLink =
   '<a class="passkeyLink" href="' + setupURL + '">Owner dashboard</a>';
 function signedIn() {
@@ -267,8 +275,13 @@ async function login(ownerSetup = false, expired = false) {
     );
     $("#logout").onclick = async () => {
       try {
-        if (isOwnerSession(session)) await ownerSession("logout", session);
-        else await api("/auth/v1/logout", {});
+        if (isOwnerSession(session)) {
+          try {
+            await ownerSession("logout", session);
+          } finally {
+            await forgetDevice(session);
+          }
+        } else await api("/auth/v1/logout", {});
       } finally {
         remember(null);
         location.reload();
@@ -283,13 +296,12 @@ async function login(ownerSetup = false, expired = false) {
       ? '<p role="alert">That link expired or was already used. If you’re signed in in another tab, continue there. Otherwise request a new link.</p>'
       : "") +
       (owner
-        ? '<p>Use your saved Shardwork passkey for <strong>kevinhegg.github.io</strong>.</p><button class="primary" id="faceID" disabled>Sign in with Face ID</button><p id="faceNote" role="status"></p><p>Or use email for setup or recovery</p>'
+        ? '<p>Use your saved Shardwork passkey for <strong>kevinhegg.github.io</strong>.</p><button class="primary" id="faceID" disabled>Sign in with Face ID</button><p id="faceNote" role="status"></p><p>Stay signed in on this browser until you sign out.</p><p>Or use email for setup or recovery</p>'
         : '<p><a class="passkeyLink" href="./?owner=1">Owner sign-in with Face ID →</a></p><p>For researcher access, open your email link and continue in that tab.</p>') +
       '<form id="auth"><label>Email address<input type="email" required autocomplete="email" autocapitalize="none" placeholder="you@example.com"></label><button>Send sign-in link</button><p role="alert"></p></form>',
   );
   if (owner)
-    enableFaceID($("#faceID"), $("#faceNote"), (result) => {
-      remember(result);
+    enableFaceID($("#faceID"), $("#faceNote"), () => {
       location.replace(setupURL);
     });
   const form = $("#auth"),
@@ -1028,9 +1040,8 @@ async function startApp() {
         );
       }
       if (returned) remember(Object.fromEntries(params));
-      else session = JSON.parse(sessionStorage.getItem("sw") || "null");
-      if (isOwnerSession(session) && session.expires_at <= Date.now() / 1000)
-        remember(null);
+      else session = await loadSession();
+      watchSignOut(session, () => location.reload());
       if (
         session &&
         !isOwnerSession(session) &&
@@ -1056,8 +1067,10 @@ async function startApp() {
               : await api("/auth/v1/user");
             if (!user?.email_confirmed_at) remember(null);
           } catch (err) {
-            if ([401, 403].includes(err.status)) remember(null);
-            else {
+            if ([401, 403].includes(err.status)) {
+              if (isOwnerSession(session)) await forgetDevice(session);
+              remember(null);
+            } else {
               modal(
                 "Check your connection",
                 '<p>We couldn’t verify your session. Keep this tab open and retry without sending another email.</p><button id="retryVerification">Try again</button>',

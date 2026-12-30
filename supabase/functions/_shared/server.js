@@ -11,6 +11,7 @@ export const headers = {
 export function response(value, status = 200) {
   return new Response(JSON.stringify(value), { status, headers });
 }
+const requestBodies = new WeakMap();
 export async function read(req) {
   const reader = req.body?.getReader();
   check(reader, "Missing body");
@@ -27,7 +28,9 @@ export async function read(req) {
     }
     text += decoder.decode(value, { stream: true });
   }
-  return JSON.parse(text + decoder.decode());
+  text += decoder.decode();
+  requestBodies.set(req, text);
+  return JSON.parse(text);
 }
 export async function db(path, body, method = body ? "POST" : "GET") {
   const key = env("SUPABASE_SERVICE_ROLE_KEY");
@@ -52,9 +55,9 @@ export async function db(path, body, method = body ? "POST" : "GET") {
   }
   return r.status === 204 ? null : r.json();
 }
-// Only Shardwork consumes these opaque sessions. They cannot authorize Auth
-// account changes, agent tool calls, or recovery. A passkey reset deletes all
-// of the owner's challenge rows, including sessions. sw_limit prunes expiry.
+// Sign-in binds the enrolled passkey to a browser public key. Each request
+// proves possession without sending a reusable credential. Recovery clears
+// all bindings. Keep existing one-hour sessions separate until they expire.
 export const ownerOrigin = "https://kevinhegg.github.io";
 export const ownerPrefix = "swowner_";
 const sessionKey = async (token) => "login:" + (await digest(token));
@@ -78,7 +81,10 @@ export async function ownerAccount(root) {
       cache: "no-store",
     },
   );
-  check(r.ok, "Owner unavailable");
+  check(
+    r.ok,
+    r.status === 404 ? "Owner unavailable" : "Account service unavailable",
+  );
   const u = await r.json();
   check(
     u.id === root.owner_id &&
@@ -102,7 +108,100 @@ export async function createOwnerSession(root, token) {
   });
   return { access_token: token, expires_at };
 }
+const authorizedRequests = new WeakSet();
+export const verifiedOwnerRequest = (req) => authorizedRequests.has(req);
+const deviceKey = async (device) => "device:" + (await digest(device));
+function decode(value) {
+  return Uint8Array.from(
+    atob(value.replace(/-/g, "+").replace(/_/g, "/")),
+    (c) => c.charCodeAt(0),
+  );
+}
+export function devicePublicKey(device) {
+  check(
+    typeof device === "string" && /^[\w-]{87}$/.test(device),
+    "Invalid device",
+  );
+  return crypto.subtle.importKey(
+    "raw",
+    decode(device),
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["verify"],
+  );
+}
+export async function rememberDevice(root, device) {
+  await devicePublicKey(device);
+  await db("sw_challenges", {
+    nonce: await deviceKey(device),
+    sponsor: root.owner_id,
+    action_hash: await binding(root, "device:" + device),
+    expires: "infinity",
+  });
+  return { device };
+}
+async function deviceIdentity(req, proof, logout) {
+  const denied = "Sign in again to continue";
+  const [, device, timestamp, nonce, signature] = proof;
+  const body = requestBodies.get(req);
+  const endpoint = new URL(req.url).pathname.split("/").at(-1);
+  check(
+    req.method === "POST" &&
+      body &&
+      Math.abs(Date.now() - Number(timestamp)) < 120000,
+    denied,
+  );
+  const data = new TextEncoder().encode(
+    JSON.stringify(["Shardwork/v1", device, endpoint, timestamp, nonce, body]),
+  );
+  check(
+    await crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-256" },
+      await devicePublicKey(device),
+      decode(signature),
+      data,
+    ),
+    denied,
+  );
+  const where =
+    "sw_challenges?nonce=eq." +
+    encodeURIComponent(await deviceKey(device)) +
+    "&expires=gt." +
+    encodeURIComponent(new Date().toISOString()) +
+    "&select=sponsor,action_hash";
+  if (logout) {
+    await db(where, undefined, "DELETE");
+    return { signed_out: true };
+  }
+  const [row] = await db(where);
+  check(row, denied);
+  const [root] = await db(
+    "sw_root?id=eq.1&select=owner_id,owner_email_hash,passkey",
+  );
+  check(
+    root?.passkey &&
+      row.sponsor === root.owner_id &&
+      row.action_hash === (await binding(root, "device:" + device)),
+    denied,
+  );
+  const account = await ownerAccount(root);
+  // A unique insert consumes a signed request exactly once, including races.
+  // Keep the replay guard beyond the full clock-skew window.
+  await db("sw_challenges", {
+    nonce: "used:" + nonce,
+    sponsor: root.owner_id,
+    action_hash: row.action_hash,
+    expires: new Date(Date.now() + 300000).toISOString(),
+  });
+  authorizedRequests.add(req);
+  return account;
+}
 export async function ownerIdentity(req, logout = false) {
+  check(req.headers.get("origin") === ownerOrigin, "Wrong origin");
+  const proof = req.headers
+    .get("authorization")
+    ?.match(/^Bearer swowner_([\w-]{87})~(\d{13})~([\w-]{32})~([\w-]{86})$/);
+  if (proof) return deviceIdentity(req, proof, logout);
   const token = req.headers
     .get("authorization")
     ?.match(/^Bearer (swowner_[a-zA-Z0-9_-]{43})$/)?.[1];

@@ -52,10 +52,99 @@ export function serialize(c) {
   };
 }
 
-export const isOwnerSession = (session) =>
-  session?.access_token?.startsWith("swowner_");
+// Store only a non-exportable signing key and the public device identifier.
+// Each tab shares this browser's sign-in. Do not persist a bearer token.
+export const isOwnerSession = (session) => !!session?.device && !!session?.key;
+function deviceStore(mode, run) {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open("shardwork-owner", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("devices");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction("devices", mode);
+      db.close();
+      const store = tx.objectStore("devices");
+      let result;
+      tx.oncomplete = () => resolve(result?.result);
+      tx.onabort = () => reject(tx.error || Error("Unable to save device"));
+      try {
+        result = run(store);
+      } catch (e) {
+        tx.abort();
+        reject(e);
+      }
+    };
+  });
+}
+const savedDevice = () => deviceStore("readonly", (s) => s.get("active"));
+export async function loadSession() {
+  const old = JSON.parse(sessionStorage.getItem("sw") || "null");
+  if (old?.access_token?.startsWith("swowner_"))
+    sessionStorage.removeItem("sw");
+  else if (old?.access_token) return old;
+  const saved = await savedDevice().catch(() => null);
+  return isOwnerSession(saved) ? saved : null;
+}
+export async function forgetDevice(session) {
+  await deviceStore("readwrite", (s) => {
+    const read = s.get("active");
+    read.onsuccess = () => {
+      if (read.result?.device === session.device) s.delete("active");
+    };
+  });
+  sessionStorage.removeItem("sw");
+  localStorage.setItem("sw-owner-logout", crypto.randomUUID());
+}
+export function watchSignOut(session, leave) {
+  if (!isOwnerSession(session)) return;
+  const check = async () => {
+    const saved = await savedDevice().catch(() => undefined);
+    if (saved?.device !== session.device) leave();
+  };
+  window.addEventListener("storage", (event) => {
+    if (event.key === "sw-owner-logout") check();
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) check();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) check();
+  });
+}
+export async function authorization(session, path, body) {
+  if (!isOwnerSession(session)) return "Bearer " + session.access_token;
+  const endpoint = path.split("/").at(-1);
+  check(
+    ["admin", "access", "owner-login", "intake"].includes(endpoint),
+    "Use email for account recovery.",
+  );
+  const timestamp = String(Date.now()),
+    nonce = to64(crypto.getRandomValues(new Uint8Array(24)));
+  const data = new TextEncoder().encode(
+    JSON.stringify([
+      "Shardwork/v1",
+      session.device,
+      endpoint,
+      timestamp,
+      nonce,
+      JSON.stringify(body),
+    ]),
+  );
+  const signature = await crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" },
+    session.key,
+    data,
+  );
+  return (
+    "Bearer swowner_" +
+    [session.device, timestamp, nonce, to64(signature)].join("~")
+  );
+}
 export async function ownerSession(action, session = null, extra = {}) {
-  const r = await fetch(url + "/functions/v1/agents/owner-login", {
+  const path = "/functions/v1/agents/owner-login",
+    body = { action, ...extra };
+  const r = await fetch(url + path, {
     method: "POST",
     cache: "no-store",
     redirect: "error",
@@ -63,9 +152,11 @@ export async function ownerSession(action, session = null, extra = {}) {
     headers: {
       "Content-Type": "application/json",
       apikey: publishable,
-      ...(session ? { Authorization: "Bearer " + session.access_token } : {}),
+      ...(session
+        ? { Authorization: await authorization(session, path, body) }
+        : {}),
     },
-    body: JSON.stringify({ action, ...extra }),
+    body: JSON.stringify(body),
   });
   if (!r.ok) {
     const error = Error(
@@ -88,8 +179,16 @@ export function enableFaceID(button, note, done) {
     button.disabled = true;
     button.textContent = "Preparing Face ID…";
     try {
-      const { options } = await ownerSession("start");
+      const pair = await crypto.subtle.generateKey(
+        { name: "ECDSA", namedCurve: "P-256" },
+        false,
+        ["sign", "verify"],
+      );
+      const device = to64(await crypto.subtle.exportKey("raw", pair.publicKey));
+      const { options } = await ownerSession("start", null, { device });
       ready = {
+        device,
+        key: pair.privateKey,
         publicKey: webOptions(options, false),
         nonce: options.challenge,
       };
@@ -116,7 +215,7 @@ export function enableFaceID(button, note, done) {
       note.textContent = "Tap Sign in with Face ID when it’s ready.";
       return prepare();
     }
-    const { publicKey, nonce } = ready;
+    const { publicKey, nonce, device, key } = ready;
     ready = null;
     button.disabled = true;
     try {
@@ -126,14 +225,22 @@ export function enableFaceID(button, note, done) {
       check(c, "No passkey selected.");
       const result = await ownerSession("finish", null, {
         nonce,
+        device,
         credential: serialize(c),
       });
-      check(
-        isOwnerSession(result) && Number.isFinite(result.expires_at),
-        "Unable to start the owner session.",
-      );
+      check(result.device === device, "Unable to start the owner session.");
       if (!button.isConnected || button.closest("dialog:not([open])")) return;
-      done(result);
+      const session = { device, key };
+      try {
+        await deviceStore("readwrite", (s) => s.put(session, "active"));
+      } catch {
+        await ownerSession("logout", session).catch(() => {});
+        throw Error(
+          "Safari could not save your sign-in. Allow site storage and try again.",
+        );
+      }
+      sessionStorage.removeItem("sw");
+      done(session);
     } catch (e) {
       note.textContent =
         e.name === "NotAllowedError" || e.name === "AbortError"

@@ -14,6 +14,7 @@ for (const legacy of [true, false])
     "owner email link in a fresh tab, passkey enrollment and signed review, legacy helpers " +
       legacy,
     async ({ page, context }) => {
+      test.setTimeout(65000);
       await page.setViewportSize({ width: 390, height: 842 });
       const cdp = await context.newCDPSession(page);
       await cdp.send("WebAuthn.enable");
@@ -38,7 +39,8 @@ for (const legacy of [true, false])
         nonce,
         executed = 0,
         replay;
-      let stored, loginProof, loginToken;
+      let stored, loginProof, lastUserProof;
+      const seen = new Set();
       function loginCall(body, auth = "", from = origin) {
         return handler(
           new Request(
@@ -60,6 +62,13 @@ for (const legacy of [true, false])
       }
       globalThis.fetch = async (path, opts) => {
         const row = opts.body && JSON.parse(opts.body);
+        if (path.includes("sw_agent_log")) return Response.json([{}]);
+        if (row?.nonce?.startsWith("used:")) {
+          if (seen.has(row.nonce))
+            return Response.json({ code: "23505" }, { status: 409 });
+          seen.add(row.nonce);
+          return Response.json([row]);
+        }
         if (path.endsWith("/rpc/sw_limit")) return Response.json(true);
         if (path.includes("sw_root?") && opts.method === "GET")
           return Response.json([root]);
@@ -67,16 +76,16 @@ for (const legacy of [true, false])
           return Response.json(u);
         if (
           path.includes("sw_challenges") &&
-          row?.nonce?.startsWith("login:")
+          row?.nonce?.startsWith("device:")
         ) {
           stored = row;
           return Response.json([row]);
         }
-        if (path.includes("sw_challenges?nonce=eq.login%3A")) {
+        if (path.includes("sw_challenges?nonce=eq.device%3A")) {
           const ok =
             stored &&
             decodeURIComponent(path).includes(stored.nonce) &&
-            Date.parse(stored.expires) > Date.now() &&
+            stored.expires === "infinity" &&
             path.includes("expires=gt.");
           const result = ok ? [stored] : [];
           if (ok && opts.method === "DELETE") stored = null;
@@ -193,8 +202,10 @@ for (const legacy of [true, false])
             const json = await result.json();
             if (input.action === "finish") {
               loginProof = input;
-              loginToken = json.access_token;
+              expect(json.access_token).toBeUndefined();
             }
+            if (input.action === "user")
+              lastUserProof = route.request().headers().authorization;
             if (input.action === "start" && result.ok) {
               expect(json.options.userVerification).toBe("required");
               expect(JSON.stringify(json)).not.toContain(u.id);
@@ -224,6 +235,18 @@ for (const legacy of [true, false])
             return route.fulfill({ json: u });
           if (url.origin === origin && file === "admin") {
             const msg = route.request().postDataJSON();
+            const auth = route.request().headers().authorization;
+            if (auth?.startsWith("Bearer swowner_")) {
+              expect(msg.credential).toBeUndefined();
+              const r = await handler(
+                new Request(url, {
+                  method: "POST",
+                  headers: { authorization: auth, origin },
+                  body: route.request().postData(),
+                }),
+              );
+              return route.fulfill({ status: r.status, json: await r.json() });
+            }
             if (msg.credential && msg.tool === "invite") signedInvites++;
             if (msg.credential && msg.tool === "review") replay = msg;
             try {
@@ -235,6 +258,19 @@ for (const legacy of [true, false])
           }
           if (url.origin === origin && file === "access") {
             const { tool, args } = route.request().postDataJSON();
+            const auth = route.request().headers().authorization;
+            if (auth?.startsWith("Bearer swowner_")) {
+              const req = new Request(url, {
+                method: "POST",
+                headers: { authorization: auth, origin },
+                body: route.request().postData(),
+              });
+              const { read } = await import(
+                "../supabase/functions/_shared/server.js"
+              );
+              await read(req);
+              expect((await sponsor(req)).id).toBe(u.id);
+            }
             expect(tool).toBe("redeem_invite");
             activations++;
             expect(await digest(args.invite)).toBe(invitation.hash);
@@ -399,39 +435,60 @@ for (const legacy of [true, false])
         await expect(page.locator("#addCurator")).toBeVisible();
         await expect(page.locator("#status")).toContainText(u.email);
         expect(sent).toBe(1);
-        expect(loginToken).toMatch(/^swowner_/);
-        expect(JSON.stringify(stored)).not.toContain(loginToken);
-        const auth = "Bearer " + loginToken;
-        const identity = () =>
-          sponsor(
-            new Request(origin, { headers: { origin, authorization: auth } }),
-          );
-        expect((await identity()).id).toBe(u.id);
+        expect(stored.expires).toBe("infinity");
         expect((await loginCall(loginProof)).status).toBe(401);
+        expect(
+          (await loginCall({ action: "user" }, lastUserProof)).status,
+        ).toBe(401);
+        const fresh = async () =>
+          page.evaluate(async () => {
+            const m = await import("./passkeys.js?v=device1");
+            const s = await m.loadSession();
+            if (s.key.extractable)
+              throw Error("Device key must stay non-exportable");
+            return m.authorization(s, "owner-login", { action: "user" });
+          });
+        const auth = await fresh();
+        expect((await loginCall({ action: "logout" }, auth)).status).toBe(401);
         expect(
           (await loginCall({ action: "user" }, auth, "https://example.invalid"))
             .status,
         ).toBe(401);
-        expect(
-          (
-            await loginCall(
-              { action: "user" },
-              "Bearer swowner_" + "a".repeat(43),
-            )
-          ).status,
-        ).toBe(401);
+        expect((await loginCall({ action: "user" }, auth)).status).toBe(200);
         const original = root.passkey;
         root.passkey = null;
-        await expect(identity()).rejects.toThrow();
+        expect(
+          (await loginCall({ action: "user" }, await fresh())).status,
+        ).toBe(401);
         root.passkey = original;
         u.banned_until = new Date(Date.now() + 60000).toISOString();
-        await expect(identity()).rejects.toThrow();
+        expect(
+          (await loginCall({ action: "user" }, await fresh())).status,
+        ).toBe(401);
         delete u.banned_until;
-        await page.locator("#queue").click();
-        await expect(page.locator("#out")).toContainText("Drafts to review");
-        await page.locator("#signOutOwner").click();
+        // The new tab has no virtual authenticator and cannot request another passkey.
+        const reopened = await context.newPage();
+        await reopened.addInitScript(() => {
+          navigator.credentials.get = async () => {
+            throw Error("Unexpected second passkey prompt");
+          };
+        });
+        await reopened.goto(origin + "/Shardwork/?owner=1");
+        await expect(reopened.locator("#addCurator")).toBeVisible();
+        const before = activations;
+        await reopened.locator("#addCurator").click();
+        await expect(reopened.locator("#out h2")).toHaveText("Finch is active");
+        expect(activations).toBe(before + 1);
+        await reopened.locator("#queue").click();
+        await expect(reopened.locator("#out")).toContainText(
+          "Drafts to review",
+        );
+        const later = await fresh();
+        await reopened.locator("#signOutOwner").click();
+        await expect(reopened.locator("#faceID")).toBeEnabled();
         await expect(page.locator("#faceID")).toBeEnabled();
-        await expect(identity()).rejects.toThrow();
+        expect(stored).toBeNull();
+        expect((await loginCall({ action: "user" }, later)).status).toBe(401);
         expect(sent).toBe(1);
         expect(
           await page.evaluate(() => sessionStorage.getItem("sw")),
