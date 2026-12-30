@@ -89,7 +89,10 @@ for (const legacy of [true, false])
             PublicKeyCredential.parseRequestOptionsFromJSON = undefined;
             PublicKeyCredential.prototype.toJSON = undefined;
           });
-        let sent = 0;
+        let sent = 0,
+          signedInvites = 0,
+          activations = 0,
+          checks = 0;
         await context.route("**/*", async (route) => {
           const url = new URL(route.request().url()),
             file = url.pathname.split("/").pop() || "index.html";
@@ -144,12 +147,19 @@ for (const legacy of [true, false])
             return route.fulfill({ json: u });
           if (url.origin === origin && file === "admin") {
             const msg = route.request().postDataJSON();
+            if (msg.credential && msg.tool === "invite") signedInvites++;
             if (msg.credential && msg.tool === "review") replay = msg;
-            return route.fulfill({ json: await handle(msg) });
+            try {
+              return route.fulfill({ json: await handle(msg) });
+            } catch (e) {
+              if (e.message !== "Check passkey enrollment") throw e;
+              return route.fulfill({ status: 400, json: { error: e.message } });
+            }
           }
           if (url.origin === origin && file === "access") {
             const { tool, args } = route.request().postDataJSON();
             expect(tool).toBe("redeem_invite");
+            activations++;
             expect(await digest(args.invite)).toBe(invitation.hash);
             expect(invitation.sponsor).toBe(u.id);
             expect([
@@ -179,6 +189,8 @@ for (const legacy of [true, false])
             });
           }
           if (url.origin === origin && file === "whoami") {
+            if (legacy && !checks++)
+              return route.fulfill({ status: 503, json: { error: "Offline" } });
             expect(route.request().headers().authorization).toBe(
               "Bearer test-only-minted",
             );
@@ -205,7 +217,7 @@ for (const legacy of [true, false])
             "/Shardwork/#access_token=mock&expires_in=3600&type=magiclink",
         );
         if (legacy)
-          await page.getByRole("link", { name: "Set up Face ID" }).click();
+          await page.getByRole("link", { name: "Owner dashboard" }).click();
         await expect(page).toHaveURL(/agents.html\?owner=1/);
         await expect(page.locator("#player")).toBeHidden();
         await expect(page.locator("#enroll")).toBeEnabled();
@@ -224,7 +236,41 @@ for (const legacy of [true, false])
         await expect(page.locator("pre")).toContainText("reviewed");
         expect(executed).toBe(1);
         await expect(handle(replay)).rejects.toThrow(/consumed/);
-        if (!legacy) {
+        if (legacy) {
+          await page.reload();
+          await expect(page.locator("h1")).toHaveText("Owner dashboard");
+          await page
+            .getByRole("button", { name: "Add curator", exact: true })
+            .click();
+          await page
+            .getByRole("button", { name: "Retry verification" })
+            .click();
+          await expect(page.locator("#out h2")).toHaveText("Finch is active");
+          await expect(page.locator("#out")).toContainText(
+            "Muse Spark 1.3 · Meta",
+          );
+          await expect(page.locator("#out")).not.toContainText(
+            "test-only-minted",
+          );
+          await expect(page.locator("#out")).not.toContainText(
+            "Invitation ready",
+          );
+          expect(signedInvites).toBe(1);
+          expect(activations).toBe(1);
+          expect(
+            await page.evaluate(
+              () =>
+                JSON.stringify(localStorage) + JSON.stringify(sessionStorage),
+            ),
+          ).not.toContain("test-only-minted");
+          await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+          await page.getByRole("button", { name: "Copy first task" }).click();
+          const task = await page.evaluate(() =>
+            navigator.clipboard.readText(),
+          );
+          expect(task).toContain("shard.generate.v1");
+          expect(task).not.toContain("test-only-minted");
+        } else {
           await page.selectOption("#action", "invite");
           await expect(page.locator("#field-sponsor")).toHaveValue(u.id);
           await page.fill("#field-name", "Finch");

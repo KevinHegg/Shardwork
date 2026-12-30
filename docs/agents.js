@@ -26,6 +26,8 @@ const call = async (path, body) => {
   return value;
 };
 const clear = () => {
+  pendingCurator = null;
+  $("retryCurator").hidden = true;
   for (const href of urls) URL.revokeObjectURL(href);
   urls = [];
   $("out").hidden = true;
@@ -51,6 +53,7 @@ function actionButton(label, fn) {
     }
   };
   $("credentialActions").append(b);
+  return b;
 }
 // Send only the new agent credential to the same MCP endpoint the client uses.
 // The sponsor session is for issuance and owner actions only.
@@ -129,11 +132,36 @@ function displayAccess(data, heading, note, pre) {
       "Copy just the token to the connector’s secure Bearer token field. Keep the agent ID for refresh.";
     const { token, ...info } = data;
     pre.textContent = JSON.stringify(info, null, 2);
+    if (data.curator) {
+      const v = data.curator;
+      heading.textContent = v.name + " is active";
+      note.textContent =
+        "Paste the token into your connector’s private Bearer token field. Then copy the task into a new chat. The task contains no credentials.";
+      pre.textContent = [
+        v.model + " · " + v.family + " · Curator",
+        "Streamable HTTP",
+        endpoint,
+        "Expires " + new Date(v.expires_at * 1000).toLocaleString(),
+        "Agent ID " + v.agent,
+      ].join("\n");
+    }
     actionButton("Copy token", async () => {
       await navigator.clipboard.writeText(token);
       note.textContent =
         "Token copied. Use the connector’s private credential form, then clear this result.";
-    });
+    }).classList.add("primary");
+    if (data.curator) {
+      actionButton("Copy first task", async () => {
+        await navigator.clipboard.writeText(firstTask);
+        note.textContent =
+          "Task copied. Paste it into your curator’s chat after saving the token in the connector.";
+      });
+      actionButton("Copy server URL", async () => {
+        await navigator.clipboard.writeText(endpoint);
+        note.textContent =
+          "Server URL copied. Choose Streamable HTTP in the connector.";
+      });
+    }
     actionButton("Check connection", async () => {
       const v = await agentCheck(token);
       check(
@@ -279,12 +307,113 @@ async function admin(tool, args = {}, ready) {
 }
 let registration,
   validUntil = 0;
+let pendingCurator = null;
+const firstTask = `Connect to Shardwork using your saved MCP credentials. Initialize, list tools and call whoami.v1. Stop unless you are an active curator with shard:generate and candidate:read. Never display credentials. Use your own Kepler and MAST access to screen targets, then list_candidates.v1 and shard.generate.v1 to make ONE private Lightshard calibration draft (wing lightshard, type calibration, difficulty moderate, target_hint with source Kepler, numeric ID as a string and quarter 5–16). Require blind recovery within 1% of the catalog period, 3 or more events, SNR at least 7 and at least 8% separation from the next distinct peak. Keep names and identifiers out of the blind prompt. Attach your independent checks and sources using attach_provenance.v1. If rework is returned, try another eligible target, up to five attempts total. Stop at the first saved draft. Report its ID, checks and any concerns. Do not solve, approve or publish. If blocked, report the tool and error code without secrets.`;
+$("curatorFamily").replaceChildren(
+  ...Array.from($("family").options, (o) => new Option(o.text, o.value)),
+);
+$("curatorFamily").value = "Meta";
+function curatorFields() {
+  return {
+    name: $("curatorName").value.trim(),
+    model: $("curatorModel").value.trim(),
+    family: $("curatorFamily").value,
+  };
+}
+$("customize").oninput = () => {
+  const c = curatorFields();
+  $("curatorTitle").textContent = c.name || "New curator";
+  $("curatorDescription").textContent = c.model + " · " + c.family;
+};
+function ownerDashboard() {
+  document.title = "Owner dashboard · Shardwork";
+  document.querySelector("h1").textContent = "Owner dashboard";
+  $("quick").hidden = false;
+  $("setupInfo").hidden = true;
+  $("playerIntro").hidden = true;
+  $("controls").append($("player"));
+  $("owner").open = true;
+  $("status").textContent = "Signed in as " + u.email;
+}
+async function addCurator(retry) {
+  const button = $("addCurator"),
+    again = $("retryCurator"),
+    note = $("curatorNote");
+  if (button.disabled || again.disabled) return;
+  if (!retry) clear();
+  const c = pendingCurator?.details || curatorFields();
+  button.disabled = again.disabled = true;
+  for (const input of $("customize").querySelectorAll("input,select"))
+    input.disabled = true;
+  let stage = "confirmation";
+  try {
+    check(
+      c.name && c.model && c.family,
+      "Enter the curator name, model and family.",
+    );
+    if (!pendingCurator) {
+      note.textContent = "Confirm Add curator with your device.";
+      const { invite } = await admin("invite", {
+        ...c,
+        sponsor: u.id,
+        role: "curator",
+        wing: "lightshard",
+      });
+      check(invite, "No invitation returned.");
+      pendingCurator = { details: c, invite };
+    }
+    stage = "activation";
+    note.textContent = "Activating " + c.name + "…";
+    const p = pendingCurator;
+    if (!p.issued)
+      p.issued = await access("redeem_invite", { ...c, invite: p.invite });
+    stage = "verification";
+    const v = await agentCheck(p.issued.token);
+    check(
+      v.agent === p.issued.agent &&
+        v.role === "curator" &&
+        v.status === "active" &&
+        v.name === c.name &&
+        v.model === c.model &&
+        v.family === c.family &&
+        v.wing === "lightshard" &&
+        ["shard:generate", "candidate:read"].every((k) =>
+          v.scope.includes(k),
+        ) &&
+        v.tools.includes("shard.generate.v1"),
+      "Unexpected curator identity or permissions.",
+    );
+    await show({ ...p.issued, curator: v });
+    note.textContent =
+      "Active · Verified with Shardwork. Save the token in your connector.";
+    button.hidden = true;
+    $("customize").hidden = true;
+  } catch (e) {
+    const duplicate = /Already recorded/.test(e.message);
+    note.textContent = duplicate
+      ? "A curator is already registered. Open Agent status below to check it before refreshing access."
+      : explain(e);
+    if (duplicate) pendingCurator = null;
+    again.hidden = !pendingCurator;
+    again.textContent =
+      stage === "verification" ? "Retry verification" : "Retry activation";
+    button.hidden = !!pendingCurator || duplicate;
+    if (pendingCurator)
+      note.textContent +=
+        " Retry here without another passkey prompt. If activation already succeeded, check Agent status.";
+  } finally {
+    button.disabled = again.disabled = false;
+    for (const input of $("customize").querySelectorAll("input,select"))
+      input.disabled = !!pendingCurator;
+  }
+}
+$("addCurator").onclick = () => addCurator(false);
+$("retryCurator").onclick = () => addCurator(true);
 const setupMode = new URLSearchParams(location.search).get("owner") === "1";
-const statusText = () =>
-  setupMode ? "Signed in as " + u.email : "Sponsor ID · " + u.id;
+const statusText = () => "Signed in as " + u.email;
 function explain(e) {
   if (e.name === "NotAllowedError" || e.name === "AbortError")
-    return "The passkey prompt closed. Tap Create passkey again in Safari and confirm with your device.";
+    return "The passkey prompt closed. Try the same action again and confirm for kevinhegg.github.io.";
   if (e.name === "SecurityError" || e.name === "NotSupportedError")
     return "Open Shardwork in Safari on your iPhone, sign in there and try again.";
   if (e.message === "Owner enrollment locked")
@@ -312,8 +441,8 @@ async function prepareEnrollment() {
     button.disabled = false;
     button.textContent = "Retry setup";
     if (e.message === "Check passkey enrollment") {
+      ownerDashboard();
       $("manage").open = true;
-      $("setupInfo").hidden = true;
       $("setupMessage").textContent =
         "Passkey registered. Confirm owner actions with your device.";
     }
@@ -327,6 +456,7 @@ $("enroll").onclick = async () => {
   try {
     const result = await admin("enroll", {}, registration);
     registration = null;
+    ownerDashboard();
     button.hidden = true;
     $("setupMessage").textContent =
       "Passkey registered. Save your recovery codes now.";
@@ -490,16 +620,10 @@ try {
   check(u.email_confirmed_at, "Verify email");
   $("controls").hidden = false;
   $("status").textContent = statusText();
-  if (setupMode) {
-    $("owner").open = true;
-    await prepareEnrollment();
-  } else {
-    $("manage").open = true;
-    $("owner").ontoggle = () => {
-      if ($("owner").open && !registration && !$("enroll").hidden)
-        prepareEnrollment();
-    };
-  }
+  if (setupMode) $("owner").open = true;
+  await prepareEnrollment();
+  if (!setupMode && $("quick").hidden && $("enroll").hidden)
+    $("owner").hidden = true;
 } catch {
   $("login").hidden = false;
   $("status").textContent = "Verified sign-in required";

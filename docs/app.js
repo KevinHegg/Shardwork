@@ -242,13 +242,13 @@ function showTiming(form, send, times = linkTimes()) {
 
 const setupURL = "./agents.html?owner=1";
 const setupLink =
-  '<a class="passkeyLink" href="' + setupURL + '">Set up Face ID</a>';
+  '<a class="passkeyLink" href="' + setupURL + '">Owner dashboard</a>';
 function signedIn() {
   modal(
     "You’re signed in",
     '<p>Keep using this tab. You can close the tab where you requested the link.</p><div class="row"><button id="continueResearch">Continue to Research</button>' +
       setupLink +
-      "</div><p>Face ID setup is for the Shardwork owner.</p>",
+      "</div><p>Use the owner dashboard to add a curator or review drafts.</p>",
   );
   $("#continueResearch").onclick = () => dialog.close();
 }
@@ -273,12 +273,12 @@ async function login(ownerSetup = false, expired = false) {
   }
   const owner = ownerSetup === true;
   modal(
-    owner ? "Set up Face ID" : "Sign in",
+    owner ? "Owner sign-in" : "Sign in",
     (expired
       ? '<p role="alert">That link expired or was already used. If you’re signed in in another tab, continue there. Otherwise request a new link.</p>'
       : "") +
       (owner
-        ? "<p>Open this page in Safari first. If you see a compass at the bottom right, tap it. Request one email, then open the newest link in Safari. Finish Face ID setup in the tab it opens.</p>"
+        ? "<p>Open this page in Safari first. If you see a compass at the bottom right, tap it. Request one email, then open the newest link in Safari. Choose Owner dashboard in the tab it opens.</p>"
         : "<p>Email sign-in is in beta. Open the newest one-time link and continue in that tab.</p>") +
       '<form id="auth"><label>Email address<input type="email" required autocomplete="email" autocapitalize="none" placeholder="you@example.com"></label><button>Send sign-in link</button><p role="alert"></p></form>',
   );
@@ -315,7 +315,7 @@ async function login(ownerSetup = false, expired = false) {
           "</strong>.</p>" +
           "<p>Open the newest email and tap its sign-in or confirmation link. Finish in the tab that opens. There’s no code to enter.</p>" +
           (owner
-            ? "<p>On iPhone, open the link in Safari and choose <strong>Create passkey with Face ID</strong>. If you see the signed-in screen, choose <strong>Set up Face ID</strong>.</p>"
+            ? "<p>Open the link in Safari and choose <strong>Owner dashboard</strong>. If prompted, register your passkey once.</p>"
             : "") +
           '<button id="restart">Change email or request another link</button>',
       );
