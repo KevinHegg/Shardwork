@@ -661,3 +661,24 @@ details summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+dialog {
+  overflow-wrap: anywhere;
+}
+dialog .passkeyLink,
+#auth button,
+#enroll {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--mint);
+  color: #09232d;
+  border: 0;
+  font-weight: 700;
+  font-size: 15px;
+  min-height: 46px;
+  padding: 10px 17px;
+  border-radius: 10px;
+}
+#auth input {
+  font-size: 16px;
+}

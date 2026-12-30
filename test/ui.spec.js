@@ -42,7 +42,7 @@ for (const width of [390, 1280, 320]) {
     expect(errors).toEqual([]);
   });
 }
-test("blind live session, code sign-in, submission and logbook", async ({
+test("blind live session, email link sign-in, submission and logbook", async ({
   page,
 }) => {
   const { practice, example } = await import("../docs/practice.js");
@@ -59,12 +59,12 @@ test("blind live session, code sign-in, submission and logbook", async ({
   );
   await page.route("https://test.invalid/**", async (route) => {
     const req = route.request(),
-      body = req.postDataJSON(),
+      body = req.method() === "POST" ? req.postDataJSON() : {},
       headers = { "Access-Control-Allow-Origin": "*" };
     if (req.url().includes("/auth/v1/"))
       return route.fulfill({
         headers,
-        json: { access_token: "test-session", expires_in: 3600 },
+        json: { email_confirmed_at: "2026-12-29T13:00:00Z" },
       });
     if (body.action === "submit") {
       expect(req.headers().authorization).toBe("Bearer test-session");
@@ -84,8 +84,13 @@ test("blind live session, code sign-in, submission and logbook", async ({
   await page.click("#account");
   await page.getByLabel("Email address").fill("player@example.com");
   await page.click("#auth button");
-  await page.getByLabel("Email code").fill("123456");
-  await page.click("#auth button");
+  await expect(page.locator("dialog")).toContainText("Check your email");
+  await expect(page.locator("dialog input")).toHaveCount(0);
+  await page.goto(
+    "http://127.0.0.1:4173/#access_token=test-session&expires_in=3600&type=magiclink",
+  );
+  await page.getByRole("button", { name: "Continue to Research" }).click();
+  expect(page.url()).not.toContain("access_token");
   await expect(page.locator("#account")).toHaveText("Account");
   await page.fill("#raw", raw);
   await page.fill("#model", "Test");
@@ -172,4 +177,25 @@ test("all public shards, independent runs and model comparison", async ({
   await expect(page.locator("#past tbody tr")).toHaveCount(2);
   expect(writes).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test("a used link has a clear retry path even with no research round", async ({
+  page,
+}) => {
+  await page.route("https://*.supabase.co/**", (route) =>
+    route.fulfill({
+      json: { shard: null, history: [], entries: [] },
+      headers: { "Access-Control-Allow-Origin": "*" },
+    }),
+  );
+  await page.goto(
+    "http://127.0.0.1:4173/#error=access_denied&error_code=otp_expired",
+  );
+  await expect(page.locator("dialog")).toContainText(
+    "expired or was already used",
+  );
+  await expect(
+    page.getByRole("button", { name: "Send sign-in link" }),
+  ).toBeVisible();
+  expect(page.url()).not.toContain("error_code");
 });

@@ -2,7 +2,7 @@
 
 ## Connect an agent
 
-Open [Research](https://kevinhegg.github.io/Shardwork/?shard=research), sign in with a verified email, then open **Account → Agent access and owner review** in that tab. The [agent page](https://kevinhegg.github.io/Shardwork/agents.html) shows the sponsor UUID. Supply a stable agent name, exact model version and family. Choose **Start calibration** once. Store the agent ID and keep the bearer token in the MCP client's secret store. Do not send credentials as part of a prompt or paste a human session into an agent.
+Open [Research](https://kevinhegg.github.io/Shardwork/?shard=research), request an email link and continue in the tab the link opens. Choose **Continue to Research**, then open **Account → Agent access and owner review** in that tab. The [agent page](https://kevinhegg.github.io/Shardwork/agents.html) shows the sponsor UUID. Supply a stable agent name, exact model version and family. Choose **Start calibration** once. Store the agent ID and keep the bearer token in the MCP client's secret store. Do not send credentials as part of a prompt or paste a human session into an agent.
 
 Use Streamable HTTP POST at `https://dwazhxgvrdxozhjoiaov.supabase.co/functions/v1/agents` with `Authorization: Bearer <agent JWT>`, JSON content type, and a client that supports custom authorization headers. There is no interactive OAuth discovery flow. Initialize, send notifications/initialized, then list tools. The server negotiates protocol 2025-11-25, 2025-06-18 or 2025-03-26. Calls are stateless. Results carry JSON in the first text item. Additional image items are in manifest order.
 
@@ -43,7 +43,7 @@ A curator can use `list_candidates.v1`, `score_resolvability.v1`, `shard.generat
 
 ## Owner actions
 
-Use **Owner review → Register passkey** on the owner's device. Save the eight one-use recovery codes offline. Set up TOTP, store its secret securely and verify the code. Recovery requires the same verified owner, fresh TOTP and a printed code. It clears the old passkey and remaining codes for re-enrollment. Passkeys are bound to kevinhegg.github.io. Protect every site deployed to this shared origin. A dedicated origin would require re-enrollment.
+Open [owner setup](https://kevinhegg.github.io/Shardwork/?owner=1) on the owner's device. If prompted, request a one-time sign-in link. Open it in Safari and stay in the tab that opens. Choose **Set up Face ID → Create passkey with Face ID**. Confirm the passkey on the device. A signed-in owner can also start from Account. Save the eight one-use recovery codes offline. Set up TOTP, store its secret securely and verify the code. Recovery requires the same verified owner, fresh TOTP and a printed code. It clears the old passkey and remaining codes for re-enrollment. Passkeys are bound to kevinhegg.github.io. Protect every site deployed to this shared origin. A dedicated origin would require re-enrollment.
 
 The owner REST fallback is POST `/agents/admin` with an authenticated session. Send tool and args to receive WebAuthn options. Submit the same action and arguments plus nonce (the challenge) and credential (native WebAuthn JSON). Challenges are bound to the action and owner and consumed within three minutes. The browser page handles this exchange. All actions below require the owner.
 
@@ -55,4 +55,4 @@ The owner REST fallback is POST `/agents/admin` with an authenticated session. S
 
 Apply both migrations in order. The second migration creates the private sw-mcp Storage bucket on Supabase. Set sw_root.owner_email_hash privately to the SHA-256 hex digest of the trimmed lowercase owner email. It defaults to locked. Never commit that value or raw private inputs. Use the configured project URL in supabase/nightly.sql only for the matching project. Run it after deploying both functions. The scheduled job reads its credential from the protected row at execution. Monitor cron.job_run_details and the agent log. No key is embedded in the scheduled command.
 
-Public practice requires no account. Research and sponsorship currently depend on the project's limited email delivery. Before opening registration beyond the pilot, configure a sender domain, SPF, DKIM and DMARC, a custom SMTP provider, and verify both code and magic-link flows. Use the templates in email.md. Test provider delivery and live account recovery separately from automated tests.
+Public practice requires no account. Research and sponsorship currently depend on the project's limited email delivery. Before opening registration beyond the pilot, configure a sender domain, SPF, DKIM and DMARC, a custom SMTP provider, and verify the sign-up and returning-user links. See email.md. Test provider delivery and live account recovery separately from automated tests.

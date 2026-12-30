@@ -143,11 +143,26 @@ function remember(v) {
   if (session) sessionStorage.setItem("sw", JSON.stringify(session));
   else sessionStorage.removeItem("sw");
 }
-async function login() {
+const setupURL = "./agents.html?owner=1";
+const setupLink =
+  '<a class="passkeyLink" href="' + setupURL + '">Set up Face ID</a>';
+function signedIn() {
+  modal(
+    "You’re signed in",
+    '<p>Keep using this tab. You can close the tab where you requested the link.</p><div class="row"><button id="continueResearch">Continue to Research</button>' +
+      setupLink +
+      "</div><p>Face ID setup is for the Shardwork owner.</p>",
+  );
+  $("#continueResearch").onclick = () => dialog.close();
+}
+async function login(ownerSetup = false, expired = false) {
   if (session) {
+    if (ownerSetup === true) return location.replace(setupURL);
     modal(
       "Your account",
-      '<p>Signed in for live observations.</p><p><a href="./agents.html">Agent access and owner review</a></p><button id="logout">Sign out</button>',
+      '<p>Signed in for live observations.</p><div class="row">' +
+        setupLink +
+        '<a href="./agents.html">Agent access and owner review →</a></div><p><button id="logout">Sign out</button></p>',
     );
     $("#logout").onclick = async () => {
       try {
@@ -159,44 +174,52 @@ async function login() {
     };
     return;
   }
+  const owner = ownerSetup === true;
   modal(
-    "Sign in",
-    '<p>Research sign-in is in limited testing. Use the project team email. Open the sign-in link on this device or enter a code if supplied. Practice is open to everyone.</p><form id="auth"><input type="email" required autocomplete="email" placeholder="Email address" aria-label="Email address"><input hidden inputmode="numeric" autocomplete="one-time-code" placeholder="Email code" aria-label="Email code"><button>Send sign-in email</button><p role="alert"></p></form>',
+    owner ? "Set up Face ID" : "Sign in",
+    (expired
+      ? '<p role="alert">That link expired or was already used. If you’re signed in in another tab, continue there. Otherwise request a new link.</p>'
+      : "") +
+      (owner
+        ? "<p>First, sign in with your owner email. Open the email link in Safari, then choose <strong>Set up Face ID</strong> in the tab it opens.</p>"
+        : "<p>We’ll email you a one-time sign-in link. Email is limited to the pilot team.</p>") +
+      '<form id="auth"><label>Email address<input type="email" required autocomplete="email" autocapitalize="none" placeholder="you@example.com"></label><button>Send sign-in link</button><p role="alert"></p></form>',
   );
-  const [email, code] = $("#auth").querySelectorAll("input");
-  $("#auth").onsubmit = async (e) => {
+  const form = $("#auth"),
+    email = $("#auth input"),
+    send = $("#auth button");
+  form.onsubmit = async (e) => {
     e.preventDefault();
-    $("#auth button").disabled = true;
+    send.disabled = true;
+    const address = email.value.trim();
     try {
-      if (code.hidden) {
-        await api(
-          "/auth/v1/otp?redirect_to=" +
-            encodeURIComponent(location.origin + location.pathname),
-          { email: email.value, create_user: true },
-          false,
-        );
-        email.readOnly = true;
-        code.hidden = false;
-        code.required = true;
-        code.focus();
-        $("#auth button").textContent = "Verify code";
-        $("#auth p").textContent =
-          "Check your inbox for a link or code. If you use the link, return to Research.";
-      } else {
-        remember(
-          await api(
-            "/auth/v1/verify",
-            { email: email.value, token: code.value.trim(), type: "email" },
-            false,
-          ),
-        );
-        dialog.close();
-        await init();
-      }
+      await api(
+        "/auth/v1/otp?redirect_to=" +
+          encodeURIComponent(new URL("./", location.href).href),
+        { email: address, create_user: true },
+        false,
+      );
+      if (!form.isConnected || !dialog.open) return;
+      modal(
+        "Check your email",
+        "<p>We sent a one-time link to <strong>" +
+          html(address) +
+          "</strong>.</p>" +
+          "<p>Open the newest email and tap its sign-in or confirmation link. Finish in the tab that opens. There’s no code to enter.</p>" +
+          (owner
+            ? "<p>On iPhone, open the link in Safari and tap <strong>Set up Face ID</strong>. If your mail app opens links inside the app, press and hold the link first and choose your browser.</p>"
+            : "") +
+          '<button id="restart">Change email or request another link</button>',
+      );
+      $("#restart").onclick = () => login(owner);
     } catch (err) {
-      $("#auth p").textContent = err.message;
+      form.querySelector("p").textContent = /rate limit|too many/i.test(
+        err.message,
+      )
+        ? "Email limit reached. Check for a recent unused link, or wait before trying again."
+        : err.message;
     } finally {
-      $("#auth button").disabled = false;
+      send.disabled = false;
     }
   };
 }
@@ -692,14 +715,23 @@ window.onresize = () => {
 try {
   if (live) {
     const params = new URLSearchParams(location.hash.slice(1));
-    if (params.has("access_token")) {
-      remember(Object.fromEntries(params));
+    const query = new URLSearchParams(location.search);
+    const ownerSetup = query.get("owner") === "1";
+    const failed =
+      params.has("error") ||
+      params.has("error_code") ||
+      query.has("error") ||
+      query.has("error_code");
+    const returned = params.has("access_token") && !failed;
+    if (returned || failed || ownerSetup) {
       window.history.replaceState(
         null,
         "",
         location.pathname + "?shard=research",
       );
-    } else session = JSON.parse(sessionStorage.getItem("sw") || "null");
+    }
+    if (returned) remember(Object.fromEntries(params));
+    else session = JSON.parse(sessionStorage.getItem("sw") || "null");
     if (session && session.expires_at < Date.now() / 1000 + 60) {
       try {
         remember(
@@ -713,6 +745,18 @@ try {
         remember(null);
       }
     }
+    if (returned || ownerSetup) {
+      if (session) {
+        try {
+          const user = await api("/auth/v1/user");
+          if (!user?.email_confirmed_at) remember(null);
+        } catch {
+          remember(null);
+        }
+      }
+      if (session && returned) signedIn();
+      else await login(ownerSetup, !session && returned);
+    } else if (failed) await login(false, true);
   }
   await init();
 } catch (err) {

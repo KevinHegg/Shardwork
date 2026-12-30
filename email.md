@@ -1,17 +1,13 @@
-# Sign-in email
+# One-time sign-in links
 
-Use this copy in both the initial confirmation and magic link templates. Verify the URL and the code together in a test mailbox.
+Shardwork uses the hosted confirmation and sign-in emails. Both send a link. Leave the site URL set to the project root with a trailing slash. The page reads the session from the redirect, removes the authentication fragment and keeps the session in that tab.
 
-```text
-Sign in to Shardwork
+For initial [owner setup](https://kevinhegg.github.io/Shardwork/?owner=1), open the link in Safari on the owner's iPhone. Continue in the newly opened tab and select **Set up Face ID**. Choose **Create passkey with Face ID** and confirm on the device. Store the recovery codes offline.
 
-Enter this one-time code in the tab where you requested it.
+If a custom sender is configured later, keep the sign-in link in both templates. The following is optional wording for the magic-link template.
 
-{{ .Token }}
-
-Or open this sign-in link.
-
-{{ .ConfirmationURL }}
-
-If you did not request this message, ignore it. Never share your code.
+```html
+<p>Open this link once to sign in to Shardwork.</p>
+<p><a href="{{ .ConfirmationURL }}">Sign in to Shardwork</a></p>
+<p>Continue in the tab that opens. Keep this link private. If you did not request it, ignore this message.</p>
 ```

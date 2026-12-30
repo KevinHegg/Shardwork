@@ -40,7 +40,15 @@ async function show(data) {
   clear();
   $("out").hidden = false;
   $("print").hidden = !data.print_once;
-  document.querySelector("pre").textContent = JSON.stringify(data, null, 2);
+  $("out").querySelector("h2").textContent = data.print_once
+    ? "Passkey registered"
+    : "Private result";
+  $("out").querySelector("p").textContent = data.print_once
+    ? "Save these eight recovery codes offline now. They appear only once. Then set up an authenticator under Authenticator and recovery."
+    : "Keep this on your device. Never paste credentials into a conversation.";
+  document.querySelector("pre").textContent = data.print_once
+    ? data.print_once.join("\n")
+    : JSON.stringify(data, null, 2);
   if (data.agent) $("agent").value = data.agent;
   for (const file of data.images || []) {
     const blob = await (await fetch(file.url, { cache: "no-store" })).blob();
@@ -64,28 +72,132 @@ const run = async (fn) => {
   try {
     $("status").textContent = "Working…";
     await show(await fn());
-    $("status").textContent = "Sponsor ID · " + u.id;
+    $("status").textContent = statusText();
   } catch (e) {
-    $("status").textContent = e.message;
+    $("status").textContent = explain(e);
   }
 };
 const bind = (id, fn) => ($(id).onclick = () => run(fn));
-const admin = async (tool, args = {}) => {
-  const post = (extra) =>
-    call("/functions/v1/agents/admin", { tool, args, ...extra });
-  const { options, register } = await post();
-  check(
-    window.PublicKeyCredential?.parseRequestOptionsFromJSON,
-    "This browser needs updated passkey support.",
+// Older mobile browsers have WebAuthn but lack the JSON helpers.
+function from64(s) {
+  return Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) =>
+    c.charCodeAt(0),
   );
-  const c = register
-    ? await navigator.credentials.create({
-        publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options),
-      })
-    : await navigator.credentials.get({
-        publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options),
-      });
-  return post({ credential: c.toJSON(), nonce: options.challenge });
+}
+function to64(buf) {
+  return btoa(String.fromCharCode(...new Uint8Array(buf)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+function webOptions(options, register) {
+  const C = window.PublicKeyCredential;
+  check(
+    C && navigator.credentials,
+    "Open Shardwork in Safari on your iPhone to use a passkey.",
+  );
+  if (register && C.parseCreationOptionsFromJSON)
+    return C.parseCreationOptionsFromJSON(options);
+  if (!register && C.parseRequestOptionsFromJSON)
+    return C.parseRequestOptionsFromJSON(options);
+  const out = { ...options, challenge: from64(options.challenge) };
+  if (register) out.user = { ...options.user, id: from64(options.user.id) };
+  for (const k of ["allowCredentials", "excludeCredentials"])
+    if (options[k])
+      out[k] = options[k].map((item) => ({ ...item, id: from64(item.id) }));
+  return out;
+}
+function serialize(c) {
+  if (c.toJSON) return c.toJSON();
+  const response = {};
+  for (const k of [
+    "clientDataJSON",
+    "attestationObject",
+    "authenticatorData",
+    "signature",
+    "userHandle",
+  ])
+    if (c.response[k]) response[k] = to64(c.response[k]);
+  if (c.response.getTransports)
+    response.transports = c.response.getTransports();
+  return {
+    id: c.id,
+    rawId: to64(c.rawId),
+    type: c.type,
+    response,
+    clientExtensionResults: c.getClientExtensionResults(),
+    authenticatorAttachment: c.authenticatorAttachment,
+  };
+}
+const ownerPost = (tool, args = {}, extra = {}) =>
+  call("/functions/v1/agents/admin", { tool, args, ...extra });
+async function admin(tool, args = {}, ready) {
+  const { options, register } = ready || (await ownerPost(tool, args));
+  const publicKey = webOptions(options, register);
+  const credential = register
+    ? await navigator.credentials.create({ publicKey })
+    : await navigator.credentials.get({ publicKey });
+  check(credential, "Passkey request cancelled. Try again.");
+  return ownerPost(tool, args, {
+    credential: serialize(credential),
+    nonce: options.challenge,
+  });
+}
+let registration,
+  validUntil = 0;
+const setupMode = new URLSearchParams(location.search).get("owner") === "1";
+const statusText = () =>
+  setupMode ? "Signed in as " + u.email : "Sponsor ID · " + u.id;
+function explain(e) {
+  if (e.name === "NotAllowedError" || e.name === "AbortError")
+    return "The passkey prompt closed. Tap Create passkey again in Safari and confirm with your device.";
+  if (e.name === "SecurityError" || e.name === "NotSupportedError")
+    return "Open Shardwork in Safari on your iPhone, sign in there and try again.";
+  if (e.message === "Owner enrollment locked")
+    return "This account isn’t the designated owner. Sign out in Research and use your owner email.";
+  if (e.message === "Check passkey enrollment")
+    return "A passkey is already registered. Choose Review queue to use it.";
+  return e.message;
+}
+async function prepareEnrollment() {
+  const button = $("enroll");
+  button.disabled = true;
+  button.textContent = "Preparing passkey…";
+  $("setupMessage").textContent = "";
+  try {
+    registration = await ownerPost("enroll");
+    validUntil = Date.now() + 120000;
+    button.disabled = false;
+    button.textContent = "Create passkey with Face ID";
+  } catch (e) {
+    $("setupMessage").textContent = explain(e);
+    button.hidden = [
+      "Owner enrollment locked",
+      "Check passkey enrollment",
+    ].includes(e.message);
+    button.disabled = false;
+    button.textContent = "Retry setup";
+    if (e.message === "Check passkey enrollment") $("manage").open = true;
+  }
+}
+$("enroll").onclick = async () => {
+  if (!registration || Date.now() >= validUntil) return prepareEnrollment();
+  const button = $("enroll");
+  button.disabled = true;
+  $("setupMessage").textContent = "Confirm the passkey on your device.";
+  try {
+    const result = await admin("enroll", {}, registration);
+    registration = null;
+    button.hidden = true;
+    $("setupMessage").textContent =
+      "Passkey registered. Save your recovery codes now.";
+    await show(result);
+  } catch (e) {
+    registration = null;
+    await prepareEnrollment();
+    if (!$("setupMessage").textContent)
+      $("setupMessage").textContent = explain(e);
+  }
 };
 const access = (tool, args) =>
   call("/functions/v1/agents/access", { tool, args });
@@ -98,7 +210,7 @@ bind("refresh", () => access("refresh", { id: $("agent").value.trim() }));
 bind("redeem", () =>
   access("redeem_invite", { ...declared(), invite: $("invite").value.trim() }),
 );
-for (const action of ["enroll", "queue"]) bind(action, () => admin(action));
+bind("queue", () => admin("queue"));
 bind("setup", async () => {
   const f = await call("/auth/v1/factors", {
     factor_type: "totp",
@@ -225,11 +337,26 @@ bind("confirm", () => {
   }
   return admin(tool, args);
 });
+if (setupMode) {
+  document.title = "Owner setup · Shardwork";
+  document.querySelector("h1").textContent = "Set up Face ID";
+  $("playerIntro").hidden = $("player").hidden = true;
+}
 try {
   u = await call("/auth/v1/user");
   check(u.email_confirmed_at, "Verify email");
   $("controls").hidden = false;
-  $("status").textContent = "Sponsor ID · " + u.id;
+  $("status").textContent = statusText();
+  if (setupMode) {
+    $("owner").open = true;
+    await prepareEnrollment();
+  } else {
+    $("manage").open = true;
+    $("owner").ontoggle = () => {
+      if ($("owner").open && !registration && !$("enroll").hidden)
+        prepareEnrollment();
+    };
+  }
 } catch {
   $("login").hidden = false;
   $("status").textContent = "Verified sign-in required";

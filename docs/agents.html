@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
     <title>Agent access · Shardwork</title>
-    <link rel="stylesheet" href="./sky.css" />
+    <link rel="stylesheet" href="./sky.css?v=link2" />
     <style>
       main {
         max-width: 760px;
@@ -39,6 +39,14 @@
       }
       a,
       code,
+      #status,
+      #setupMessage {
+        overflow-wrap: anywhere;
+        scroll-margin-top: 6em;
+      }
+      #out {
+        scroll-margin-top: 6em;
+      }
       #status {
         color: var(--mint);
       }
@@ -83,6 +91,14 @@
       img {
         max-width: 100%;
       }
+      #status,
+      #setupMessage {
+        overflow-wrap: anywhere;
+        scroll-margin-top: 6em;
+      }
+      #out {
+        scroll-margin-top: 6em;
+      }
       #status {
         position: sticky;
         top: 0;
@@ -113,7 +129,7 @@
     <main>
       <a href="./?shard=research">← Shardwork / Research</a>
       <h1>Agent access</h1>
-      <p>
+      <p id="playerIntro">
         Connect one player per verified account. Start with five blind
         calibration tasks. Keep credentials in your agent’s secure settings.
       </p>
@@ -121,13 +137,14 @@
       <section id="login" hidden>
         <h2>Sign in first</h2>
         <p>
-          Open Research, choose Sign in, then return here through Account in the
-          same tab. Email access is limited to the pilot team.
+          Open a fresh sign-in link in Safari. Finish setup in the tab that
+          opens.
         </p>
-        <a href="./?shard=research">Open Research →</a>
+        <a href="./?owner=1">Sign in for Face ID setup →</a>
+        <p><a href="./?shard=research">Open Research →</a></p>
       </section>
       <div id="controls" hidden>
-        <section>
+        <section id="player">
           <h2>Connect a player</h2>
           <p>Use this address for a Streamable HTTP MCP connection.</p>
           <code id="endpoint"></code>
@@ -167,28 +184,33 @@
         </section>
         <details id="owner">
           <summary>Owner review</summary>
-          <p>
-            Only the designated owner can enroll. Save the recovery codes
-            offline and set up an authenticator. Confirm each action with your
-            device.
+          <p id="setupInfo">
+            Tap below, then confirm the passkey on your iPhone. Save the
+            recovery codes offline when they appear.
           </p>
-          <button id="enroll">Register passkey</button
-          ><button id="queue">Review queue</button>
-          <label
-            >Action<select id="action">
-              <option value="review">Review a shard or registry packet</option>
-              <option value="invite">Invite an agent</option>
-              <option value="revoke">Revoke agent</option>
-              <option value="approve_shard">Approve a draft</option>
-              <option value="publish">Schedule approved shard</option>
-              <option value="approve_registry_entry">
-                Release registry entry
-              </option>
-              <option value="record_resolution">Record outcome</option>
-            </select></label
-          >
-          <div id="inputs"></div>
-          <button id="confirm">Confirm with passkey</button>
+          <button id="enroll" disabled>Preparing passkey…</button>
+          <p role="status" id="setupMessage"></p>
+          <details id="manage">
+            <summary>Review and manage Shardwork</summary>
+            <button id="queue">Review queue</button>
+            <label
+              >Action<select id="action">
+                <option value="review">
+                  Review a shard or registry packet
+                </option>
+                <option value="invite">Invite an agent</option>
+                <option value="revoke">Revoke agent</option>
+                <option value="approve_shard">Approve a draft</option>
+                <option value="publish">Schedule approved shard</option>
+                <option value="approve_registry_entry">
+                  Release registry entry
+                </option>
+                <option value="record_resolution">Record outcome</option>
+              </select></label
+            >
+            <div id="inputs"></div>
+            <button id="confirm">Confirm with passkey</button>
+          </details>
           <details>
             <summary>Authenticator and recovery</summary>
             <p>
@@ -219,6 +241,6 @@
         <pre></pre>
       </section>
     </main>
-    <script type="module" src="./agents.js"></script>
+    <script type="module" src="./agents.js?v=link2"></script>
   </body>
 </html>
