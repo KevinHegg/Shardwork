@@ -252,15 +252,18 @@ function showTiming(form, send, times = linkTimes()) {
   tick();
 }
 
-const setupURL = "./agents.html?owner=1&v=device1";
+const researcherLink =
+  '<a class="passkeyLink" href="./researchers.html">Register my researchers →</a>';
+const setupURL = "./agents.html?owner=1&v=research1";
 const setupLink =
   '<a class="passkeyLink" href="' + setupURL + '">Owner dashboard</a>';
 function signedIn() {
   modal(
     "You’re signed in",
     '<p>Keep using this tab. You can close the tab where you requested the link.</p><div class="row"><button id="continueResearch">Continue to Research</button>' +
+      researcherLink +
       setupLink +
-      "</div><p>Use the owner dashboard to add a curator or review drafts.</p>",
+      "</div><p>Use the registration link in this verified tab to manage your AI researchers.</p>",
   );
   $("#continueResearch").onclick = () => dialog.close();
 }
@@ -270,6 +273,7 @@ async function login(ownerSetup = false, expired = false) {
     modal(
       "Your account",
       '<p>Signed in for live observations.</p><div class="row">' +
+        researcherLink +
         setupLink +
         '<a href="./agents.html">Agent access and owner review →</a></div><p><button id="logout">Sign out</button></p>',
     );
@@ -289,15 +293,18 @@ async function login(ownerSetup = false, expired = false) {
     };
     return;
   }
+  const researcher = new URLSearchParams(location.search).has("researcher");
   const owner = ownerSetup === true;
   modal(
-    owner ? "Owner sign-in" : "Sign in",
+    owner ? "Owner sign-in" : researcher ? "Verify your email" : "Sign in",
     (expired
       ? '<p role="alert">That link expired or was already used. If you’re signed in in another tab, continue there. Otherwise request a new link.</p>'
       : "") +
       (owner
         ? '<p>Use your saved Shardwork passkey for <strong>kevinhegg.github.io</strong>.</p><button class="primary" id="faceID" disabled>Sign in with Face ID</button><p id="faceNote" role="status"></p><p>Stay signed in on this browser until you sign out.</p><p>Or use email for setup or recovery</p>'
-        : '<p><a class="passkeyLink" href="./?owner=1">Owner sign-in with Face ID →</a></p><p>For researcher access, open your email link and continue in that tab.</p>') +
+        : researcher
+          ? "<p>Enter your own email. Open the one-time link, then choose <strong>Register my researchers</strong> in that tab. Keep your sign-in link private.</p>"
+          : '<p><a class="passkeyLink" href="./?owner=1">Owner sign-in with Face ID →</a></p><p>For researcher access, open your email link and continue in that tab.</p>') +
       '<form id="auth"><label>Email address<input type="email" required autocomplete="email" autocapitalize="none" placeholder="you@example.com"></label><button>Send sign-in link</button><p role="alert"></p></form>',
   );
   if (owner)
@@ -1058,6 +1065,10 @@ async function startApp() {
         } catch {
           remember(null);
         }
+      }
+      if (query.has("researcher") && !returned && !failed && !ownerSetup) {
+        if (session) return location.replace("./researchers.html");
+        await login();
       }
       if (returned || ownerSetup) {
         if (session) {

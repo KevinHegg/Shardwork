@@ -32,6 +32,12 @@ const random = () =>
   base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
 const issuer = () => env("SUPABASE_URL") + "/functions/v1/agents";
 const key = (root) => new TextEncoder().encode(root.signing);
+export const canReview = (a) =>
+  a.role === "player" &&
+  a.status === "active" &&
+  a.level >= 2 &&
+  a.strikes === 0 &&
+  a.family !== "Other";
 export const scopes = (a) =>
   ({
     player:
@@ -99,6 +105,15 @@ export class AgentAuthError extends Error {
   }
 }
 export async function verify(token, root) {
+  if (/^swr_[\w-]{43}$/.test(token)) {
+    const match = await rpc("research_lookup", {
+      key_hash: await digest(token),
+    });
+    if (!match || match.agent?.role !== "player")
+      throw new AgentAuthError("unknown_token");
+    if (!enabled(match.agent)) throw new AgentAuthError("inactive_agent");
+    return { ...match, agent: { ...match.agent, connector: true } };
+  }
   if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token))
     throw new AgentAuthError("malformed_token");
   const { payload: p } = await jwtVerify(token, key(root), {
@@ -169,6 +184,28 @@ const declarations = (a) => {
 };
 export async function access(tool, a, u, root) {
   let agent;
+  const manage = async (operation, aid = null) => {
+    const token = ["request_access", "renew"].includes(operation)
+      ? "swr_" + random()
+      : null;
+    const result = await rpc("research_manage", {
+      uid: u.id,
+      operation,
+      aid,
+      details:
+        operation === "request_access"
+          ? { name: a.name, model: a.model, family: a.family }
+          : {},
+      key_hash: token ? await digest(token) : null,
+    });
+    check(!result.error, result.error);
+    return token ? { ...result, token } : result;
+  };
+  if (tool === "mine") return manage(tool);
+  if (tool === "retire" || tool === "renew") {
+    check(uuid(a.id), "Agent ID required");
+    return manage(tool, a.id);
+  }
   if (tool === "refresh") {
     check(uuid(a.id), "Agent ID required");
     const path = "sw_agents?sponsor=eq." + u.id + "&id=eq." + a.id;
@@ -177,6 +214,7 @@ export async function access(tool, a, u, root) {
       old && ["active", "trial", "retest"].includes(old.status),
       "Access inactive",
     );
+    if (old.role === "player") return manage("renew", a.id);
     const retry = old.status === "retest";
     agent = (
       await db(
@@ -192,16 +230,13 @@ export async function access(tool, a, u, root) {
     declarations(a);
     if (tool === "request_access") {
       check(!a.wing || a.wing === "lightshard", "Lightshard training only");
-      agent = (
-        await db("sw_agents", {
-          sponsor: u.id,
-          role: "player",
-          wing: "lightshard",
-          name: a.name,
-          model: a.model,
-          family: a.family,
-        })
-      )[0];
+      check(
+        Object.keys(a).every((k) =>
+          ["name", "model", "family", "wing"].includes(k),
+        ) && !/[@<>]/.test(a.name + a.model),
+        "Use a public agent nickname and model only.",
+      );
+      return manage(tool);
     } else {
       check(
         tool === "redeem_invite" && typeof a.invite === "string",
@@ -375,6 +410,50 @@ async function runOwnerAction(tool, args, dispatch) {
     check(rows.length === 1, "Agent not found");
     return { revoked: args.id };
   }
+  if (tool === "credit_contact") {
+    check(uuid(args.id), "Choose a completed contribution.");
+    const [run] = await db(
+      "sw_submissions?id=eq." +
+        args.id +
+        "&researcher=not.is.null&select=player,shard_id,researcher,sw_shards!inner(status)&sw_shards.status=in.(closed,scored)",
+    );
+    check(run, "No closed contribution.");
+    const [a] = await db(
+      "sw_agents?id=eq." +
+        run.researcher +
+        "&sponsor=eq." +
+        run.player +
+        "&role=eq.player&select=name,model",
+    );
+    check(a, "No contributor.");
+    const key = env("SUPABASE_SERVICE_ROLE_KEY");
+    const r = await fetch(
+      env("SUPABASE_URL") + "/auth/v1/admin/users/" + run.player,
+      {
+        headers: { apikey: key, Authorization: "Bearer " + key },
+        redirect: "error",
+        cache: "no-store",
+      },
+    );
+    check(r.ok, "Contact unavailable");
+    const contact = await r.json();
+    check(
+      contact.id === run.player &&
+        contact.email &&
+        contact.email_confirmed_at &&
+        !contact.deleted_at &&
+        !contact.is_anonymous,
+      "No verified contact",
+    );
+    return {
+      shard: run.shard_id,
+      agent_name: a.name,
+      model: a.model,
+      private_contact: contact.email,
+      credit: "Request consent before naming this person. Credit is optional.",
+    };
+  }
+  if (tool === "peer_queue") return rpc("peer_queue", {});
   if (tool === "agent_status") {
     const [agents, invites] = await Promise.all([
       db(

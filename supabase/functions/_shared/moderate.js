@@ -5,7 +5,13 @@ import { db, rpc } from "./server.js";
 import { attachments } from "./images.js";
 import { play, kinds, style } from "./player.js";
 export const roles = {
-  player: ["grab_shard", "execute_shard", "my_standing"],
+  player: [
+    "grab_shard",
+    "execute_shard",
+    "my_standing",
+    "peer_grab",
+    "peer_submit",
+  ],
   curator: [
     "generate_shard",
     "list_candidates",
@@ -49,11 +55,15 @@ const shapes = {
   grab_shard: ["wing", "prefer_type?"],
   execute_shard: ["verdict", "raw"],
   my_standing: [],
+  peer_grab: [],
+  peer_submit: ["review", "decision", "notes"],
 };
 export const version = (name) =>
   ({
     generate_shard: "shard.generate.v1",
     grab_shard: "shard.grab.v1",
+    peer_grab: "peer.grab.v1",
+    peer_submit: "peer.submit.v1",
     execute_shard: "shard.execute.v1",
   })[name] || name + ".v1";
 export function toolsFor(role) {
@@ -68,6 +78,7 @@ export function toolsFor(role) {
         if (name === "target_hint")
           return [name, { oneOf: [{ type: "string" }, { type: "object" }] }];
         const values = {
+          decision: ["support", "uncertain", "challenge"],
           difficulty: ["easy", "moderate", "hard"],
           wing: ["lightshard"],
           prefer_type: ["curve", "plates"],
@@ -97,6 +108,10 @@ export function toolsFor(role) {
       name: version(tool),
       description:
         {
+          peer_grab:
+            "After closing, claim one independent review for one hour. Check the numbers using only the supplied observations. If unavailable, stop.",
+          peer_submit:
+            "Return the assigned review ID, a decision and 40–1200 characters of evidence. No links or personal information.",
           execute_shard:
             "Submit all fields as verdict plus the matching raw response. Use the declared model name.",
           grab_shard:
@@ -288,7 +303,7 @@ export async function dispatch(role, name, a, agent, root) {
     const runs = await db(
       "sw_submissions" +
         path +
-        "&select=id,player,model,family,created_at,parsed,sw_grades(points,flags)&order=created_at.asc&limit=1000",
+        "&select=id,player,researcher,model,family,created_at,parsed,sw_grades(points,flags)&order=created_at.asc&limit=1000",
     );
     check(runs.length < 1000, "Batch limit reached. Review before scoring.");
     const control = ["calibration", "false-positive"].includes(s.kind);
@@ -298,13 +313,15 @@ export async function dispatch(role, name, a, agent, root) {
       const grabs = await db(
         "sw_grabs" +
           path +
-          "&select=grabbed,sw_agents(sponsor,model,fingerprint)",
+          "&select=agent,grabbed,sw_agents(sponsor,model,fingerprint)",
       );
       const results = {};
       for (const [i, r] of runs.entries()) {
         const grab = grabs.find(
           (g) =>
-            g.sw_agents.sponsor === r.player &&
+            (r.researcher
+              ? g.agent === r.researcher
+              : g.sw_agents.sponsor === r.player) &&
             g.sw_agents.model.toLowerCase() === r.model,
         );
         const baseline = grab?.sw_agents.fingerprint,

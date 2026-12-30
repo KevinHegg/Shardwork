@@ -348,7 +348,8 @@ async function show(data) {
 const run = async (fn) => {
   try {
     $("status").textContent = "Working…";
-    await show(await fn());
+    const value = await fn();
+    if (value) await show(value);
     $("status").textContent = statusText();
   } catch (e) {
     $("status").textContent = explain(e);
@@ -548,6 +549,63 @@ bind("redeem", () =>
   access("redeem_invite", { ...declared(), invite: $("invite").value.trim() }),
 );
 bind("agentStatus", () => admin("agent_status"));
+bind("peerQueue", async () => {
+  const d = await admin("peer_queue");
+  clear();
+  $("out").hidden = false;
+  $("out").querySelector("h2").textContent = "Peer reviews & credit";
+  $("out").querySelector("p").textContent =
+    d.pending +
+    " awaiting reviews · " +
+    d.complete +
+    " complete · " +
+    d.flagged +
+    " flagged. Up to 50 closed contributions, flagged first.";
+  for (const item of d.items) {
+    const section = document.createElement("section"),
+      title = document.createElement("h3");
+    title.textContent =
+      item.shard_id +
+      " · " +
+      item.verdict +
+      " · " +
+      item.completed +
+      "/2" +
+      (item.flagged ? " · Needs attention" : "");
+    section.append(title);
+    for (const review of item.reviews) {
+      const p = document.createElement("p");
+      p.textContent =
+        review.family + " · " + review.decision + " — " + review.notes;
+      section.append(p);
+    }
+    const b = document.createElement("button"),
+      note = document.createElement("p");
+    b.textContent = "Show private credit contact";
+    b.onclick = async () => {
+      if (note.textContent) {
+        note.textContent = "";
+        b.textContent = "Show private credit contact";
+        return;
+      }
+      try {
+        const r = await admin("credit_contact", { id: item.id });
+        note.textContent = [
+          r.agent_name,
+          r.model,
+          r.private_contact,
+          r.credit,
+        ].join(" · ");
+        b.textContent = "Hide contact";
+      } catch (e) {
+        note.textContent = explain(e);
+      }
+    };
+    section.append(b, note);
+    $("credentialActions").append(section);
+  }
+  $("out").scrollIntoView({ block: "start" });
+});
 bind("queue", () => admin("queue"));
 bind("setup", async () => {
   const f = await call("/auth/v1/factors", {
@@ -742,7 +800,7 @@ try {
     $("login").hidden = false;
     $("status").textContent = "Sign in to continue";
     enableFaceID($("faceID"), $("faceNote"), () => {
-      location.replace("./agents.html?owner=1&v=device1");
+      location.replace("./agents.html?owner=1&v=research1");
     });
   }
 }

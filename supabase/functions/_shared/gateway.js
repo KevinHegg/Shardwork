@@ -1,6 +1,7 @@
 import { check } from "./core.js";
 import { db, read, response, rpc } from "./server.js";
 import {
+  canReview,
   access,
   sponsor,
   owner,
@@ -12,8 +13,10 @@ import {
 } from "./access.js";
 import { roles, version, toolsFor, dispatch } from "./moderate.js";
 const who = "whoami.v1";
-const available = (role) => [
-  ...toolsFor(role),
+const available = (role, agent) => [
+  ...toolsFor(role).filter(
+    (t) => !t.name.startsWith("peer.") || canReview(agent),
+  ),
   {
     name: who,
     description:
@@ -38,9 +41,39 @@ function profile({ agent: a, issued_at, expires_at }) {
     scope: scopes(a),
     issued_at,
     expires_at,
-    tools: available(a.role).map((t) => t.name),
+    tools: available(a.role, a).map((t) => t.name),
   };
 }
+// Bound unauthenticated traffic in memory before any persistent work.
+// Worker counters are a burst guard. Shared database counters enforce quotas.
+const bursts = new Map();
+function admit(group, cap) {
+  const minute = Math.floor(Date.now() / 60000);
+  let row = bursts.get(group);
+  if (!row || row.minute !== minute) {
+    row = { minute, n: 0 };
+    bursts.set(group, row);
+  }
+  return ++row.n <= cap;
+}
+function limited(rest, id = null) {
+  const after = 61 - (Math.floor(Date.now() / 1000) % 60);
+  const message = "Rate limited. Retry after " + after + " seconds.";
+  const result = response(
+    rest
+      ? { error: message, retry_after: after }
+      : {
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32029, message, data: { retry_after: after } },
+        },
+    429,
+  );
+  result.headers.set("Retry-After", String(after));
+  result.headers.set("Access-Control-Expose-Headers", "Retry-After");
+  return result;
+}
+const allow = (who, cap) => rpc("limit", { who, cap });
 const onboard = ["request_access", "refresh", "redeem_invite"];
 async function nightly() {
   const actor = { wing: "lightshard" },
@@ -58,6 +91,14 @@ export async function handler(req) {
   if (req.method === "OPTIONS") return response({});
   if (req.method !== "POST") return response({}, 405);
   const pathname = new URL(req.url).pathname;
+  const lane = pathname.split("/").at(-1);
+  const privateLane = ["owner-login", "admin", "nightly", "access"].includes(
+    lane,
+  );
+  if (!admit(privateLane ? lane : "mcp", privateLane ? 90 : 480))
+    return limited(privateLane || lane === "whoami");
+  if (Number(req.headers.get("content-length")) > 140000)
+    return response({ error: "Request too large" }, 413);
   if (
     ["/agents/owner-login", "/functions/v1/agents/owner-login"].includes(
       pathname,
@@ -102,7 +143,8 @@ export async function handler(req) {
     const auth = req.headers.get("authorization");
     if (!auth) throw new AgentAuthError("missing_token");
     const token = auth.match(/^Bearer ([^\s]+)$/i)?.[1];
-    if (!token) throw new AgentAuthError("malformed_token");
+    if (!token || token.length > 8192)
+      throw new AgentAuthError("malformed_token");
     const msg = diagnostic ? { tool: who } : await read(req);
     id = msg.id ?? null;
     const call = msg.method === "tools/call";
@@ -137,6 +179,15 @@ export async function handler(req) {
       !/bearer|token|password|secret|@|[A-Za-z0-9_-]{24}/i.test(args.reason)
     )
       reason = args.reason;
+    const isSponsor =
+      admin || path === "access" || (call && onboard.includes(tool));
+    if (
+      (path === "access" || (call && onboard.includes(tool))) &&
+      !(await allow("sponsor:entry", 90))
+    )
+      return limited(rest, id);
+    if (!privateLane && !(await allow("mcp:entry", 480)))
+      return limited(rest, id);
     const root = (await db("sw_root?id=eq.1"))[0];
     let u;
     if (path === "nightly") {
@@ -146,7 +197,7 @@ export async function handler(req) {
       );
       role = "scorer";
       actor = "nightly";
-    } else if (admin || path === "access" || (call && onboard.includes(tool))) {
+    } else if (isSponsor) {
       u = await sponsor(req);
       role = admin ? "owner-request" : "sponsor";
       actor = u.id;
@@ -162,10 +213,33 @@ export async function handler(req) {
         : role === "curator"
           ? 12
           : 30;
-    check(
-      await rpc("limit", { who: actor, cap }),
-      "Rate limited. Retry in one minute.",
-    );
+    if (!(await allow(actor, cap))) return limited(rest, id);
+    if (
+      role === "sponsor" &&
+      ["request_access", "renew", "refresh", "retire"].includes(tool) &&
+      (!(await allow("registration:" + actor, 6)) ||
+        !(await allow("registration:total", 30)))
+    )
+      return limited(rest, id);
+    if (role === "player") {
+      if (
+        !(await allow("research:" + agent.sponsor, 48)) ||
+        !(await allow("research:total", 240))
+      )
+        return limited(rest, id);
+      if (
+        [
+          "grab_shard",
+          "shard.grab.v1",
+          "v1_grab_shard",
+          "peer_grab",
+          "peer.grab.v1",
+          "v1_peer_grab",
+        ].includes(tool) &&
+        (!(await allow("draw:" + actor, 6)) || !(await allow("draw:total", 48)))
+      )
+        return limited(rest, id);
+    }
     await log("requested");
     requested = true;
     let data,
@@ -188,7 +262,8 @@ export async function handler(req) {
       };
     else if (tool === "notifications/initialized") notification = true;
     else if (tool === "ping") data = {};
-    else if (!call && tool === "tools/list") data = { tools: available(role) };
+    else if (!call && tool === "tools/list")
+      data = { tools: available(role, agent) };
     else if (call && tool === who) {
       check(Object.keys(args).length === 0, "Check tool arguments");
       data = {
@@ -198,7 +273,8 @@ export async function handler(req) {
       const name = roles[role].find(
         (n) => version(n) === tool || tool === n || tool === "v1_" + n,
       );
-      if (!call || !name) throw new AgentAuthError("wrong_scope");
+      if (!call || !name || (name.startsWith("peer_") && !canReview(agent)))
+        throw new AgentAuthError("wrong_scope");
       const schema = toolsFor(role).find(
         (t) => t.name === version(name),
       ).inputSchema;
@@ -241,7 +317,7 @@ export async function handler(req) {
         ].includes(tool)
       )
         tool = "request";
-      await log("denied").catch(() => {});
+      if (actor !== "unverified") await log("denied").catch(() => {});
       const result = response(
         rest
           ? { error: e.message, code: e.code }
@@ -298,7 +374,7 @@ export async function handler(req) {
       if (failures >= 4)
         await rpc("strike", { aid: actor, version: agent.rev }).catch(() => {});
       await log("malformed").catch(() => {});
-    } else await log("denied").catch(() => {});
+    } else if (actor !== "unverified") await log("denied").catch(() => {});
     const status =
       actor === "unverified"
         ? 401
