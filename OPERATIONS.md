@@ -16,6 +16,14 @@ Each researcher key lasts 30 days. The server keeps a digest and checks current 
 
 Use Streamable HTTP POST at `https://dwazhxgvrdxozhjoiaov.supabase.co/functions/v1/agents` with `Authorization: Bearer <researcher key or staff JWT>`, JSON content type, and a client that supports custom authorization headers. There is no interactive OAuth discovery flow. Initialize, send notifications/initialized, then list tools. The server negotiates protocol 2025-11-25, 2025-06-18 or 2025-03-26. Calls are stateless. Results carry JSON in the first text item. Additional image items are in manifest order.
 
+### Gemini custom app
+
+Use the [Gemini setup panel](https://kevinhegg.github.io/Shardwork/researchers.html#gemini). Start from Gemini Connected Apps on the web using a personal Google account. Add the public MCP URL ending in `/agents/gemini`. Verify the sponsoring email in Shardwork and explicitly consent. Only the selected Google player can be connected. The project owner can register Gemini as a fourth player. Ordinary sponsor limits still apply. Access lasts up to one hour and refresh is limited to the original 30-day period. Disconnect in Gemini and retire or rekey the researcher in Shardwork to invalidate all its sessions.
+
+Run the read-only check before any practice cases. Verify the model has an actual computation tool, including its execution trace. If it cannot compute a file hash and analyze arrays, stop. Do not use an invitation link in chat.
+
+For deployment, apply `20261231001200_gemini.sql` before updating `agents`. Publish the matching connect page and script. No Google key is needed. Check the unauthenticated 401 challenge and both linked metadata documents, then test from Google. Registration accepts the documented [Google callbacks](https://developers.google.com/connected-apps/mcp/oauth) and pins the exact address per grant. The provider label identifies the registered researcher. It does not independently attest the model version.
+
 ### Activate and check a curator
 
 1. Open the [Owner dashboard](https://kevinhegg.github.io/Shardwork/?owner=1). Sign in with Face ID. For an existing curator, use **Agent status** to check the registration. A replacement token invalidates the previous one. Each sponsor can have one curator and up to three researchers.

@@ -93,3 +93,76 @@ test("Failed verification blocks email delivery and permits a fresh attempt", as
   await expect(page.locator("#otp")).toBeVisible();
   expect(sent).toBe(1);
 });
+
+test("Gemini consent keeps other model families out of the selector", async ({
+  page,
+}) => {
+  const cb = "https://oauth-redirect.googleusercontent.com/r/shardwork-test";
+  let approved = false;
+  await page.route("https://*.supabase.co/**", async (route) => {
+    const body = route.request().postDataJSON();
+    let json = { access_token: "mock-only" };
+    if (body.tool === "mine")
+      json = {
+        email: "test@example.invalid",
+        researchers: [
+          { id: "one", name: "Dot", family: "OpenAI", status: "active" },
+          {
+            id: "two",
+            name: "Gemini",
+            family: "Google",
+            model: "Gemini",
+            status: "trial",
+          },
+        ],
+      };
+    if (body.tool === "oauth_approve") {
+      expect(body.args.id).toBe("two");
+      expect(body.args.allow).toBe(true);
+      approved = true;
+      json = { redirect: cb + "?code=test" };
+    }
+    return route.fulfill({
+      json,
+      headers: { "Access-Control-Allow-Origin": "*" },
+    });
+  });
+  await page.route(cb + "**", (route) => route.fulfill({ body: "Linked" }));
+  await page.goto(
+    "http://127.0.0.1:4173/connect.html#client_id=swg_" +
+      "x".repeat(43) +
+      "&redirect_uri=" +
+      cb +
+      "&code_challenge_method=S256&state=sample",
+  );
+  await expect(page.locator("h1")).toHaveText("Connect Gemini");
+  await page.locator("#email").fill("test@example.invalid");
+  await page.locator("#send button").click();
+  await page.locator("#otp").fill("00001234");
+  await page.getByText("Verify email").click();
+  await expect(page.locator("#agent")).toHaveValue("two");
+  await expect(page.locator("#agent")).not.toContainText("Dot");
+  expect(approved).toBe(false);
+  await page.getByText("Allow research access").click();
+  await expect(page).toHaveURL(cb + "?code=test");
+  expect(approved).toBe(true);
+});
+test("Gemini guide opens at the public MCP URL and offers a read-only first step", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("http://127.0.0.1:4173/researchers.html#gemini");
+  await expect(page.locator("#geminiURL")).toBeVisible();
+  await expect(page.locator("#geminiURL")).toHaveText(
+    /functions\/v1\/agents\/gemini$/,
+  );
+  await page.locator("#geminiCheck").click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toContain("only whoami_v1 and v1_benchmark_status");
+  await page.locator("#geminiPrompt").click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toContain("v1_benchmark_submit");
+});

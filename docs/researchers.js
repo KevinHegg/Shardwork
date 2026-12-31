@@ -20,8 +20,8 @@ $("dotCopy").onclick = async () => {
     $("dotCopy").textContent = "Select the URL below to copy";
   }
 };
-$("dotPrompt").onclick = async () => {
-  const prompt = benchmarkPrompt("Dot")
+function connectedTask(name) {
+  return benchmarkPrompt(name)
     .replaceAll("whoami.v1", "whoami_v1")
     .replaceAll("benchmark.status.v1", "v1_benchmark_status")
     .replaceAll("benchmark.grab.v1", "v1_benchmark_grab")
@@ -30,6 +30,9 @@ $("dotPrompt").onclick = async () => {
       "Stop if the role or registered model does not match.",
       "Use the exact registered label. If the version is undisclosed, say so and never guess. Stop on a different identity or role.",
     );
+}
+$("dotPrompt").onclick = async () => {
+  const prompt = connectedTask("Dot");
   try {
     await copyText(prompt);
     $("dotPrompt").textContent = "First task copied";
@@ -40,6 +43,33 @@ $("dotPrompt").onclick = async () => {
   }
 };
 if (location.hash === "#dot") $("dot").open = true;
+if (location.hash === "#gemini") $("gemini").open = true;
+$("geminiURL").textContent = endpoint + "/gemini";
+const preflight =
+  "Call only whoami_v1 and v1_benchmark_status on Shardwork. Report name, family, role, status and practice count. Expect Gemini, Google, player and trial or active. Separately demonstrate numerical execution by summing the squares of 1 through 100 and computing SHA-256 of the three bytes abc with no newline. Name the tool used. If you cannot execute code, say so. Do not request any cases or submit anything.";
+for (const [id, value] of [
+  ["geminiCopy", $("geminiURL").textContent],
+  ["geminiCheck", preflight],
+  [
+    "geminiPrompt",
+    "Use the connected Shardwork app. Stop before requesting data unless you can execute code and verify SHA-256, and your Shardwork name is Gemini and family is Google. " +
+      connectedTask("Gemini"),
+  ],
+]) {
+  $(id).onclick = async () => {
+    const label = $(id).textContent;
+    try {
+      await copyText(value);
+      $("geminiText").hidden = true;
+      $(id).textContent = "Copied";
+      setTimeout(() => ($(id).textContent = label), 1800);
+    } catch {
+      $("geminiText").value = value;
+      $("geminiText").hidden = false;
+      $("geminiText").select();
+    }
+  };
+}
 sky();
 window.addEventListener("resize", sky);
 let pendingLinks = [],
@@ -226,8 +256,7 @@ function renderLinks(pending, count) {
   layout();
   keyView();
   $("accountLabel").textContent =
-    count +
-    " of 3 places used · " +
+    (count > 3 ? count + " researchers · " : count + " of 3 places used · ") +
     active.length +
     " pending · One agent per model and version.";
   for (const [i, row] of active.entries()) {
