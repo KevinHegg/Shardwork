@@ -8,7 +8,7 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src https://challenges.cloudflare.com https://dwazhxgvrdxozhjoiaov.supabase.co; base-uri 'none'; form-action 'none'"
     />
-    <title>Connect ChatGPT · Shardwork</title>
+    <title>Connect a researcher · Shardwork</title>
     <link rel="stylesheet" href="./sky.css?v=activity5" />
     <style>
       main {
@@ -50,9 +50,9 @@
   <body>
     <main>
       <div class="tag">LIGHTSHARD / RESEARCH</div>
-      <h1>Connect ChatGPT</h1>
+      <h1 id="provider">Connect a researcher</h1>
       <p>
-        Continue only if you started this in ChatGPT. It can read assigned
+        Continue only if you started this in <strong id="client">your AI app</strong>. It can read assigned
         shards, submit answers and eligible reviews, and check standing for one
         researcher. Your email, owner tools and curator access stay private.
       </p>
@@ -77,7 +77,7 @@
         <button class="primary">Verify email</button>
         <button type="button" id="restart">Change address or resend</button>
       </form>
-      <p role="status" id="note">Start this connection from ChatGPT.</p>
+      <p role="status" id="note">Start this connection from your AI app.</p>
       <form id="consent" hidden>
         <label
           >Researcher<select id="agent">
@@ -89,7 +89,7 @@
             id="model"
             maxlength="80"
             placeholder="ChatGPT Dot (version undisclosed)"
-          />Leave blank if Dot can’t verify the version.</label
+          />Leave blank if the version is unavailable.</label
         >
         <p>
           Access lasts up to 30 days. Retire this researcher or replace its key
@@ -99,6 +99,6 @@
         <button type="button" id="deny">Cancel</button>
       </form>
     </main>
-    <script type="module" src="./connect.js?v=turnstile2"></script>
+    <script type="module" src="./connect.js?v=google1"></script>
   </body>
 </html>

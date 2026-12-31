@@ -137,6 +137,7 @@ export async function oauth(req, path) {
     }
     const p = params(s);
     if (path === "/revoke") {
+      if (!/^sw[ao]_[\w-]{43}$/.test(p.get("token") || "")) return response({});
       const fp = await digest(p.get("token") || "");
       await db(
         "sw_connections?or=(refresh_hash.eq." +

@@ -2,8 +2,23 @@ import { captcha } from "./turnstile.js?v=2";
 import { url, publishable } from "./config.js";
 const $ = (id) => document.getElementById(id),
   request = location.hash.slice(1);
-const callback = "https://chatgpt.com/connector_platform_oauth_redirect";
 const q = new URLSearchParams(request);
+const google = /^swg_[\w-]{43}$/.test(q.get("client_id") || "");
+const callback = q.get("redirect_uri");
+const valid = google
+  ? typeof callback === "string" &&
+    /^https:\/\/oauth-redirect(?:-sandbox|-test)?\.googleusercontent\.com\/[ar]\/[A-Za-z0-9._~-]+(?:\/[A-Za-z0-9._~-]+)*$/.test(
+      callback,
+    ) &&
+    new URL(callback).href === callback
+  : q.get("client_id") === "https://chatgpt.com/oauth/client.json" &&
+    callback === "https://chatgpt.com/connector_platform_oauth_redirect";
+const provider = google ? "Gemini" : "ChatGPT",
+  family = google ? "Google" : "OpenAI",
+  name = google ? "Gemini" : "Dot";
+const unknown = google
+  ? "Gemini (version undisclosed)"
+  : "ChatGPT Dot (version undisclosed)";
 let email, bearer;
 history.replaceState(null, "", location.pathname);
 async function post(path, body) {
@@ -47,18 +62,26 @@ function bind(id, fn) {
 }
 if (
   self === top &&
-  q.get("client_id") === "https://chatgpt.com/oauth/client.json" &&
-  q.get("redirect_uri") === callback &&
+  valid &&
+  new Set(q.keys()).size === q.size &&
   q.get("code_challenge_method") === "S256" &&
   q.get("state")
 ) {
+  document.title = $("provider").textContent = "Connect " + provider;
+  $("client").textContent = provider;
+  $("agent").options[0].textContent = "Register " + name + " · " + family;
+  $("model").placeholder = unknown;
   $("send").hidden = false;
   $("note").textContent =
     "Keep the code private. Enter it here, never in chat.";
 }
 bind("send", async () => {
   email = $("email").value.trim();
-  await post("/auth/v1/otp", { email, create_user: true, ...(await captcha($("send"))) });
+  await post("/auth/v1/otp", {
+    email,
+    create_user: true,
+    ...(await captcha($("send"))),
+  });
   $("send").hidden = true;
   $("verify").hidden = false;
   $("note").textContent =
@@ -90,23 +113,30 @@ bind("verify", async () => {
   const info = await access("mine");
   $("note").textContent = "Verified as " + info.email;
   for (const a of info.researchers)
-    if (a.family === "OpenAI" && ["trial", "active"].includes(a.status)) {
+    if (a.family === family && ["trial", "active"].includes(a.status)) {
       $("agent").add(new Option(a.name + " · " + a.model, a.id));
-      if (a.name.toLowerCase() === "dot") $("agent").value = a.id;
+      if (
+        a.name.toLowerCase() === name.toLowerCase() ||
+        (google && !$("agent").value)
+      )
+        $("agent").value = a.id;
     }
+  if (google && $("agent").options.length > 1)
+    $("agent").options[0].disabled = true;
   $("agent").onchange();
   $("verify").hidden = true;
   $("consent").hidden = false;
 });
 async function finish(allow) {
   const id = $("agent").value,
-    model = $("model").value.trim() || "ChatGPT Dot (version undisclosed)";
+    model = $("model").value.trim() || unknown;
   const { redirect } = await access("oauth_approve", {
     request,
     allow,
     ...(id ? { id } : { model }),
   });
-  if (redirect.split("?")[0] !== callback) throw Error("Invalid destination");
+  if (!valid || redirect.split("?")[0] !== callback)
+    throw Error("Invalid destination");
   bearer = null;
   location.replace(redirect);
 }

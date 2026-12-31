@@ -1,3 +1,4 @@
+import { googleConsent } from "./gemini.js";
 import { consent } from "./oauth.js";
 import { SignJWT, jwtVerify, base64url, decodeJwt } from "jose";
 import {
@@ -232,15 +233,26 @@ export async function access(tool, a, u, root) {
     return token ? { ...result, token } : result;
   };
   if (tool === "oauth_approve") {
+    check(
+      typeof a.request === "string" && a.request.length <= 12288,
+      "Check authorization request",
+    );
+    const google = new URLSearchParams(a.request)
+      .get("client_id")
+      ?.startsWith("swg_");
     if (a.id != null) check(uuid(a.id), "Choose your researcher");
     else if (a.allow === true) {
-      declarations({ name: "Dot", model: a.model, family: "OpenAI" });
+      declarations({
+        name: google ? "Gemini" : "Dot",
+        model: a.model,
+        family: google ? "Google" : "OpenAI",
+      });
       check(
         !/[@<>\\]|[\x00-\x1f]|[\w-]{32}/.test(a.model),
         "Supply a public model label only",
       );
     }
-    return consent(a, u.id);
+    return google ? googleConsent(a, u.id) : consent(a, u.id);
   }
   if (tool === "credit_choice") {
     check(

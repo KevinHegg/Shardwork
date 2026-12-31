@@ -1,4 +1,5 @@
 import { investigate } from "./investigate.js";
+import { gemini, googleChallenge, googleConnected } from "./gemini.js";
 import { oauth, challenge, connected } from "./oauth.js";
 import { publicBenchmark } from "./benchmark.js";
 import { check } from "./core.js";
@@ -18,7 +19,7 @@ import {
 import { roles, version, toolsFor, dispatch } from "./moderate.js";
 const who = "whoami.v1";
 const modernVersion = "2026-07-28";
-const serverInfo = { name: "shardwork", version: "1.6.0" };
+const serverInfo = { name: "shardwork", version: "1.7.0" };
 const privateList = { ttlMs: 0, cacheScope: "private" };
 const alias = (t) =>
   t.name === who
@@ -154,8 +155,14 @@ export async function handler(req) {
     return admit("oauth", 120)
       ? oauth(req, route.slice("/agents/oauth".length))
       : limited(true);
-  const dedicated = route === "/agents/researcher";
-  if (dedicated && !req.headers.has("authorization")) return challenge();
+  if (route.startsWith("/agents/gemini/"))
+    return admit("gemini-oauth", 120)
+      ? gemini(req, route.slice("/agents/gemini".length))
+      : limited(true);
+  const google = route === "/agents/gemini";
+  const dedicated = google || route === "/agents/researcher";
+  const deny = google ? googleChallenge : challenge;
+  if (dedicated && !req.headers.has("authorization")) return deny();
   if (
     req.method === "GET" &&
     ["/agents/benchmark", "/functions/v1/agents/benchmark"].includes(
@@ -217,6 +224,7 @@ export async function handler(req) {
   try {
     check(
       !req.headers.has("origin") ||
+        (google && req.headers.get("origin") === "https://gemini.google.com") ||
         [origin, "https://chatgpt.com", "https://claude.ai"].includes(
           req.headers.get("origin"),
         ),
@@ -322,8 +330,12 @@ export async function handler(req) {
       role = admin ? "owner-request" : "sponsor";
       actor = u.id;
     } else {
-      verified = dedicated ? await connected(token) : await verify(token, root);
-      if (!verified) return challenge(true);
+      verified = google
+        ? await googleConnected(token)
+        : dedicated
+          ? await connected(token)
+          : await verify(token, root);
+      if (!verified) return deny(true);
       if (dedicated) verified.agent.oauth = true;
       agent = verified.agent;
       role = agent.role;
@@ -490,7 +502,7 @@ export async function handler(req) {
     return response(rest ? data : { jsonrpc: "2.0", id, result: data });
   } catch (e) {
     if (e instanceof AgentAuthError) {
-      if (dedicated && e.status === 401) return challenge(true);
+      if (dedicated && e.status === 401) return deny(true);
       // An unauthenticated caller controls the request body. Never persist
       // free text from a rejected request or echo it as diagnostic data.
       reason = "Authentication check";
