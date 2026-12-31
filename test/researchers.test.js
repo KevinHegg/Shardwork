@@ -80,6 +80,7 @@ test("Verified researcher registration, shared limits, credential rotation and t
           a.key_hash ?? null,
         ),
       );
+    if (p === "sw_credit_choices") return Response.json([]);
     if (p === "sw_builds") return Response.json([]);
     if (p === "sw_training") {
       if (!a && !u.searchParams.has("round")) return Response.json([]);

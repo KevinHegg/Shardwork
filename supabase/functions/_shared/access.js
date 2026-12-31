@@ -242,9 +242,26 @@ export async function access(tool, a, u, root) {
     }
     return consent(a, u.id);
   }
+  if (tool === "credit_choice") {
+    check(
+      typeof a.display === "string" &&
+        a.display.length <= 60 &&
+        !/[<>@\x00-\x1f]/.test(a.display) &&
+        (!a.display.trim() || a.consent === true),
+      "Confirm permission or leave the name blank",
+    );
+    return rpc("credit_choice", { uid: u.id, label: a.display.trim() || null });
+  }
   if (tool === "mine") {
     const info = await rpc("agent_link", { operation: "mine", uid: u.id });
-    return { ...info, email: u.email };
+    const [choice] = await db(
+      "sw_credit_choices?sponsor=eq." + u.id + "&select=display_name",
+    );
+    return {
+      ...info,
+      email: u.email,
+      credit_name: choice?.display_name || null,
+    };
   }
   if (tool === "issue_link") {
     const invite = "swi_" + random();
@@ -511,7 +528,14 @@ async function runOwnerAction(tool, args, dispatch) {
       agent_name: a.name,
       model: a.model,
       private_contact: contact.email,
-      credit: "Request consent before naming this person. Credit is optional.",
+      credit:
+        (
+          await db(
+            "sw_credit_choices?sponsor=eq." +
+              run.player +
+              "&select=display_name",
+          )
+        )[0]?.display_name || "Private. Obtain permission before naming.",
     };
   }
   if (tool === "investigations") return rpc("checks_dashboard");
@@ -536,6 +560,13 @@ async function runOwnerAction(tool, args, dispatch) {
       "Only a pending curator draft can be rejected.",
     );
     return rpc("curation_stats", { aid: null, label: null });
+  }
+  if (tool === "study_inbox") {
+    check(
+      typeof args.batch === "string" && /^[A-Za-z0-9-]{1,32}$/.test(args.batch),
+      "Check batch",
+    );
+    return rpc("study_inbox", { study: args.batch });
   }
   if (tool === "peer_queue") return rpc("peer_queue", {});
   if (tool === "agent_status") {

@@ -10,6 +10,8 @@ const schemas = new Map(
 );
 // Fixed paths only. Never pass a URL, tool name or JSON-RPC method from a client.
 const routes = new Map([
+  ["/studies/status", ["GET", "study_status"]],
+  ["/studies/reports", ["POST", "study_submit"]],
   ["/me", ["GET", "whoami"]],
   ["/benchmark/status", ["GET", "benchmark_status"]],
   ["/benchmark/next", ["GET", "benchmark_grab"]],
@@ -286,7 +288,20 @@ async function route(req) {
   }
   return send(data);
 }
+let windowMinute = 0,
+  writes = 0;
 export async function rest(req) {
+  if (req.method === "POST") {
+    const now = Math.floor(Date.now() / 60000);
+    if (windowMinute !== now) {
+      windowMinute = now;
+      writes = 0;
+    }
+    if (++writes > 480)
+      return fail(429, "limited", "Slow down.", {
+        "Retry-After": String(61 - (Math.floor(Date.now() / 1000) % 60)),
+      });
+  }
   try {
     return await route(req);
   } catch {

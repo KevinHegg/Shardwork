@@ -9,6 +9,8 @@ const trialTools = ["benchmark_grab", "benchmark_submit", "benchmark_status"];
 export const roles = {
   player: [
     ...trialTools,
+    "study_status",
+    "study_submit",
     "grab_shard",
     "execute_shard",
     "my_standing",
@@ -17,6 +19,8 @@ export const roles = {
   ],
   curator: [
     ...trialTools,
+    "study_status",
+    "study_submit",
     "generate_shard",
     "list_candidates",
     "curator_status",
@@ -41,6 +45,8 @@ export const roles = {
   ],
 };
 const shapes = {
+  study_status: ["batch"],
+  study_submit: ["report"],
   benchmark_grab: ["set", "part?"],
   benchmark_submit: ["raw"],
   benchmark_status: [],
@@ -71,6 +77,8 @@ const shapes = {
 };
 export const version = (name) =>
   ({
+    study_status: "study.status.v1",
+    study_submit: "study.submit.v1",
     benchmark_grab: "benchmark.grab.v1",
     benchmark_submit: "benchmark.submit.v1",
     benchmark_status: "benchmark.status.v1",
@@ -161,9 +169,13 @@ export function toolsFor(role) {
         return [
           name,
           {
-            type: ["features", "provenance", "verdict", "vetting"].includes(
-              name,
-            )
+            type: [
+              "report",
+              "features",
+              "provenance",
+              "verdict",
+              "vetting",
+            ].includes(name)
               ? "object"
               : "string",
             ...(values[name] ? { enum: values[name] } : {}),
@@ -175,6 +187,10 @@ export function toolsFor(role) {
       name: version(tool),
       description:
         {
+          study_status:
+            "Check your own assigned blind study by batch. Compare packet_sha256 before submitting. Returns a receipt if accepted.",
+          study_submit:
+            "Save the original complete private study JSON object as report (agent, batch, sha256, results) once. Only your assigned packet. Check status before retrying. Never publishes.",
           benchmark_grab:
             "Read your next blind Discovery 01 case. Set practice or test explicitly. Repeats until submitted. If truncated, request string parts 1 to 4 and concatenate fragments exactly.",
           benchmark_submit:
@@ -215,6 +231,27 @@ export async function dispatch(role, name, a, agent, root) {
     Object.hasOwn(roles, role) && roles[role].includes(name),
     "Role denied",
   );
+  if (name === "study_status" || name === "study_submit") {
+    check(
+      agent.wing === "lightshard" && agent.status === "active",
+      "Active research account required",
+    );
+    const submit = name === "study_submit",
+      payload = submit ? a.report : null;
+    if (submit)
+      check(
+        payload && typeof payload === "object" && !Array.isArray(payload),
+        "Supply a report object",
+      );
+    const study = submit ? payload.batch : a.batch;
+    check(
+      typeof study === "string" && /^[A-Za-z0-9-]{1,32}$/.test(study),
+      "Check study batch",
+    );
+    const result = await rpc("study", { aid: agent.id, study, payload });
+    check(!result.error, result.error);
+    return result;
+  }
   if (trialTools.includes(name)) return benchmark(agent, name, a);
   if (role === "player") return play(agent, name, a, root);
   if (name === "score_resolvability") return resolvability(a.features);

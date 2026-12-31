@@ -18,7 +18,7 @@ import {
 import { roles, version, toolsFor, dispatch } from "./moderate.js";
 const who = "whoami.v1";
 const modernVersion = "2026-07-28";
-const serverInfo = { name: "shardwork", version: "1.5.0" };
+const serverInfo = { name: "shardwork", version: "1.6.0" };
 const privateList = { ttlMs: 0, cacheScope: "private" };
 const alias = (t) =>
   t.name === who
@@ -27,6 +27,8 @@ const alias = (t) =>
 const available = (role, agent) => [
   ...toolsFor(role).filter(
     (t) =>
+      (!t.name.startsWith("study.") ||
+        (agent.status === "active" && agent.wing === "lightshard")) &&
       (!t.name.startsWith("peer.") || canReview(agent)) &&
       (!t.name.startsWith("benchmark.") || agent.wing === "lightshard"),
   ),
@@ -288,6 +290,7 @@ export async function handler(req) {
       !/bearer|token|password|secret|@|[A-Za-z0-9_-]{24}/i.test(args.reason)
     )
       reason = args.reason;
+    if (/^(v1_)?study[._]/.test(tool) || tool === "credit_choice") reason = "";
     const isSponsor =
       admin ||
       path === "access" ||
@@ -356,6 +359,14 @@ export async function handler(req) {
         !(await allow("bench:total", 120)))
     )
       return limited(rest, id);
+    if (
+      call &&
+      /^(v1_)?study[._]/.test(tool) &&
+      agent &&
+      (!(await allow("study:" + agent.sponsor, 18)) ||
+        !(await allow("study:total", 90)))
+    )
+      return limited(rest, id);
     if (role === "player") {
       if (
         !(await allow("research:" + agent.sponsor, 48)) ||
@@ -415,6 +426,7 @@ export async function handler(req) {
               annotations: {
                 readOnlyHint: [
                   who,
+                  "study.status.v1",
                   "benchmark.status.v1",
                   "benchmark.grab.v1",
                   "my_standing.v1",

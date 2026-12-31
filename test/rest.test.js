@@ -42,7 +42,7 @@ test("REST contract, restricted dispatch, error status and credential boundaries
   };
   const schema = (await call("/openapi.json")).body;
   assert.equal(schema.openapi, "3.1.0");
-  assert.equal(Object.keys(schema.paths).length, 19);
+  assert.equal(Object.keys(schema.paths).length, 21);
   for (const [path, def] of Object.entries(schema.paths)) {
     const [method, op] = Object.entries(def)[0];
     if (op.security.length)
