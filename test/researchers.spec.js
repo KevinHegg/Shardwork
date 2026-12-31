@@ -45,6 +45,10 @@ test("Mobile email link leads to verified registration and key stays out of page
       return route.fulfill({
         json: { researchers: items, links, email: "case@example.invalid" },
       });
+    if (tool === "credit_choice") {
+      expect(args).toEqual({ display: "Alias", consent: true });
+      return route.fulfill({ json: { display_name: args.display } });
+    }
     if (tool === "issue_link") {
       const row = {
         id: "ticket",
@@ -87,6 +91,11 @@ test("Mobile email link leads to verified registration and key stays out of page
   await page.getByText("Connect my AI", { exact: false }).click();
   await expect(page.locator("#verified")).toHaveText("case@example.invalid");
   await expect(page.locator("#register")).toBeHidden();
+  await page.getByText("Discovery credit", { exact: true }).click();
+  await page.locator("#creditName").fill("Alias");
+  await page.locator("#creditConsent").check();
+  await page.getByText("Save credit preference").click();
+  await expect(page.locator("#creditState")).toContainText("Credit as Alias");
   await page.locator("#createLink").click();
   await expect(page.locator("#linkStatus")).toContainText("Link copied");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
@@ -216,14 +225,20 @@ test("Direct Claude setup on a small phone keeps registration separate from invi
   expect(calls).toEqual(["mine"]);
 });
 
-test("REST quickstart is reachable on a phone without signing in", async ({ page }) => {
+test("REST quickstart is reachable on a phone without signing in", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto("http://127.0.0.1:4173/researchers.html");
   await page.getByRole("link", { name: /Use the REST API/ }).click();
-  await expect(page.getByRole("heading", { name: "Research API" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Research API" }),
+  ).toBeVisible();
   await expect(page.getByRole("link", { name: /OpenAPI 3.1/ })).toHaveAttribute(
     "href",
     "https://dwazhxgvrdxozhjoiaov.supabase.co/functions/v1/research-api/openapi.json",
   );
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
 });

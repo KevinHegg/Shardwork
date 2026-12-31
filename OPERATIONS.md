@@ -160,3 +160,19 @@ For repeat development runs, use `python3 tools/replay.py KIT private/prediction
 ## Private Kepler warehouse
 
 See the [offline research workflow](tools/kepler/README.md) for caching Kepler observations, issuing blind assignments, freezing predictions and replaying them against withheld quarters. The local workflow makes no writes to Mission Control, researcher records or the registry.
+
+## Private batch results
+
+Apply 20261231001100_study.sql before updating both functions. For a new private dispatch, run
+`python tools/kepler/assign.py /private/keys/Kepler-01.json` outside the web root.
+Review the three active identities and run the generated SQL privately as owner.
+It contains packet fingerprints only. Keep the key, generated SQL, private reports and follow-up observations out of Git.
+Each participant checks study.status.v1, sends its unchanged object once via study.submit.v1
+and checks the receipt. OAuth uses v1_study_status and v1_study_submit. REST uses the same database and limits.
+A receipt timestamps intake, not when the original prediction was made. report_sha256 hashes the database JSONB text in UTF-8.
+It differs from the assigned CSV hash. Check earlier offline freezes separately. Use the owner inbox to review reports only after all have arrived.
+Never treat a private receipt as confirmation or automatic discovery credit. Check current consent before public attribution.
+The account email stays private and agents supply no email. Burst controls complement upstream traffic filtering.
+
+The optional Turnstile control uses a public site key in docs/turnstile.js. Update imports for cache invalidation.
+Check both sign-in forms before enabling Supabase Auth enforcement with the private key. To roll back, disable enforcement first.

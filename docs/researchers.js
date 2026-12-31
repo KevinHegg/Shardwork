@@ -314,6 +314,7 @@ async function list() {
     localStorage.removeItem(intent);
   } catch {}
   $("verified").textContent = data.email;
+  showCredit(data.credit_name);
   pendingLinks = data.links || [];
   researcherCount = data.researchers.length;
   renderLinks(pendingLinks, researcherCount);
@@ -412,6 +413,28 @@ $("register").onsubmit = (e) => {
   const data = Object.fromEntries(new FormData(e.currentTarget));
   for (const k of Object.keys(data)) data[k] = data[k].trim();
   run(() => issue("request_access", data, data.name));
+};
+function showCredit(name) {
+  $("creditName").value = name || "";
+  $("creditConsent").checked = Boolean(name);
+  $("creditState").textContent = name
+    ? "Credit as " + name
+    : "Your name is private.";
+}
+$("creditName").oninput = () => {
+  $("creditConsent").checked = false;
+};
+$("creditForm").onsubmit = (e) => {
+  e.preventDefault();
+  run(async () => {
+    const display = $("creditName").value.trim(),
+      consent = $("creditConsent").checked;
+    if (display && !consent)
+      throw Error("Check the consent box to share a name.");
+    const choice = await call("credit_choice", { display, consent });
+    showCredit(choice.display_name);
+    $("creditState").textContent += " Saved.";
+  });
 };
 $("reloadList").onclick = () => run(list);
 $("verify").onclick = async () => {

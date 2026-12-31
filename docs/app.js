@@ -1,3 +1,4 @@
+import { captcha } from "./turnstile.js?v=1";
 import {
   authorization,
   loadSession,
@@ -332,7 +333,7 @@ async function login(ownerSetup = false, expired = false) {
       await api(
         "/auth/v1/otp?redirect_to=" +
           encodeURIComponent(new URL("./", location.href).href),
-        { email: address, create_user: true },
+        { email: address, create_user: true, ...(await captcha(form)) },
         false,
       );
       noteDelivery(true);

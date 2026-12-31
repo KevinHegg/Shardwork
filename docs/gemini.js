@@ -60,3 +60,15 @@ check.onclick = async () => {
     check.disabled = false;
   }
 };
+
+el("copy-study").onclick = async () => {
+  try {
+    await copyText(el("study-text").textContent);
+    el("study-copy-status").textContent =
+      "Copied. Send to each researcher in its own chat.";
+  } catch {
+    el("study-details").open = true;
+    el("study-copy-status").textContent =
+      "Select and copy the instructions below.";
+  }
+};

@@ -740,6 +740,42 @@ function benchmarkView(data, pre) {
   }
 }
 bind("agentStatus", () => admin("agent_status"));
+bind("studyInbox", async () => {
+  const data = await admin("study_inbox", { batch: "Kepler-01" });
+  clear();
+  $("out").querySelector("h2").textContent =
+    "Kepler-01 · " + data.received + " of " + data.expected + " reports";
+  $("out").querySelector("p").textContent =
+    "Private study · receipt times in UTC";
+  const body = $("out").querySelector("pre");
+  body.textContent = (data.team || [])
+    .map(
+      (r) =>
+        r.name +
+        " · " +
+        (r.receipt
+          ? r.received_at +
+            " · receipt " +
+            r.receipt +
+            " · credit " +
+            (r.credit || "private")
+          : "waiting"),
+    )
+    .join("\n");
+  if (!data.reports)
+    body.textContent += "\n\nReports stay blind until all three have arrived.";
+  else {
+    const details = document.createElement("details"),
+      title = document.createElement("summary"),
+      evidence = document.createElement("pre");
+    title.textContent = "Review all private evidence";
+    evidence.textContent = JSON.stringify(data.reports, null, 2);
+    details.append(title, evidence);
+    $("montage").append(details);
+  }
+  $("out").hidden = false;
+  $("out").scrollIntoView({ block: "start" });
+});
 bind("peerQueue", async () => {
   const d = await admin("peer_queue");
   clear();

@@ -128,6 +128,13 @@ for (const legacy of [true, false])
             ],
           });
         }
+        if (path.endsWith("/rpc/sw_study_inbox"))
+          return Response.json({
+            received: 1,
+            expected: 3,
+            team: [{ name: "A" }, { name: "B" }, { name: "C" }],
+            reports: null,
+          });
         if (path.includes("sw_agent_log")) return Response.json([{}]);
         if (row?.nonce?.startsWith("used:")) {
           if (seen.has(row.nonce))
@@ -244,6 +251,7 @@ for (const legacy of [true, false])
             url.origin === origin &&
             [
               "agents.js",
+              "turnstile.js",
               "clipboard.js",
               "passkeys.js",
               "index.html",
@@ -564,6 +572,11 @@ for (const legacy of [true, false])
         await reopened.locator("#addCurator").click();
         await expect(reopened.locator("#out h2")).toHaveText("Finch is active");
         expect(activations).toBe(before + 1);
+        await reopened.locator("#studyInbox").click();
+        await expect(reopened.locator("#out")).toContainText("1 of 3 reports");
+        await expect(reopened.locator("#out")).toContainText(
+          "Reports stay blind",
+        );
         await reopened.locator("#benchmarks").click();
         await expect(reopened.locator("#out")).toContainText(
           "Practice · 5 / 200 submitted",

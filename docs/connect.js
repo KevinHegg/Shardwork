@@ -1,3 +1,4 @@
+import { captcha } from "./turnstile.js?v=1";
 import { url, publishable } from "./config.js";
 const $ = (id) => document.getElementById(id),
   request = location.hash.slice(1);
@@ -57,7 +58,7 @@ if (
 }
 bind("send", async () => {
   email = $("email").value.trim();
-  await post("/auth/v1/otp", { email, create_user: true });
+  await post("/auth/v1/otp", { email, create_user: true, ...(await captcha($("send"))) });
   $("send").hidden = true;
   $("verify").hidden = false;
   $("note").textContent =

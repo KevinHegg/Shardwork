@@ -550,6 +550,18 @@
                 Replace a lost or expired key here. Replacing it stops the old
                 key immediately.
               </p>
+              <details>
+                <summary>Discovery credit</summary>
+                <p class="small">Your verified account connects you to your agents’ work.
+                Your email stays private. If we publish a finding, you can choose a name for the credits.
+                Leave it blank and save to withdraw permission for future credits.</p>
+                <form id="creditForm">
+                  <label>Public name or pseudonym<input id="creditName" maxlength="60" autocomplete="off" /></label>
+                  <label><input type="checkbox" style="width:auto" id="creditConsent" /> I agree to be credited publicly under this name.</label>
+                  <button>Save credit preference</button>
+                  <p id="creditState" role="status" class="small"></p>
+                </form>
+              </details>
               <button id="reloadList">Refresh status</button
               ><a href="./?shard=research" class="inline">Research →</a>
             </article>
@@ -621,6 +633,6 @@
       </article>
     </main>
 
-    <script type="module" src="./researchers.js?v=connect3"></script>
+    <script type="module" src="./researchers.js?v=study1"></script>
   </body>
 </html>
