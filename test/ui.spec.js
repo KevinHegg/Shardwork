@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./signin-fixture.js";
 for (const width of [390, 1280, 320]) {
   test("practice " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 910 });
@@ -61,6 +61,8 @@ test("blind live session, email code sign-in, submission and logbook", async ({
     const req = route.request(),
       body = req.method() === "POST" ? req.postDataJSON() : {},
       headers = { "Access-Control-Allow-Origin": "*" };
+    if (req.url().includes("/auth/v1/otp"))
+      expect(body.gotrue_meta_security).toEqual({ captcha_token: "local-test" });
     if (req.url().includes("/auth/v1/verify")) {
       expect(body).toEqual({email:"player@example.com",token:"012345",type:"email"});
       return route.fulfill({headers,json:{access_token:"test-session",expires_in:3600}});

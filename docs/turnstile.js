@@ -1,5 +1,5 @@
 // Only the public site key belongs here. The verification secret stays in Auth.
-const sitekey = "";
+const sitekey = "0x4AAAAAAHLZG90v0be9CKTf";
 let loading;
 function load() {
   if (window.turnstile) return Promise.resolve();
@@ -30,7 +30,9 @@ function load() {
 }
 export async function captcha(form) {
   if (!sitekey) return {};
+  const open = () => form.isConnected && !form.closest("dialog:not([open])");
   await load();
+  if (!open()) throw Error("Sign-in closed");
   const slot = document.createElement("div");
   form.append(slot);
   let id, timer;
@@ -43,7 +45,9 @@ export async function captcha(form) {
       timer = setTimeout(fail, 120000);
       id = window.turnstile.render(slot, {
         sitekey,
-        size: "flexible",
+        size: slot.clientWidth < 300 ? "compact" : "flexible",
+        retry: "never",
+        "response-field": false,
         action: "email_code",
         callback: resolve,
         "error-callback": fail,
@@ -51,8 +55,9 @@ export async function captcha(form) {
         "timeout-callback": fail,
       });
     });
-    if (!form.isConnected || form.closest("dialog:not([open])"))
-      throw Error("Sign-in closed");
+    if (!open()) throw Error("Sign-in closed");
+    if (typeof token !== "string" || !token.trim())
+      throw Error("Verification incomplete. Try again.");
     return { gotrue_meta_security: { captcha_token: token } };
   } finally {
     clearTimeout(timer);

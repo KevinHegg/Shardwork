@@ -1,4 +1,4 @@
-import { captcha } from "./turnstile.js?v=1";
+import { captcha } from "./turnstile.js?v=2";
 import {
   authorization,
   loadSession,

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./signin-fixture.js";
 test("Mobile email link leads to verified registration and key stays out of page and storage", async ({
   page,
 }) => {

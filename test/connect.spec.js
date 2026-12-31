@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./signin-fixture.js";
 test("email code and explicit consent", async ({ page }) => {
   let granted = false;
   await page.route("https://*.supabase.co/**", async (route) => {
@@ -6,6 +6,10 @@ test("email code and explicit consent", async ({ page }) => {
       path = new URL(req.url()).pathname;
     const body = req.postDataJSON();
     let json = {};
+    if (path === "/auth/v1/otp")
+      expect(body.gotrue_meta_security).toEqual({
+        captcha_token: "local-test",
+      });
     if (path === "/auth/v1/verify") {
       expect(body).toEqual({
         email: "dot@example.invalid",
@@ -50,4 +54,42 @@ test("email code and explicit consent", async ({ page }) => {
   await page.getByText("Allow research access").click();
   await expect(page).toHaveURL(/chatgpt.com\/connector_platform/);
   expect(granted).toBe(true);
+});
+
+test("Failed verification blocks email delivery and permits a fresh attempt", async ({
+  page,
+}) => {
+  let sent = 0;
+  await page.setViewportSize({ width: 320, height: 650 });
+  await page.route("https://*.supabase.co/**", async (r) => {
+    sent++;
+    expect(r.request().postDataJSON().gotrue_meta_security.captcha_token).toBe(
+      "retry-test",
+    );
+    return r.fulfill({ json: {} });
+  });
+  await page.route("https://challenges.cloudflare.com/**", (r) =>
+    r.fulfill({
+      contentType: "text/javascript",
+      body: `let attempt = 0;
+       window.turnstile={
+         render(slot,options){
+           if(options.size!=="compact")throw Error("Wrong width");
+           queueMicrotask(()=>++attempt===1?options["error-callback"]():options.callback("retry-test"));
+           return "test";
+         },
+         remove(){}
+       };`,
+    }),
+  );
+  await page.goto(
+    "http://127.0.0.1:4173/connect.html#client_id=https://chatgpt.com/oauth/client.json&redirect_uri=https://chatgpt.com/connector_platform_oauth_redirect&code_challenge_method=S256&state=sample",
+  );
+  await page.locator("#email").fill("dot@example.invalid");
+  await page.locator("#send button").click();
+  await expect(page.locator("#note")).toContainText("Verification failed");
+  expect(sent).toBe(0);
+  await page.locator("#send button").click();
+  await expect(page.locator("#otp")).toBeVisible();
+  expect(sent).toBe(1);
 });
