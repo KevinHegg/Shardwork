@@ -235,7 +235,7 @@ export function toolsFor(role) {
           peer_submit:
             "Return the assigned review ID, a decision and 40–1200 characters of evidence. No links or personal information.",
           execute_shard:
-            "Submit all fields as verdict plus the matching raw response. Use the declared model name.",
+            "Send verdict as an empty object and raw as the complete answer. One FIELD: value per line for every answer_template field including SHARD_ID, SHARD_HASH and ALTERNATIVES. Use the registered MODEL. Any structured fields supplied must match raw. Check accepted before marking done.",
           grab_shard:
             "Get your blind assignment. Analyze only the supplied data and attachments.",
           generate_shard:

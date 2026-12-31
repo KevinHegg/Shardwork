@@ -93,6 +93,26 @@ test("Dispatch isolation, receipts, stale work, retries, automated curator follo
       batch: crypto.randomUUID(),
       recipients: [dot],
     });
+  await broadcast("live");
+  await db.exec(
+    "update sw_dispatch set available_at=now()+interval '1 hour' where kind='live'",
+  );
+  assert.equal((await step(dot)).status, "idle");
+  await broadcast("practice");
+  const held = (await step(dot)).assignment;
+  assert.equal(held.kind, "practice");
+  await db.exec("update sw_dispatch set available_at=now() where kind='live'");
+  assert.equal((await step(dot)).assignment.id, held.id);
+  await owner("cancel", { id: held.id });
+  assert.equal((await step(dot)).status, "idle");
+  await db.exec(
+    `insert into sw_shards(id,wing,format,kind,data,hash,prompt,question,status,opens,closes) values('lightshard-110','lightshard','curve','calibration','xyz',encode(sha256('xyz'),'hex'),'a','q','published',now()-interval '1 hour',now()+interval '1 hour');`,
+  );
+  await broadcast("practice");
+  assert.equal((await step(dot)).assignment.kind, "live");
+  await db.exec(
+    "update sw_dispatch set state='cancelled' where state in ('received','queued')",
+  );
   await broadcast("check");
   assert.equal(
     (await step(dot, { id: (await step(dot)).assignment.id, state: "done" }))

@@ -95,7 +95,11 @@ async function deliver(s, files) {
     prompt: s.prompt,
     attachments: content.map(({ data, ...info }) => info),
     closes_at: s.closes,
-    answer_template: { fields: Object.keys(template(s)) },
+    answer_template: {
+      fields: Object.keys(template(s)),
+      submission:
+        "Send verdict as an empty object and raw as the complete answer with one FIELD: value per line. Include every field above. If you supply any structured values they must match raw.",
+    },
     images: content.map(({ data }) => ({
       type: "image",
       mimeType: "image/png",
@@ -105,9 +109,19 @@ async function deliver(s, files) {
 }
 export function normalized(s, raw, fields, agent) {
   const parsed = parse(s, raw);
-  for (const k of Object.keys(template(s))) {
-    const field = fields?.[k];
-    check(field !== undefined, "Missing structured field " + k);
+  // Raw is always parsed in full. A cached client can still send the old
+  // mirror. Never silently discard a conflicting or unrecognized field.
+  check(
+    fields && typeof fields === "object" && !Array.isArray(fields),
+    "Supply an empty verdict object and the complete raw answer",
+  );
+  for (const [k, field] of Object.entries(fields)) {
+    check(
+      Object.hasOwn(parsed, k) &&
+        ((field === null && parsed[k] === null) ||
+          ["string", "number"].includes(typeof field)),
+      "Structured verdict disagrees with template. Use an empty verdict object and the complete raw answer",
+    );
     const val = parsed[k];
     check(
       val === null

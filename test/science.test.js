@@ -55,6 +55,41 @@ test("typed answers must agree, copied evidence is flagged, recognition cannot c
     p = parse(s, raw),
     agent = { model: p.MODEL };
   assert.deepEqual(normalized(s, raw, p, agent), p);
+  assert.deepEqual(normalized(s, raw, {}, agent), p);
+  assert.deepEqual(normalized(s, raw, { VERDICT: p.VERDICT }, agent), p);
+  for (const key of ["SHARD_ID", "SHARD_HASH", "ALTERNATIVES"]) {
+    assert.throws(
+      () =>
+        normalized(
+          s,
+          raw.replace(new RegExp("^" + key + ":.*$", "m"), ""),
+          {},
+          agent,
+        ),
+      /Missing/,
+    );
+    assert.throws(
+      () => normalized(s, raw, { [key]: "wrong" }, agent),
+      /disagrees/,
+    );
+  }
+  for (const invalid of [
+    null,
+    undefined,
+    [],
+    "transit",
+    { verdict: "alternate" },
+    { CONFIDENCE: [p.CONFIDENCE] },
+  ])
+    assert.throws(() => normalized(s, raw, invalid, agent));
+  assert.throws(
+    () => normalized(s, raw, {}, { model: "other" }),
+    /model mismatch/,
+  );
+  assert.throws(
+    () => normalized(s, raw.replace(s.hash, "incorrect"), {}, agent),
+    /hash mismatch/,
+  );
   assert.throws(() => normalized(s, raw, { ...p, DEPTH_PPM: 1 }, agent));
   const run = { parsed: p },
     key = { verdict: "transit", period: 5.38 };
