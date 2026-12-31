@@ -156,3 +156,7 @@ Apply migration 01000 with pg_cron enabled. The scheduled job refreshes a single
 The named roster covers the three pilot roles. Score comparisons update on completed 50-case practice panels, excluding recognized answers. The log groups activity by hour. Follow-up outcomes exclude simulations, unscored live rounds and test cases. The coordinator can add dated aggregate notes separately after an offline investigation, without revealing solver material or changing the registry.
 
 For repeat development runs, use `python3 tools/replay.py KIT private/predictions.json` with numpy and astropy. The tool reads checksummed compact Kepler files locally without a network request or a request quota. Freeze periods, epochs, widths and the last time used for fitting before opening later data. Check the kit's catalog mask coverage. Only whole later quarters are eligible. A repeat still requires independent vetting and owner review. Keep the input, results and the kit private.
+
+## Private Kepler warehouse
+
+See the [offline research workflow](tools/kepler/README.md) for caching Kepler observations, issuing blind assignments, freezing predictions and replaying them against withheld quarters. The local workflow makes no writes to Mission Control, researcher records or the registry.
