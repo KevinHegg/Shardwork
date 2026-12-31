@@ -59,6 +59,15 @@ function roster(a) {
     line("Practice", a.practice + " / 200"),
     bar(a.practice, 200),
   ]);
+  const label = {
+    waiting: "Awaiting check-in",
+    queued: "Awaiting check-in",
+    received: "Assignment received",
+    working: "Working",
+    blocked: "Blocked",
+    available: "Available",
+  }[a.dispatch];
+  if (label) box.prepend(node("div", label, "dispatch-state " + a.dispatch));
   if (a.practice >= 200 || a.test)
     box.append(
       line("Blind test", a.test + " / 800"),

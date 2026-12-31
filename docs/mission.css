@@ -837,3 +837,139 @@ footer p {
   display: block;
   margin: 14px 0 22px;
 }
+
+.dispatch-state {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--soft);
+  margin-bottom: 8px;
+}
+.dispatch-state:before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.dispatch-state.working {
+  color: var(--mint);
+}
+.dispatch-state.received {
+  color: #86c7ff;
+}
+.dispatch-state.waiting,
+.dispatch-state.queued {
+  color: #ffd485;
+}
+.dispatch-state.blocked {
+  color: #ff998c;
+}
+#dispatch {
+  margin: 40px 0;
+  scroll-margin-top: 18px;
+  overflow-wrap: anywhere;
+}
+#dispatch p {
+  color: var(--soft);
+  margin: 8px 0 14px;
+}
+#dispatch h3 {
+  margin: 18px 0 8px;
+}
+#dispatch :is(button, textarea, select) {
+  display: block;
+  font: inherit;
+  color: inherit;
+  padding: 10px 13px;
+  border: 1px solid #43566e;
+  border-radius: 10px;
+  min-height: 44px;
+  height: auto;
+  background: #0b1627;
+  width: 100%;
+  margin: 8px 0 14px;
+}
+#dispatch textarea {
+  resize: vertical;
+}
+#dispatch button {
+  font-weight: 600;
+  font-size: 14px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 6px 0;
+}
+#dispatch button.primary {
+  color: var(--bg);
+  background: var(--mint);
+  border-color: transparent;
+}
+#dispatch button:hover {
+  border-color: white;
+}
+#dispatch button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+#dispatch .dispatch-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#dispatch details,
+#dispatchBoard {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 18px;
+}
+#dispatch summary {
+  cursor: pointer;
+  color: var(--mint);
+  font-weight: 600;
+}
+#dispatch .dispatch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 38px;
+}
+#dispatch .dispatch-grid > div {
+  min-width: 0;
+}
+#dispatchPeople label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  font-size: 15px;
+}
+#dispatchPeople {
+  margin-bottom: 16px;
+}
+#dispatch input {
+  height: 20px;
+  width: 20px;
+  accent-color: var(--mint);
+}
+#dispatch article {
+  padding: 12px 0;
+  margin: 0;
+  font-size: 14px;
+}
+#dispatchJobs {
+  max-height: 550px;
+  overflow: auto;
+}
+#dispatch #dispatchNotice:not(:empty) {
+  color: var(--mint);
+  padding: 8px 0;
+}
+@media (max-width: 720px) {
+  #dispatch .dispatch-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}
+nav {flex-wrap:wrap}
