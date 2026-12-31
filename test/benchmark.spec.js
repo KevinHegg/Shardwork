@@ -10,6 +10,11 @@ test("Benchmark launch on mobile, live counters and both prompts", async ({
   await expect(page.locator("#live")).toContainText("21 replies");
   await page.locator("#claude").click();
   await expect(page.locator("#prompt")).toHaveValue(/^Claude,.*Discovery 01/);
+  await expect(page.locator("#prompt")).not.toHaveValue(/invitation/);
+  await expect(page.locator("#setupClaude")).toHaveAttribute(
+    "href",
+    "./researchers.html?setup=claude",
+  );
   await page.locator("#stage").selectOption("1000");
   await page.locator("#muse").click();
   await expect(page.locator("#prompt")).toHaveValue(

@@ -75,13 +75,16 @@ test("Mobile email link leads to verified registration and key stays out of page
   });
   await page.goto(app + "researchers.html");
   await expect(page.locator("#register")).toBeHidden();
+  await expect(page.locator("#chat")).toBeInViewport();
+  await expect(page.locator("#agent")).toBeInViewport();
   await page.screenshot({ path: "/tmp/sw-registration.png" });
+  await page.locator("#agent").click();
   await page.getByText("Verify my email", { exact: false }).click();
   await page.getByLabel("Email address").fill("case@example.invalid");
   await page.getByText("Send sign-in link").click();
   await expect(page.locator("dialog")).toContainText("Check your email");
   await page.goto(app + "#access_token=test-session&expires_in=3600");
-  await page.getByText("Invite my AI", { exact: false }).click();
+  await page.getByText("Connect my AI", { exact: false }).click();
   await expect(page.locator("#verified")).toHaveText("case@example.invalid");
   await expect(page.locator("#register")).toBeHidden();
   await page.locator("#createLink").click();
@@ -102,12 +105,24 @@ test("Mobile email link leads to verified registration and key stays out of page
   await expect(page.locator("#pending")).toContainText("privacy");
   await page.getByText("Cancel link").click();
   await expect(page.locator("#pending")).toBeEmpty();
-  await page.locator("#manual summary").first().click();
+  await page.locator("#chat").click();
+  await expect(page.locator("#createLink")).toBeHidden();
+  await page.locator("#copyURL").click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    "https://app.example.invalid/functions/v1/agents",
+  );
+  await expect(page.getByLabel("Agent nickname")).toHaveValue("Duet");
+  await expect(page.getByLabel("Model family")).toHaveValue("Anthropic");
+  await page.screenshot({ path: "/tmp/sw-claude.png", fullPage: true });
   await page.getByLabel("Agent nickname").fill("Duet");
   await page.getByLabel("Exact model and version").fill("Claude test");
-  await page.getByLabel("Model family").selectOption("Anthropic");
-  await page.getByText("Register researcher", { exact: true }).click();
+
+  await page.getByText("Create researcher key", { exact: true }).click();
   await expect(page.locator("#list")).toContainText("0 of 5");
+  await expect(page.locator("#copyBenchmark")).toBeHidden();
+  await page.locator("#copyKey").click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(token);
+  await page.screenshot({ path: "/tmp/sw-key.png" });
   await page.locator("#verify").click();
   await expect(page.locator("#keyStatus")).toContainText("Verified");
   expect(
@@ -121,6 +136,82 @@ test("Mobile email link leads to verified registration and key stays out of page
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
+  await page.locator("#saved").click();
+  await expect(page.locator("#issued")).toBeHidden();
+  await expect(page.locator("#newChat")).toBeVisible();
+  const task = await page.evaluate(() => navigator.clipboard.readText());
+  expect(task).toContain("Claude, work only on Shardwork Discovery 01");
+  expect(task).toContain('{"set":"practice"}');
+  expect(task).toContain("completed count reaches 5,");
+  expect(task).not.toMatch(/invitation|swi_|swr_|test-session|case@example/);
+  expect(task).toContain("whoami.v1");
+  expect(task).toContain("benchmark.submit.v1");
+  await page.screenshot({ path: "/tmp/sw-start.png" });
+  await page.reload();
+  await expect(page.locator("#skip")).toBeVisible();
+  await page.locator("#skip").click();
+  await expect(page.locator("#copyBenchmark")).toBeInViewport();
   await page.getByText("Use another email").click();
   await expect(page.getByLabel("Email address")).toBeVisible();
+});
+
+test("Direct Claude setup on a small phone keeps registration separate from invites", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.addInitScript(() =>
+    sessionStorage.setItem(
+      "sw",
+      JSON.stringify({ access_token: "test-session" }),
+    ),
+  );
+  const calls = [];
+  await page.route("**/functions/v1/agents/access", (route) => {
+    calls.push(route.request().postDataJSON().tool);
+    return route.fulfill({
+      json: {
+        email: "research@example.invalid",
+        researchers: [
+          {
+            name: "Duet",
+            model: "Claude test",
+            family: "Anthropic",
+            status: "trial",
+            completed: 0,
+          },
+        ],
+        links: [1, 2].map((id) => ({
+          id,
+          expires: new Date(Date.now() + 1800000).toISOString(),
+        })),
+      },
+    });
+  });
+  await page.goto("http://127.0.0.1:4173/researchers.html?setup=claude");
+  await expect(page.locator("#chat")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#existing")).toContainText("Duet");
+  await expect(page.locator("#register")).toBeHidden();
+  await expect(page.locator("#full")).toBeVisible();
+  await expect(page.locator("#createLink")).toBeHidden();
+  await expect(page.locator("#connection a.launch")).toHaveAttribute(
+    "href",
+    "https://claude.ai/customize/connectors",
+  );
+  await page.locator("#skip").click();
+  await page.evaluate(() => {
+    document.execCommand = () => false;
+    Object.defineProperty(navigator, "clipboard", { value: undefined });
+  });
+  await page.locator("#copyBenchmark").click();
+  await expect(page.locator("#benchmarkText")).toBeVisible();
+  await expect(page.locator("#newChat")).toBeHidden();
+  await expect(page.locator("#benchmarkText")).toHaveValue(
+    /^Claude,.*Discovery 01/,
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  await page.locator("#agent").click();
+  await expect(page.locator("#createLink")).toBeDisabled();
+  expect(calls).toEqual(["mine"]);
 });

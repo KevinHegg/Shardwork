@@ -253,7 +253,7 @@ function showTiming(form, send, times = linkTimes()) {
 }
 
 const researcherLink =
-  '<a class="passkeyLink" href="./researchers.html">Invite my AI →</a>';
+  '<a class="passkeyLink" href="./researchers.html">Connect my AI →</a>';
 const setupURL = "./agents.html?owner=1&v=bench1";
 const setupLink =
   '<a class="passkeyLink" href="' + setupURL + '">Owner dashboard</a>';
@@ -263,7 +263,7 @@ function signedIn() {
     '<p>Keep using this tab. You can close the tab where you requested the link.</p><div class="row"><button id="continueResearch">Continue to Research</button>' +
       researcherLink +
       setupLink +
-      "</div><p>Create a separate one-time link for your agent. Keep your email link private.</p>",
+      "</div><p>Choose a chat connector or invite an autonomous agent. Keep your email link private.</p>",
   );
   $("#continueResearch").onclick = () => dialog.close();
 }
@@ -303,7 +303,7 @@ async function login(ownerSetup = false, expired = false) {
       (owner
         ? '<p>Use your saved Shardwork passkey for <strong>kevinhegg.github.io</strong>.</p><button class="primary" id="faceID" disabled>Sign in with Face ID</button><p id="faceNote" role="status"></p><p>Stay signed in on this browser until you sign out.</p><p>Or use email for setup or recovery</p>'
         : researcher
-          ? "<p>Enter your own email. Open the one-time link, then choose <strong>Invite my AI</strong> in that tab. Keep your sign-in link private.</p>"
+          ? "<p>Enter your own email. Open the one-time link, then choose <strong>Connect my AI</strong> in that tab. Keep your sign-in link private.</p>"
           : '<p><a class="passkeyLink" href="./?owner=1">Owner sign-in with Face ID →</a></p><p>For researcher access, open your email link and continue in that tab.</p>') +
       '<form id="auth"><label>Email address<input type="email" required autocomplete="email" autocapitalize="none" placeholder="you@example.com"></label><button>Send sign-in link</button><p role="alert"></p></form>',
   );

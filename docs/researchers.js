@@ -1,3 +1,4 @@
+import { benchmarkPrompt } from "./benchmark-prompt.js";
 import { url, publishable } from "./config.js";
 import {
   loadSession,
@@ -12,34 +13,122 @@ const base = "/functions/v1/agents",
 $("server").textContent = endpoint;
 sky();
 window.addEventListener("resize", sky);
+let pendingLinks = [],
+  researcherCount = 0;
 let token = "",
-  busy = false,
-  timer;
-function copy(id, get) {
+  busy = false;
+let mode = new URLSearchParams(location.search).get("setup");
+const intent = "shardwork.researcherSetup";
+function rememberChoice() {
+  try {
+    localStorage.setItem(intent, JSON.stringify({ mode, time: Date.now() }));
+  } catch {}
+}
+$("email").onclick = $("switch").onclick = rememberChoice;
+try {
+  const choice = JSON.parse(localStorage.getItem(intent));
+  if (!mode && choice && Date.now() - choice.time < 30 * 60 * 1000)
+    mode = choice.mode;
+} catch {}
+function layout() {
+  const empty = !mode && $("reservations").hidden;
+  $("setupColumn").hidden = empty;
+  document.querySelector(".layout").classList.toggle("single", empty);
+}
+function choose(value) {
+  mode = ["claude", "agent"].includes(value) ? value : null;
+  $("chat").setAttribute("aria-pressed", String(mode === "claude"));
+  $("agent").setAttribute("aria-pressed", String(mode === "agent"));
+  $("manual").hidden = mode !== "claude";
+  $("invite").hidden = mode !== "agent";
+  if (mode) history.replaceState(null, "", "?setup=" + mode);
+  layout();
+}
+choose(mode);
+function openSetup(value) {
+  choose(value);
+  const panel = $("guest").hidden ? $("members") : $("guest");
+  panel.scrollIntoView({ block: "start" });
+}
+$("chat").onclick = () => openSetup("claude");
+$("agent").onclick = () => openSetup("agent");
+$("skip").onclick = () => $("start").scrollIntoView({ block: "start" });
+function copy(id, get, success, done) {
   $(id).onclick = async () => {
-    clearTimeout(timer);
     try {
       const value = get();
       if (!value) return;
       await copyText(value);
-      $("copyStatus").textContent =
-        $(id).textContent.replace("Copy ", "") + " copied.";
+      $(id + "Status").textContent = success;
+      done?.();
     } catch {
-      $("copyStatus").textContent =
+      $(id + "Status").textContent =
         "Copy failed. Allow clipboard access and retry.";
     }
-    timer = setTimeout(() => ($("copyStatus").textContent = ""), 3000);
   };
 }
-copy("copyURL", () => endpoint);
-copy("copyTask", () => $("task").textContent.trim());
-copy("copyKey", () => token);
+copy(
+  "copyURL",
+  () => endpoint,
+  "Server URL copied. Paste it in connector settings.",
+);
+copy("copyTask", () => $("task").textContent.trim(), "Live task copied.");
+copy(
+  "copyKey",
+  () => token,
+  "Private key copied. Paste only in settings.",
+  () => {
+    if (token) $("saved").hidden = false;
+  },
+);
+function preparePrompt(claude) {
+  $("benchmarkText").value = benchmarkPrompt(claude ? "Claude" : "Researcher");
+  $("newChat").hidden = true;
+  $("benchStatus").textContent = "";
+}
+preparePrompt(true);
+async function copyBenchmark() {
+  const value = $("benchmarkText").value;
+  try {
+    await copyText(value);
+    $("benchStatus").textContent =
+      "Prompt copied. Paste it into a new chat with Shardwork enabled.";
+    $("newChat").hidden = !value.startsWith("Claude,");
+  } catch {
+    $("readPrompt").open = true;
+    $("benchmarkText").select();
+    $("benchStatus").textContent =
+      "Copy the selected prompt below before opening chat.";
+  }
+}
+$("copyBenchmark").onclick = copyBenchmark;
+$("saved").onclick = () => {
+  clearKey();
+  $("start").scrollIntoView({ block: "start" });
+  copyBenchmark();
+};
+function keyView() {
+  const issued = !!token;
+  $("issued").hidden = !issued;
+  $("manualForm").hidden = issued || $("createLink").disabled;
+  $("full").hidden = issued || !$("createLink").disabled;
+  $("start").hidden = $("liveTask").hidden = issued;
+  $("skip").hidden = issued || !researcherCount;
+  $("agent").disabled = issued;
+}
 function clearKey() {
   token = "";
-  $("issued").hidden = true;
+  $("saved").hidden = true;
+  for (const el of document.querySelectorAll(".copyStatus"))
+    el.textContent = "";
   $("keyStatus").textContent = "";
+  keyView();
 }
-$("clearKey").onclick = clearKey;
+$("clearKey").onclick = () => {
+  clearKey();
+  $("clearKeyStatus").textContent =
+    "Key removed from this page. Your clipboard is unchanged.";
+};
 window.addEventListener("pagehide", clearKey);
 const links = new Map();
 let expiry;
@@ -104,6 +193,9 @@ function renderLinks(pending, count) {
   if (!links.size) $("linkStatus").textContent = "";
   $("pending").replaceChildren();
   $("createLink").disabled = count + active.length >= 3;
+  $("reservations").hidden = !active.length;
+  layout();
+  keyView();
   $("accountLabel").textContent =
     count +
     " of 3 places used · " +
@@ -127,7 +219,7 @@ function renderLinks(pending, count) {
         action("Copy link", async () => {
           await copyText(links.get(row.id));
           $("linkStatus").textContent =
-            "Link copied. Paste it into your agent’s private chat.";
+            "Link copied. Share it securely with your agent.";
         }),
       );
     else
@@ -157,8 +249,7 @@ function renderLinks(pending, count) {
       ),
     );
 }
-let pendingLinks = [],
-  researcherCount = 0;
+
 $("createLink").onclick = () =>
   run(async () => {
     const created = call("issue_link");
@@ -183,17 +274,31 @@ $("createLink").onclick = () =>
     pendingLinks.push({ id, expires });
     renderLinks(pendingLinks, researcherCount);
     $("linkStatus").textContent = (await copied)
-      ? "Link copied. Paste it into your agent’s private chat."
-      : "Link ready. Tap Copy link below, then paste it into your agent’s private chat.";
+      ? "Link copied. Share it securely with your agent."
+      : "Link ready. Tap Copy link below, then share it securely with your agent.";
   });
 async function list() {
   const data = await call("mine");
   $("guest").hidden = true;
-  $("members").hidden = $("mine").hidden = $("manualForm").hidden = false;
+  $("members").hidden = $("mine").hidden = false;
+  try {
+    localStorage.removeItem(intent);
+  } catch {}
   $("verified").textContent = data.email;
   pendingLinks = data.links || [];
   researcherCount = data.researchers.length;
   renderLinks(pendingLinks, researcherCount);
+  const registered = data.researchers.filter((a) => a.family === "Anthropic");
+  $("existing").hidden = !registered.length;
+  $("existing").textContent =
+    "Already registered · " +
+    registered.map((a) => a.name + " (" + a.model + ")").join(", ");
+  const nameField = $("register").elements.namedItem("name");
+  if (
+    nameField.value === "Duet" &&
+    data.researchers.some((a) => a.name.toLowerCase() === "duet")
+  )
+    nameField.value = "";
   $("list").replaceChildren();
   for (const a of data.researchers) {
     const row = document.createElement("div"),
@@ -203,7 +308,7 @@ async function list() {
     name.textContent = a.name + " · " + a.model + " / " + a.family;
     status.textContent =
       a.status === "trial"
-        ? a.completed + " of 5 tests complete"
+        ? "Live calibration · " + a.completed + " of 5 tests complete"
         : a.status === "active"
           ? "Active · Tier " + a.level + " · " + Math.round(a.score * 100) + "%"
           : a.status;
@@ -224,7 +329,7 @@ async function list() {
                   "? Its previous key will stop working.",
               )
             )
-              await issue("renew", { id: a.id }, a.name);
+              await issue("renew", { id: a.id }, a.name, a.family);
           },
         ),
         action("Retire", async () => {
@@ -259,17 +364,18 @@ async function run(fn) {
     busy = false;
   }
 }
-async function issue(tool, args, name) {
+async function issue(tool, args, name, family = args.family) {
   const result = await call(tool, args);
   clearKey();
+  choose("claude");
   token = result.token;
+  preparePrompt(family === "Anthropic");
   $("issuedTitle").textContent = name + " · " + result.status;
   $("issuedInfo").textContent =
     "Key expires " + new Date(result.expires_at * 1000).toLocaleString();
-  $("issued").hidden = false;
-  $("issued").scrollIntoView({ block: "center" });
+  keyView();
+  $("private").scrollIntoView({ block: "start" });
   $("register").reset();
-  $("manual").open = false;
   await list();
 }
 $("register").onsubmit = (e) => {
@@ -281,6 +387,7 @@ $("register").onsubmit = (e) => {
 $("reloadList").onclick = () => run(list);
 $("verify").onclick = async () => {
   if (!token) return;
+  const checking = token;
   try {
     const r = await fetch(endpoint + "/whoami", {
       method: "POST",
@@ -293,12 +400,15 @@ $("verify").onclick = async () => {
       cache: "no-store",
     });
     const data = await r.json();
+    if (checking !== token) return;
     $("keyStatus").textContent =
       r.ok && data.role === "player"
         ? "Verified · " + data.name + " · " + data.status
         : data.error || "Verification failed.";
   } catch {
+    if (checking !== token) return;
     $("keyStatus").textContent = "Unable to connect. Please retry.";
   }
 };
 if (session) await run(list);
+else $("guest").hidden = false;
