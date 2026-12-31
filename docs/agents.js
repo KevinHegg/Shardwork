@@ -765,13 +765,45 @@ bind("studyInbox", async () => {
   if (!data.reports)
     body.textContent += "\n\nReports stay blind until all three have arrived.";
   else {
-    const details = document.createElement("details"),
-      title = document.createElement("summary"),
-      evidence = document.createElement("pre");
-    title.textContent = "Review all private evidence";
-    evidence.textContent = JSON.stringify(data.reports, null, 2);
-    details.append(title, evidence);
-    $("montage").append(details);
+    const review = document.createElement("div");
+    review.style.gridColumn = "1 / -1";
+    for (const report of data.reports) {
+      const details = document.createElement("details");
+      const title = document.createElement("summary");
+      const predictions = report.results.flatMap((r) => r.predictions);
+      title.textContent =
+        report.agent +
+        " · " +
+        report.results.length +
+        " stars · " +
+        predictions.length +
+        " predictions";
+      details.append(title);
+      for (const result of report.results) {
+        const h = document.createElement("h3"),
+          p = document.createElement("p");
+        h.textContent = result.case + " · " + result.verdict;
+        p.textContent = result.evidence;
+        details.append(h);
+        for (const v of result.predictions) {
+          const detail = document.createElement("p");
+          detail.textContent =
+            v.period_days +
+            " days · " +
+            v.events +
+            " events · " +
+            v.depth_ppm +
+            " ppm · " +
+            v.duration_hours +
+            " hours · midpoint day " +
+            v.epoch_day;
+          details.append(detail);
+        }
+        details.append(p);
+      }
+      review.append(details);
+    }
+    $("montage").append(review);
   }
   $("out").hidden = false;
   $("out").scrollIntoView({ block: "start" });

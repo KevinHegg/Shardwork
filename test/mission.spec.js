@@ -197,6 +197,14 @@ test("The Gemini pilot only reads public totals and never calls /me", async ({
     return r.fulfill({ json: resources[path] });
   });
   await page.goto("http://127.0.0.1:4173/rest.html#gemini");
+  await page.locator("#copy-study").click();
+  await expect(page.locator("#study-copy-status")).toContainText(
+    /Copied|Select/,
+  );
+  await page.locator("#study-details").evaluate((el) => {
+    el.open = true;
+  });
+  await expect(page.locator("#study-text")).toContainText("v1_study_submit");
   await page.locator("#copy-pilot").click();
   await expect(page.locator("#copy-status")).toContainText(/Copied|selected/);
   await page.locator("#check-pilot").click();

@@ -88,7 +88,7 @@
           margin-top: 4px;
         }
       }
-      #pilot {
+      #pilot, #studies {
         border: 1px solid var(--line);
         padding: 20px;
         border-radius: 16px;
@@ -101,7 +101,7 @@
         padding: 0;
         scroll-margin-top: 24px;
       }
-      #pilot pre {
+      #pilot pre, #studies pre {
         white-space: pre-wrap;
         overflow-wrap: anywhere;
         padding: 12px;
@@ -109,17 +109,19 @@
           14px/1.55 ui-monospace,
           monospace;
       }
-      #pilot button {
+      #pilot button, #studies button {
+        max-width: 100%;
+        white-space: normal;
         margin: 4px 6px 4px 0;
       }
       #pilot [role="status"]:empty {
         margin: 0;
       }
-      #pilot summary {
+      #pilot summary, #studies summary {
         color: var(--mint);
         cursor: pointer;
       }
-      #copy-pilot {
+      #copy-pilot, #copy-study {
         background: var(--mint);
         color: var(--bg);
       }

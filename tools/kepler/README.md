@@ -13,7 +13,7 @@ python -c 'import sqlite3; print(sqlite3.connect("index.sqlite").execute("select
 
 The stars table is the eligible stellar catalog. The inventory view includes only cached observations. Each record in curves has a unique star and quarter pair. Each manifest row gives a source URL, original and compact SHA-256 digests, cadence totals and first and last usable time in BKJD (BJD minus 2454833). The compact FITS files preserve the original time, raw and corrected fluxes, their errors, quality bits and both flux-weighted centroid coordinates. Missing values and flagged rows stay in the files. A usable cadence has finite time, positive finite corrected flux and zero SAP_QUALITY. See catalogs.json for the exact NASA queries.
 
-The first round already has a private mapping in keys. Do not rerun dispatch with the same name. Send each researcher their individual attachment separately. Save the returned JSON objects unchanged as three files. After all three have returned, freeze them and verify the receipt before running the independent check.
+The first round already has a private mapping in keys. Do not rerun dispatch with the same name. Send each researcher their individual attachment separately. Agents can now submit privately through MCP or REST. Register the assignment digests using assign.py before dispatch, as described in OPERATIONS.md. To review privately in the browser, open the owner inbox. For independent offline replay, preserve each original report as received. After all three have returned, freeze them and verify the receipt before running the independent check.
 
 ```sh
 python tools/kepler/freeze.py . Kepler-01 Dot.json Duet.json Finch.json
