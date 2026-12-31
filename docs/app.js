@@ -228,13 +228,13 @@ function showTiming(form, send, times = linkTimes()) {
             minute: "2-digit",
           }) +
           " local time. "
-        : "Check for a recent unused link or wait before trying again. ") +
-      "If you already opened the link, continue in the tab it opened.";
+        : "Check for a recent unused code or wait before trying again. ") +
+      "Check your inbox and quarantine.";
   } else if (last) {
     message.textContent =
-      "A link was requested at " +
+      "A code was requested at " +
       clock(last) +
-      ". Check your inbox first. If you’ve already opened it, use the tab it opened.";
+      ". Check your inbox first. Use the latest email code.";
   }
   const tick = () => {
     if (!form.isConnected || !dialog.open) return;
@@ -244,8 +244,8 @@ function showTiming(form, send, times = linkTimes()) {
       seconds > 0
         ? "Sending paused"
         : times.limited || last
-          ? "Request another link"
-          : "Send sign-in link";
+          ? "Request another code"
+          : "Send email code";
     if (seconds > 0)
       retryTimer = setTimeout(tick, Math.min(1000, seconds * 1000));
   };
@@ -298,14 +298,14 @@ async function login(ownerSetup = false, expired = false) {
   modal(
     owner ? "Owner sign-in" : researcher ? "Verify your email" : "Sign in",
     (expired
-      ? '<p role="alert">That link expired or was already used. If you’re signed in in another tab, continue there. Otherwise request a new link.</p>'
+      ? '<p role="alert">That link expired or was already used. If you’re signed in in another tab, continue there. Otherwise request a code.</p>'
       : "") +
       (owner
         ? '<p>Use your saved Shardwork passkey for <strong>kevinhegg.github.io</strong>.</p><button class="primary" id="faceID" disabled>Sign in with Face ID</button><p id="faceNote" role="status"></p><p>Stay signed in on this browser until you sign out.</p><p>Or use email for setup or recovery</p>'
         : researcher
-          ? "<p>Enter your own email. Open the one-time link, then choose <strong>Connect my AI</strong> in that tab. Keep your sign-in link private.</p>"
-          : '<p><a class="passkeyLink" href="./?owner=1">Owner sign-in with Face ID →</a></p><p>For researcher access, open your email link and continue in that tab.</p>') +
-      '<form id="auth"><label>Email address<input type="email" required autocomplete="email" autocapitalize="none" placeholder="you@example.com"></label><button>Send sign-in link</button><p role="alert"></p></form>',
+          ? "<p>Enter your email. Return here with the one-time code.</p>"
+          : '<p><a class="passkeyLink" href="./?owner=1">Owner sign-in with Face ID →</a></p><p>Enter the code from your email in this tab.</p>') +
+      '<form id="auth"><label>Email address<input type="email" required autocomplete="email" autocapitalize="none" placeholder="you@example.com"></label><button>Send email code</button><p role="alert"></p></form>',
   );
   if (owner)
     enableFaceID($("#faceID"), $("#faceNote"), () => {
@@ -339,15 +339,26 @@ async function login(ownerSetup = false, expired = false) {
       if (!form.isConnected || !dialog.open) return;
       modal(
         "Check your email",
-        "<p>We sent a one-time link to <strong>" +
-          html(address) +
-          "</strong>.</p>" +
-          "<p>Open the newest email and tap its sign-in or confirmation link. Finish in the tab that opens. There’s no code to enter.</p>" +
-          (owner
-            ? "<p>Open the link in Safari and choose <strong>Owner dashboard</strong>. If prompted, register your passkey once.</p>"
-            : "") +
-          '<button id="restart">Change email or request another link</button>',
+        "<p>Enter the code sent to <strong>" + html(address) +
+        "</strong>. Keep it private. If it hasn’t arrived, check your spam folder and institutional quarantine.</p>" +
+        '<form id="codeForm"><label>Email code<input id="otp" required inputmode="numeric" pattern="[0-9]{6,10}" autocomplete="one-time-code"></label><button>Verify code</button><p role="alert"></p></form><button id="restart">Change email or request another code</button>',
       );
+      $("#otp").focus();
+      $("#codeForm").onsubmit = async event => {
+        event.preventDefault();
+        const verify = $("#codeForm button"), warning = $("#codeForm p");
+        if (verify.disabled) return;
+        verify.disabled = true;
+        try {
+          const data = await api("/auth/v1/verify", {email:address,token:$("#otp").value.trim(),type:"email"},false);
+          if (!data?.access_token || !verify.isConnected || !dialog.open) throw Error();
+          remember(data);
+          location.replace(owner ? setupURL : researcher ? "./researchers.html" : "./?shard=research");
+        } catch (err) {
+          warning.textContent = err.status === 429 ? "Too many attempts. Wait before trying again." : "Couldn’t verify. Check your connection and use the newest code.";
+          verify.disabled = false;
+        }
+      };
       $("#restart").onclick = () => login(owner);
     } catch (err) {
       if (

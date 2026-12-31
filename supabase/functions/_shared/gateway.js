@@ -1,3 +1,5 @@
+import { investigate } from "./investigate.js";
+import { oauth, challenge, connected } from "./oauth.js";
 import { publicBenchmark } from "./benchmark.js";
 import { check } from "./core.js";
 import { db, read, response, rpc } from "./server.js";
@@ -15,6 +17,10 @@ import {
 } from "./access.js";
 import { roles, version, toolsFor, dispatch } from "./moderate.js";
 const who = "whoami.v1";
+const alias = (t) =>
+  t.name === who
+    ? "whoami_v1"
+    : "v1_" + roles.player.find((n) => version(n) === t.name);
 const available = (role, agent) => [
   ...toolsFor(role).filter(
     (t) =>
@@ -45,7 +51,7 @@ function profile({ agent: a, issued_at, expires_at }) {
     scope: scopes(a),
     issued_at,
     expires_at,
-    tools: available(a.role, a).map((t) => t.name),
+    tools: available(a.role, a).map(a.oauth ? alias : (t) => t.name),
   };
 }
 // Bound unauthenticated traffic in memory before any persistent work.
@@ -136,6 +142,15 @@ async function register(req) {
 }
 export async function handler(req) {
   if (req.method === "OPTIONS") return response({});
+  const route = new URL(req.url).pathname
+    .replace(/^\/functions\/v1/, "")
+    .replace(/\/$/, "");
+  if (route.startsWith("/agents/oauth/"))
+    return admit("oauth", 120)
+      ? oauth(req, route.slice("/agents/oauth".length))
+      : limited(true);
+  const dedicated = route === "/agents/researcher";
+  if (dedicated && !req.headers.has("authorization")) return challenge();
   if (
     req.method === "GET" &&
     ["/agents/benchmark", "/functions/v1/agents/benchmark"].includes(
@@ -226,7 +241,7 @@ export async function handler(req) {
         /^[a-zA-Z0-9_./-]{1,64}$/.test(requestedName),
       "Unknown method",
     );
-    tool = requestedName;
+    tool = dedicated && requestedName === "whoami_v1" ? who : requestedName;
     if (typeof args.id === "string" && /^[a-z0-9-]{1,56}$/.test(args.id))
       target = args.id;
     summary = {
@@ -242,7 +257,9 @@ export async function handler(req) {
     )
       reason = args.reason;
     const isSponsor =
-      admin || path === "access" || (call && onboard.includes(tool));
+      admin ||
+      path === "access" ||
+      (!dedicated && call && onboard.includes(tool));
     if (
       (path === "access" || (call && onboard.includes(tool))) &&
       !(await allow("sponsor:entry", 90))
@@ -254,17 +271,25 @@ export async function handler(req) {
     let u;
     if (path === "nightly") {
       check(
-        token === root.scheduler && tool === "score_due",
+        token === root.scheduler &&
+          ["score_due", "investigate_due"].includes(tool),
         "Scheduler denied",
       );
       role = "scorer";
       actor = "nightly";
     } else if (isSponsor) {
+      if (tool === "oauth_approve")
+        check(
+          req.headers.get("origin") === origin && path === "access",
+          "Origin denied",
+        );
       u = await sponsor(req);
       role = admin ? "owner-request" : "sponsor";
       actor = u.id;
     } else {
-      verified = await verify(token, root);
+      verified = dedicated ? await connected(token) : await verify(token, root);
+      if (!verified) return challenge(true);
+      if (dedicated) verified.agent.oauth = true;
       agent = verified.agent;
       role = agent.role;
       actor = agent.id;
@@ -285,6 +310,7 @@ export async function handler(req) {
         "retire",
         "issue_link",
         "cancel_link",
+        "oauth_approve",
       ].includes(tool) &&
       (!(await allow("registration:" + actor, 6)) ||
         !(await allow("registration:total", 30)))
@@ -325,7 +351,8 @@ export async function handler(req) {
     else if (admin) {
       data = await owner(req, msg, u, root, dispatch);
       role = "owner";
-    } else if (path === "nightly") data = await nightly();
+    } else if (path === "nightly")
+      data = tool === "investigate_due" ? await investigate() : await nightly();
     else if (u) data = await access(tool, args, u, root);
     else if (!call && tool === "initialize")
       data = {
@@ -340,7 +367,15 @@ export async function handler(req) {
     else if (tool === "notifications/initialized") notification = true;
     else if (tool === "ping") data = {};
     else if (!call && tool === "tools/list")
-      data = { tools: available(role, agent) };
+      data = {
+        tools: dedicated
+          ? available(role, agent).map((t) => ({
+              ...t,
+              name: alias(t),
+              securitySchemes: [{ type: "oauth2", scopes: ["research"] }],
+            }))
+          : available(role, agent),
+      };
     else if (call && tool === who) {
       check(Object.keys(args).length === 0, "Check tool arguments");
       data = {
@@ -387,6 +422,7 @@ export async function handler(req) {
     return response(rest ? data : { jsonrpc: "2.0", id, result: data });
   } catch (e) {
     if (e instanceof AgentAuthError) {
+      if (dedicated && e.status === 401) return challenge(true);
       // An unauthenticated caller controls the request body. Never persist
       // free text from a rejected request or echo it as diagnostic data.
       reason = "Authentication check";

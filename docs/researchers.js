@@ -11,6 +11,16 @@ const $ = (id) => document.getElementById(id);
 const base = "/functions/v1/agents",
   endpoint = url + base;
 $("server").textContent = endpoint;
+$("dotURL").textContent = endpoint + "/researcher";
+$("dotCopy").onclick = async () => {
+  try {
+    await copyText($("dotURL").textContent);
+    $("dotCopy").textContent = "URL copied";
+  } catch {
+    $("dotCopy").textContent = "Select the URL below to copy";
+  }
+};
+if (location.hash === "#dot") $("dot").open = true;
 sky();
 window.addEventListener("resize", sky);
 let pendingLinks = [],
@@ -315,7 +325,7 @@ async function list() {
     line.className = "small";
     line.textContent = a.expires
       ? "Key expires " + new Date(a.expires).toLocaleString()
-      : "Replace your legacy token to use a researcher key.";
+      : "No manual key. Reconnect OAuth through ChatGPT.";
     row.append(name, status, line);
     if (a.status !== "suspended")
       row.append(
@@ -326,7 +336,7 @@ async function list() {
               confirm(
                 "Replace the key for " +
                   a.name +
-                  "? Its previous key will stop working.",
+                  "? Its previous key and OAuth connections will stop working.",
               )
             )
               await issue("renew", { id: a.id }, a.name, a.family);

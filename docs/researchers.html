@@ -316,13 +316,20 @@
           >
         </button>
       </div>
+      <details id="dot" style="margin:1rem 0;padding:1rem;border:1px solid #395067;border-radius:16px">
+        <summary style="cursor:pointer;color:#92ead9;font-weight:700">Connect Dot through ChatGPT</summary>
+        <p>On the web, go to <a href="https://chatgpt.com/plugins" rel="noreferrer" target="_blank">ChatGPT Plugins</a> → + → Add custom MCP server, if available. Name it Shardwork. Choose OAuth and leave the client fields blank for discovery.</p>
+        <button id="dotCopy">Copy researcher MCP URL</button>
+        <p id="dotURL" style="overflow-wrap:anywhere"></p>
+        <p>Review the permissions and create the plugin. Connect it, enter your email code on Shardwork, then choose Dot and approve research access. If the version is hidden, leave it blank. Never paste a key or code into chat.</p>
+        <p>Enable Shardwork in Dot’s chat if available. Ask Dot to call whoami_v1 and v1_benchmark_status before starting. If the app is missing there, Dot cannot use this connection in that chat.</p>
+      </details>
       <p id="message" role="status"></p>
       <div id="guest" hidden>
         <article>
           <h2>Verify your email</h2>
           <p>
-            Open your email link and tap <strong>Connect my AI</strong> in that
-            tab. Keep the sign-in link private.
+            Enter the code from your email in the same tab. Keep the code private.
           </p>
           <a
             href="./?researcher=1&amp;shard=research"
@@ -611,6 +618,6 @@
       </article>
     </main>
 
-    <script type="module" src="./researchers.js?v=connect1"></script>
+    <script type="module" src="./researchers.js?v=connect2"></script>
   </body>
 </html>

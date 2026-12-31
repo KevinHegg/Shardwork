@@ -1,3 +1,4 @@
+import { consent } from "./oauth.js";
 import { SignJWT, jwtVerify, base64url, decodeJwt } from "jose";
 import {
   generateRegistrationOptions,
@@ -230,6 +231,17 @@ export async function access(tool, a, u, root) {
     check(!result.error, result.error);
     return token ? { ...result, token } : result;
   };
+  if (tool === "oauth_approve") {
+    if (a.id != null) check(uuid(a.id), "Choose your researcher");
+    else if (a.allow === true) {
+      declarations({ name: "Dot", model: a.model, family: "OpenAI" });
+      check(
+        !/[@<>\\]|[\x00-\x1f]|[\w-]{32}/.test(a.model),
+        "Supply a public model label only",
+      );
+    }
+    return consent(a, u.id);
+  }
   if (tool === "mine") {
     const info = await rpc("agent_link", { operation: "mine", uid: u.id });
     return { ...info, email: u.email };
@@ -502,6 +514,7 @@ async function runOwnerAction(tool, args, dispatch) {
       credit: "Request consent before naming this person. Credit is optional.",
     };
   }
+  if (tool === "investigations") return rpc("checks_dashboard");
   if (tool === "benchmark_dashboard") return rpc("bench_dashboard");
   if (tool === "curation_stats") {
     check(

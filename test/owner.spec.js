@@ -400,7 +400,7 @@ for (const legacy of [true, false])
         const start = await context.newPage();
         await start.goto(origin + "/Shardwork/?owner=1");
         await start.getByLabel("Email address").fill(u.email);
-        await start.getByRole("button", { name: "Send sign-in link" }).click();
+        await start.getByRole("button", { name: "Send email code" }).click();
         await expect(start.locator("dialog")).toContainText("Check your email");
         expect(sent).toBe(1);
         await page.goto(

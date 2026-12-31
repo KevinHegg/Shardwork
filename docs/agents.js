@@ -372,7 +372,8 @@ async function show(data) {
     ? "Save these eight recovery codes offline now. They appear only once. Then set up an authenticator under Authenticator and recovery."
     : "Keep this on your device. Never paste credentials into a conversation.";
   const pre = document.querySelector("pre");
-  if (data.results && data.blocks !== undefined) benchmarkView(data, pre);
+  if (data.investigations) followup(data, pre);
+  else if (data.results && data.blocks !== undefined) benchmarkView(data, pre);
   else if (data.breakdown && data.recent) curationView(data, pre);
   else if (data.drafts && data.portfolio)
     queueView(
@@ -615,6 +616,45 @@ bind("refresh", () => access("refresh", { id: $("agent").value.trim() }));
 bind("redeem", () =>
   access("redeem_invite", { ...declared(), invite: $("invite").value.trim() }),
 );
+bind("investigations", () => admin("investigations"));
+function followup(data, pre) {
+  $("out").querySelector("h2").textContent = "Signal follow-up";
+  $("out").querySelector("p").textContent =
+    "Private · Later Kepler observations. Review means a repeat worth checking, never a confirmed planet. No scores change. Simulations stay separate.";
+  actionButton("Refresh follow-up", () => run(() => admin("investigations")));
+  pre.textContent =
+    Object.entries(data.counts)
+      .map(([key, n]) => n + " " + key)
+      .join(" · ") +
+    "\n\n" +
+    data.investigations
+      .map((row) => {
+        const r = row.report || {};
+        return (
+          (row.pos ? "Discovery #" + row.pos : row.sid) +
+          " · " +
+          Number(row.period.toFixed(6)) +
+          " days\n" +
+          row.reason +
+          " · " +
+          row.state +
+          (r.quarters
+            ? "\n" +
+              r.kind +
+              " · Q" +
+              r.quarters.join(", ") +
+              " · " +
+              r.events +
+              " events"
+            : "") +
+          (r.depth_ppm != null
+            ? "\nDepth " + r.depth_ppm + " ± " + r.error_ppm + " ppm"
+            : "") +
+          (r.note ? "\n" + r.note : "")
+        );
+      })
+      .join("\n\n");
+}
 bind("benchmarks", () => admin("benchmark_dashboard"));
 function benchmarkView(data, pre) {
   const root = $("credentialActions");

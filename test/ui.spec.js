@@ -42,7 +42,7 @@ for (const width of [390, 1280, 320]) {
     expect(errors).toEqual([]);
   });
 }
-test("blind live session, email link sign-in, submission and logbook", async ({
+test("blind live session, email code sign-in, submission and logbook", async ({
   page,
 }) => {
   const { practice, example } = await import("../docs/practice.js");
@@ -61,6 +61,10 @@ test("blind live session, email link sign-in, submission and logbook", async ({
     const req = route.request(),
       body = req.method() === "POST" ? req.postDataJSON() : {},
       headers = { "Access-Control-Allow-Origin": "*" };
+    if (req.url().includes("/auth/v1/verify")) {
+      expect(body).toEqual({email:"player@example.com",token:"012345",type:"email"});
+      return route.fulfill({headers,json:{access_token:"test-session",expires_in:3600}});
+    }
     if (req.url().includes("/auth/v1/"))
       return route.fulfill({
         headers,
@@ -85,11 +89,8 @@ test("blind live session, email link sign-in, submission and logbook", async ({
   await page.getByLabel("Email address").fill("player@example.com");
   await page.click("#auth button");
   await expect(page.locator("dialog")).toContainText("Check your email");
-  await expect(page.locator("dialog input")).toHaveCount(0);
-  await page.goto(
-    "http://127.0.0.1:4173/#access_token=test-session&expires_in=3600&type=magiclink",
-  );
-  await page.getByRole("button", { name: "Continue to Research" }).click();
+  await page.getByLabel("Email code").fill("012345");
+  await page.getByText("Verify code").click();
   expect(page.url()).not.toContain("access_token");
   await expect(page.locator("#account")).toHaveText("Account");
   await page.fill("#raw", raw);
@@ -195,7 +196,7 @@ test("a used link has a clear retry path even with no research round", async ({
     "expired or was already used",
   );
   await expect(
-    page.getByRole("button", { name: "Send sign-in link" }),
+    page.getByRole("button", { name: "Send email code" }),
   ).toBeVisible();
   expect(page.url()).not.toContain("error_code");
 });

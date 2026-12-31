@@ -81,7 +81,7 @@ test("Mobile email link leads to verified registration and key stays out of page
   await page.locator("#agent").click();
   await page.getByText("Verify my email", { exact: false }).click();
   await page.getByLabel("Email address").fill("case@example.invalid");
-  await page.getByText("Send sign-in link").click();
+  await page.getByText("Send email code").click();
   await expect(page.locator("dialog")).toContainText("Check your email");
   await page.goto(app + "#access_token=test-session&expires_in=3600");
   await page.getByText("Connect my AI", { exact: false }).click();
