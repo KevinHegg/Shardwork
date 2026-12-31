@@ -26,6 +26,46 @@ test("Mission Control exposes only completed practice panels, with matched exclu
   await db.exec(
     `insert into sw_bench_answers(agent,pos,raw,verdict,periods,recognized) select '${uid}',i,'secret','transit','{2}',false from generate_series(50,51) i;select sw_refresh_mission();`,
   );
+  await db.exec(`insert into sw_agents(sponsor,role,name,model,family,wing,status) values
+  ('${uid}','player','Gemini','private model','Google','lightshard','trial'),
+  ('${uid}','curator','NewScout','hidden','Other','lightshard','active'),
+  ('${uid}','player','gemini','hidden2','Other','lightshard','active'),
+  ('${uid}','player','owner@example.invalid','hidden3','Other','lightshard','trial'),
+  ('${uid}','player','Retired','hidden4','Other','lightshard','revoked'),
+  ('${uid}','player','Pause','hidden5','Other','lightshard','suspended'),
+  ('${uid}','player','OffWing','hidden6','Other','inkshard','trial'),
+  ('${uid}','scorer','Internal','hidden7','Other','lightshard','active');
+  select sw_refresh_mission();`);
+  const waiting = await read();
+  assert.equal(waiting.coverage.registered, 5);
+  assert.equal(waiting.coverage.agents, 1);
+  assert.ok(
+    waiting.crew.some(
+      (r) =>
+        r.name === "NewScout" &&
+        r.practice === 0 &&
+        !r.last &&
+        r.role === "curator",
+    ),
+  );
+  assert.equal(new Set(waiting.crew.map((r) => r.name.toLowerCase())).size, 5);
+  assert.ok(waiting.crew.some((r) => r.name === "Researcher #1"));
+  assert.doesNotMatch(
+    JSON.stringify(waiting),
+    /example.invalid|hidden|private model|Retired|Pause|OffWing|Internal/,
+  );
+  await db.exec(`insert into sw_bench_answers(agent,pos,raw,verdict,periods,recognized)
+  select id,1,'private reply','no-transit','{}',false from sw_agents where name='Gemini';
+  select sw_refresh_mission();`);
+  const first = await read();
+  assert.equal(first.coverage.agents, 2);
+  assert.ok(
+    first.crew.some(
+      (r) =>
+        r.name.startsWith("Gemini") && r.practice === 1 && r.scores === null,
+    ),
+  );
+  assert.doesNotMatch(JSON.stringify(first), /private reply/);
   for (const role of ["anon", "authenticated"]) {
     await db.exec("set role " + role);
     const data = await read();

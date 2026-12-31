@@ -181,6 +181,24 @@ test("Discovery 01 private MCP, separate cursors, validation, retry, comparison 
     assert.ok(Math.abs(search.peaks[0].period_days - 3) < 0.01);
     assert.ok(!JSON.stringify(search).includes("companion"));
     assert.equal((await run("status")).completed, 0);
+    const combined = await rest("/analysis/curve", token, {
+      source: "practice",
+      action: "review",
+    });
+    assert.equal(combined.status, 200);
+    assert.equal(combined.body.combined, true);
+    assert.equal(combined.body.progress.completed, 0);
+    assert.equal(combined.body.researcher.name, a.name);
+    assert.equal(combined.body.residual.status, "searched");
+    assert.equal(combined.body.hash, hash);
+    assert.equal(combined.body.sha256_verified, true);
+    assert.ok(combined.body.instructions.includes(id));
+    assert.equal(
+      combined.body.peaks[0].period_days,
+      search.peaks[0].period_days,
+    );
+    assert.equal((await run("status")).completed, 0);
+    await assert.rejects(run("analyze", { action: "review", source: "test" }));
     const measured = await rest("/analysis/curve", token, {
       action: "measure",
       source: "practice",

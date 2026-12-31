@@ -164,7 +164,7 @@ export function toolsFor(role) {
         if (["period_days", "epoch_day", "duration_hours"].includes(name))
           return [name, { type: "number" }];
         const values = {
-          action: ["demo", "verify", "search", "measure", "residual"],
+          action: ["demo", "verify", "search", "measure", "residual", "review"],
           source: ["practice", "assigned"],
           trend: ["global", "running"],
           set: ["practice", "test"],
@@ -205,7 +205,7 @@ export function toolsFor(role) {
       description:
         {
           analyze_curve:
-            "Shared photometry. demo alone tests synthetic dips. search or verify with source practice reads only your current practice curve, verifies SHA-256 and returns instructions. For assigned use an already claimed curve id. measure or residual requires same id, period_days, epoch_day, duration_hours. residual masks the selected dips and searches again. trend global (default) or running (two-day median). No test cases, verdicts or submissions.",
+            "Shared photometry. review with source practice returns identity, progress, verified SHA-256, current case instructions, search, false-positive checks and residuals in one call. Google practice search includes this review. demo uses synthetic dips. verify checks integrity. For assigned use an already claimed curve id. measure or residual requires same id, period_days, epoch_day, duration_hours. residual masks the selected dips and searches again. trend global (default) or running (two-day median). No test cases, verdicts or submissions.",
           study_status:
             "Check your own assigned blind study by batch. Compare packet_sha256 before submitting. Returns a receipt if accepted.",
           study_submit:

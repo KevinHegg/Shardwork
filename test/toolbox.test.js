@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { toolbox, analyze } from "../supabase/functions/_shared/toolbox.js";
+import {
+  toolbox,
+  analyze,
+  reviewCurve,
+} from "../supabase/functions/_shared/toolbox.js";
 import { digest } from "../supabase/functions/_shared/core.js";
 const agent = {
   id: crypto.randomUUID(),
@@ -48,6 +52,28 @@ test("Masked residual search recovers the second period without mutating data", 
     JSON.stringify(b.peaks[0]),
   );
   assert.equal(a.points, 1700);
+});
+test("One review returns the same measurements as both passes and catches harmonics without selecting a verdict", () => {
+  const r = reviewCurve(pair);
+  assert.equal(r.residual.status, "searched");
+  assert.ok(Math.abs(r.peaks[0].period_days - 3.25) < 0.01);
+  assert.ok(Math.abs(r.residual.peaks[0].period_days - 7.63) < 0.035);
+  assert.equal(r.residual.masked_fit.period_days, r.peaks[0].period_days);
+  assert.equal(r.residual.points + r.residual.masked_points, r.points);
+  assert.equal(r.alternate_trend.trend, "running");
+  assert.equal(r.alternate_trend.period_days, r.peaks[0].period_days);
+  assert.ok(
+    r.peaks[0].odd &&
+      r.peaks[0].even &&
+      r.peaks[0].half_phase &&
+      r.peaks[0].third_phases,
+  );
+  assert.ok(r.residual.peaks[0].half_phase);
+  assert.equal(r.verdict, undefined);
+  assert.equal(
+    reviewCurve(series(500).replace(/,-?\d+\n/g, ",0\n")).residual.status,
+    "no_primary",
+  );
 });
 test("Fixed windows expose alternate eclipses, secondary dips, missing events and flat data", () => {
   const data = series(1100, (t) =>

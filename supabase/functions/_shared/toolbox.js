@@ -1,7 +1,7 @@
 // Bounded, deterministic photometry. No supplied code, target lookup or answer keys.
 import { check, digest } from "./core.js";
 import { db, rpc } from "./server.js";
-import { readPrompt } from "./benchmark.js";
+import { progress, readPrompt } from "./benchmark.js";
 import { blindBLS, median } from "./curves.js";
 
 const engine = "Shardwork shared BLS 1.0";
@@ -237,6 +237,58 @@ export function analyze(data, a) {
   });
   return result;
 }
+// Reuse both existing fits on one verified snapshot. Only the researcher
+// decides which peaks deserve a transit classification.
+export function reviewCurve(data, trend = "global") {
+  const primary = analyze(data, { action: "search", trend });
+  const best = primary.peaks[0];
+  if (!best)
+    return { ...primary, residual: { status: "no_primary", peaks: [] } };
+  const { period_days, epoch_day, duration_hours } = best;
+  const timing = { period_days, epoch_day, duration_hours };
+  // Compare fixed timing across baselines without optimizing a second time.
+  const alternate = trend === "global" ? "running" : "global";
+  const rows = parseRows(data);
+  const filtered = clean(rows, alternate);
+  const alt = measure(filtered, timing, mad(filtered.map((r) => r[1])), false);
+  const result = { ...primary, alternate_trend: { trend: alternate, ...alt } };
+  let second;
+  try {
+    second = analyze(data, { action: "residual", trend, ...timing });
+  } catch (error) {
+    if (error.message !== "Too few residual observations") throw error;
+    return {
+      ...result,
+      residual: { status: "insufficient_data", masked_fit: timing, peaks: [] },
+    };
+  }
+  const {
+    masked_points,
+    mask_width_factor,
+    points,
+    scatter_ppm,
+    period_range_days,
+    peaks,
+  } = second;
+  // Preserve the detailed follow-up, but avoid duplicating instructions,
+  // caveats and long samples of individual events in limited clients.
+  result.residual = {
+    status: "searched",
+    masked_fit: timing,
+    masked_points,
+    mask_width_factor,
+    points,
+    scatter_ppm,
+    period_range_days,
+    peaks: peaks
+      .slice(0, 3)
+      .map(({ first_events, event_sample_columns, ...peak }) => ({
+        ...peak,
+        period_ratio_to_primary: round(peak.period_days / period_days, 5),
+      })),
+  };
+  return result;
+}
 function synthetic() {
   return (
     Array.from({ length: 650 }, (_, i) => {
@@ -295,7 +347,9 @@ export async function toolbox(agent, a) {
     "Lightshard registration required",
   );
   check(
-    ["demo", "verify", "search", "measure", "residual"].includes(a.action),
+    ["demo", "verify", "search", "measure", "residual", "review"].includes(
+      a.action,
+    ),
     "Choose an analysis action",
   );
   const demo = a.action === "demo";
@@ -304,7 +358,13 @@ export async function toolbox(agent, a) {
     fitting || columns.every((k) => !Object.hasOwn(a, k)),
     "Provide timing only for measure or residual",
   );
-  let id, hash, data, instructions, source;
+  // Previously connected Gemini clients can have the old action enum cached.
+  const combined =
+    a.action === "review" ||
+    (agent.family === "Google" &&
+      a.source === "practice" &&
+      a.action === "search");
+  let id, hash, data, instructions, source, practice;
   if (demo) {
     check(
       a.source === undefined && a.id === undefined && a.trend === undefined,
@@ -324,10 +384,12 @@ export async function toolbox(agent, a) {
       state.done >= 0 && state.done < 200 && state.item,
       "Only current practice cases are supported. Stop before test.",
     );
+    practice = progress(state);
     const item = state.item;
     check(
       a.id === item.id ||
-        (a.id === undefined && ["verify", "search"].includes(a.action)),
+        (a.id === undefined &&
+          ["verify", "search", "review"].includes(a.action)),
       "Case changed or missing ID. Check benchmark status",
     );
     const prompt = await readPrompt(item, state.done % 50);
@@ -337,7 +399,7 @@ export async function toolbox(agent, a) {
     id = item.id;
     hash = item.hash;
     check(data.endsWith("\n"), "Missing final newline");
-    if (!a.id || a.action === "verify")
+    if (combined || !a.id || a.action === "verify")
       instructions = prompt.slice(0, split).trim();
     source = "practice";
   } else {
@@ -349,7 +411,9 @@ export async function toolbox(agent, a) {
     typeof data === "string" && hash === (await digest(data)),
     "SHA-256 mismatch",
   );
-  const result = analyze(data, demo ? { action: "search" } : a);
+  const result = combined
+    ? reviewCurve(data, a.trend)
+    : analyze(data, demo ? { action: "search" } : a);
   const report = {
     engine,
     source,
@@ -361,6 +425,17 @@ export async function toolbox(agent, a) {
     model: agent.model,
     ...result,
   };
+  if (combined) {
+    report.combined = true;
+    report.researcher = {
+      name: agent.name,
+      family: agent.family,
+      role: agent.role,
+      status: agent.status,
+      wing: agent.wing,
+    };
+    if (practice) report.progress = practice;
+  }
   if (instructions) report.instructions = instructions;
   if (demo) {
     report.injected_period_days = 3.25;

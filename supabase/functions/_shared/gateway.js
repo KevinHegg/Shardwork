@@ -19,7 +19,7 @@ import {
 import { roles, version, toolsFor, dispatch } from "./moderate.js";
 const who = "whoami.v1";
 const modernVersion = "2026-07-28";
-const serverInfo = { name: "shardwork", version: "1.8.0" };
+const serverInfo = { name: "shardwork", version: "1.9.0" };
 const privateList = { ttlMs: 0, cacheScope: "private" };
 const alias = (t) =>
   t.name === who
@@ -487,6 +487,14 @@ export async function handler(req) {
           source: payload.source,
           trend: payload.trend,
           shared: true,
+          ...(payload.combined
+            ? {
+                combined: true,
+                residual: payload.residual.status,
+                masked_fit: payload.residual.masked_fit ?? null,
+                alternate_trend: payload.alternate_trend?.trend ?? null,
+              }
+            : {}),
           ...(payload.measurement || payload.masked_fit
             ? {
                 period_days: args.period_days,

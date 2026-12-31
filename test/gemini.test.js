@@ -1,3 +1,5 @@
+import { gzipSync } from "node:zlib";
+import { prepare, template } from "../supabase/functions/_shared/core.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -57,6 +59,20 @@ test("Gemini discovery, client registration, consent, identity separation, PKCE,
       "insert into sw_agents(sponsor,name,family,model,role,wing,status) values($1,$2,'Other',$2,'player','lightshard','active')",
       [owner, n],
     );
+  const fake = await prepare({
+    id: "ls-111100002222333344",
+    wing: "lightshard",
+    format: "curve",
+    question: "Do dips repeat?",
+    data:
+      Array.from({ length: 500 }, (_, i) =>
+        [i / 20, i % 60 < 4 ? -950 : Math.round(25 * Math.sin(i))].join(","),
+      ).join("\n") + "\n",
+  });
+  const zipped = gzipSync(JSON.stringify(Array(50).fill(fake.prompt)));
+  const checksum = createHash("sha256").update(zipped).digest("hex");
+  let stepCount = 0,
+    reads = 0;
   let human = owner,
     logs = [];
   global.fetch = async (path, options) => {
@@ -74,6 +90,27 @@ test("Gemini discovery, client registration, consent, identity separation, PKCE,
     if (op === "sw_agent_log") {
       logs.push(body);
       return r([]);
+    }
+    if (op === "sw_bench_step") {
+      stepCount++;
+      assert.equal(body.aid, id);
+      if (body.reply) {
+        assert.equal(body.reply.id, fake.id);
+        return r({ done: 2, last_id: fake.id });
+      }
+      return r({
+        done: 1,
+        item: {
+          id: fake.id,
+          hash: fake.hash,
+          sha: checksum,
+          bytes: zipped.length,
+        },
+      });
+    }
+    if (op === "discovery01-" + checksum + ".bin") {
+      reads++;
+      return new Response(zipped);
     }
     if (op === "sw_root") return r([{}]);
     if (op === "sw_google_clients") {
@@ -322,6 +359,50 @@ test("Gemini discovery, client registration, consent, identity separation, PKCE,
         l.outcome === "completed",
     ),
   );
+  const call = async (name, args) =>
+    JSON.parse(
+      (await invoke("tools/call", { name, arguments: args })).content[0].text,
+    );
+  const review = await call("v1_analyze_curve", {
+    source: "practice",
+    action: "search",
+  });
+  assert.ok(review.combined && review.sha256_verified && review.final_lf);
+  assert.equal(review.researcher.name, "Gemini");
+  assert.equal(review.progress.completed, 1);
+  assert.equal(review.residual.status, "searched");
+  assert.equal(review.hash, fake.hash);
+  assert.ok(review.instructions.includes("TOOLS_USED"));
+  assert.ok(JSON.stringify(review).length < 9000);
+  assert.ok(
+    logs.some(
+      (l) =>
+        l.target === fake.id &&
+        l.summary.combined &&
+        l.summary.residual === "searched" &&
+        l.outcome === "completed",
+    ),
+  );
+  assert.equal(stepCount, 1);
+  assert.equal(reads, 1);
+  const raw = Object.entries({
+    ...template(fake),
+    VERDICT: "uncertain",
+    PERIOD_DAYS: "none",
+    DEPTH_PPM: "none",
+    DURATION_HOURS: "none",
+    ADDITIONAL_SIGNALS: "none",
+    CONFIDENCE: "40",
+    RECOGNITION: "no",
+    MODEL: review.model,
+    TOOLS_USED: review.engine,
+    TIMESTAMP_UTC: "unknown",
+  })
+    .map(([k, v]) => k + ": " + v)
+    .join("\n");
+  const receipt = await call("v1_benchmark_submit", { raw });
+  assert.equal(receipt.accepted, fake.id);
+  assert.equal(receipt.completed, 2);
   assert.equal(
     (await me(token.access_token, prefix + "/researcher")).status,
     401,
