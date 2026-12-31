@@ -96,6 +96,65 @@ export function evaluate(groups) {
     mean(d.filter((_, i) => i !== d.indexOf(Math.max(...d)))) > 0;
   return { state: repeat ? "review" : "not reproduced", stats };
 }
+// Limit each request to two concurrent downloads. A retry only fetches
+// missing quarters, and never changes the prediction after seeing new data.
+export async function holdout(
+  first,
+  kic,
+  origin,
+  end,
+  predicted,
+  masks,
+  saved,
+  load = fits,
+) {
+  const quarters = Array.from(
+    { length: Math.min(4, 17 - first) },
+    (_, i) => first + i,
+  );
+  const key = JSON.stringify([String(kic), origin, end, predicted, masks]);
+  const files = saved?.key === key ? saved.parts : {};
+  const todo = quarters.filter((q) => !files[q]);
+  let error;
+  for (let i = 0; i < todo.length; i += 2) {
+    await Promise.all(
+      todo.slice(i, i + 2).map(async (q) => {
+        try {
+          const r = await load(
+            { source: "Kepler", id: String(+kic) },
+            { quarter: q },
+          );
+          files[q] = {
+            start: r.start,
+            end: r.end,
+            sha256: r.sha256,
+            depths: measure(r.rows, origin, predicted, masks),
+          };
+        } catch (e) {
+          if (e.httpStatus === 404) files[q] = { missing: true };
+          else if (!error || e.retry_after) error = e;
+        }
+      }),
+    );
+    if (error?.retry_after) break;
+  }
+  if (error) return { error, checkpoint: { key, parts: files } };
+  const groups = [],
+    used = [],
+    missing = [];
+  let previous = end ?? origin + 90;
+  for (const q of quarters) {
+    const f = files[q];
+    if (f.missing || f.start <= previous) {
+      missing.push(q);
+      continue;
+    }
+    previous = f.end;
+    groups.push(f.depths);
+    used.push({ quarter: q, sha256: f.sha256 });
+  }
+  return { groups, files: used, missing };
+}
 export async function investigate() {
   const j = await rpc("claim_signal");
   if (!j) return { idle: true };
@@ -154,32 +213,26 @@ export async function investigate() {
     }
     if (!predicted || predicted[2] / 24 > predicted[0] * 0.3)
       return save("insufficient", { note: "No reliable original prediction" });
-    const groups = [],
-      files = [],
-      missing = [];
-    // Fix the holdout before inspecting flux. Never refit or search these quarters.
-    for (let q = first; q <= Math.min(16, first + 3); q++) {
-      let result;
-      try {
-        result = await fits(
-          { source: "Kepler", id: String(+kic) },
-          { quarter: q },
-        );
-      } catch (e) {
-        if (e.httpStatus === 404) {
-          missing.push(q);
-          continue;
-        }
-        throw e;
-      }
-      if (result.start <= (end ?? origin + 90)) {
-        missing.push(q);
-        continue;
-      }
-      end = result.end;
-      groups.push(measure(result.rows, origin, predicted, masks));
-      files.push({ quarter: q, sha256: result.sha256 });
-    }
+    const { groups, files, missing, error, checkpoint } = await holdout(
+      first,
+      kic,
+      origin,
+      end,
+      predicted,
+      masks,
+      j.report?.files,
+    );
+    if (error)
+      return save(
+        j.tries >= 4 ? "unavailable" : "queued",
+        {
+          note: "Waiting for missing Kepler observations",
+          http: error.httpStatus || null,
+          files: checkpoint,
+          quarters_saved: Object.keys(checkpoint.parts).length,
+        },
+        Math.max(error.retry_after || 0, 90 * 2 ** j.tries),
+      );
     const { state, stats } = evaluate(groups);
     return save(state, {
       ...stats,

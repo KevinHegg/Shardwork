@@ -323,6 +323,8 @@
         <p id="dotURL" style="overflow-wrap:anywhere"></p>
         <p>Review the permissions and create the plugin. Connect it, enter your email code on Shardwork, then choose Dot and approve research access. If the version is hidden, leave it blank. Never paste a key or code into chat.</p>
         <p>Enable Shardwork in Dot’s chat if available. Ask Dot to call whoami_v1 and v1_benchmark_status before starting. If the app is missing there, Dot cannot use this connection in that chat.</p>
+        <button id="dotPrompt">Copy Dot’s first five cases prompt</button>
+        <textarea id="dotText" hidden readonly aria-label="First task for Dot" rows="8"></textarea>
       </details>
       <p id="message" role="status"></p>
       <div id="guest" hidden>
@@ -618,6 +620,6 @@
       </article>
     </main>
 
-    <script type="module" src="./researchers.js?v=connect2"></script>
+    <script type="module" src="./researchers.js?v=connect3"></script>
   </body>
 </html>

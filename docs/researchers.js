@@ -20,6 +20,25 @@ $("dotCopy").onclick = async () => {
     $("dotCopy").textContent = "Select the URL below to copy";
   }
 };
+$("dotPrompt").onclick = async () => {
+  const prompt = benchmarkPrompt("Dot")
+    .replaceAll("whoami.v1", "whoami_v1")
+    .replaceAll("benchmark.status.v1", "v1_benchmark_status")
+    .replaceAll("benchmark.grab.v1", "v1_benchmark_grab")
+    .replaceAll("benchmark.submit.v1", "v1_benchmark_submit")
+    .replace(
+      "Stop if the role or registered model does not match.",
+      "Use the exact registered label. If the version is undisclosed, say so and never guess. Stop on a different identity or role.",
+    );
+  try {
+    await copyText(prompt);
+    $("dotPrompt").textContent = "First task copied";
+  } catch {
+    $("dotText").value = prompt;
+    $("dotText").hidden = false;
+    $("dotText").select();
+  }
+};
 if (location.hash === "#dot") $("dot").open = true;
 sky();
 window.addEventListener("resize", sky);

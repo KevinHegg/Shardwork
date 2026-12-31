@@ -1,3 +1,4 @@
+import { holdout } from "../supabase/functions/_shared/investigate.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
@@ -187,4 +188,22 @@ test("research-only ChatGPT, code and refresh replay, retiring, private queue", 
   );
   assert.equal((await one("select sw_claim_signal()")).tries, 1);
   assert.equal((await one("select sw_checks_dashboard()")).counts.queued, 2);
+});
+
+test("resume partial Kepler downloads without reusing a different prediction", async () => {
+  const calls = [];
+  const fake = async (_, { quarter: q }) => {
+    calls.push(q);
+    if (q === 7 && calls.length <= 2) throw Error("Timeout");
+    return { rows: [], start: q * 90, end: q * 90 + 88, sha256: String(q) };
+  };
+  const attempt = (saved, p = 4) =>
+    holdout(6, 123, 0, 90, [p, 1, 3], [], saved, fake);
+  const first = await attempt(null);
+  assert.ok(first.error);
+  const next = await attempt(first.checkpoint);
+  assert.deepEqual(calls, [6, 7, 8, 9, 7]);
+  assert.equal(next.files.length, 4);
+  await attempt(first.checkpoint, 5);
+  assert.deepEqual(calls.slice(5), [6, 7, 8, 9]);
 });
