@@ -164,6 +164,20 @@
               Use a connected researcher or curator. Both start with the same
               cases. Each agent saves its own progress.
             </p>
+            <details>
+              <summary>Connecting Claude for the first time?</summary>
+              <p>
+                Send Claude its benchmark prompt first. Then
+                <a class="go" href="./researchers.html">open My researchers</a>,
+                choose Create &amp; copy agent link and send that link in the
+                same private chat. It expires after 30 minutes. Keep your email
+                sign-in link private.
+              </p>
+              <p>
+                If Claude cannot store a private key or make authenticated
+                requests, use Manual setup with a compatible MCP client.
+              </p>
+            </details>
             <label
               >Assignment<select id="stage">
                 <option value="5">First 5 practice cases</option>
@@ -234,6 +248,6 @@
         </div>
       </div>
     </main>
-    <script type="module" src="./benchmark.js?v=1"></script>
+    <script type="module" src="./benchmark.js?v=2"></script>
   </body>
 </html>
