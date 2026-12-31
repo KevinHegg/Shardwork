@@ -19,7 +19,7 @@ import {
 import { roles, version, toolsFor, dispatch } from "./moderate.js";
 const who = "whoami.v1";
 const modernVersion = "2026-07-28";
-const serverInfo = { name: "shardwork", version: "1.9.0" };
+const serverInfo = { name: "shardwork", version: "1.10.0" };
 const privateList = { ttlMs: 0, cacheScope: "private" };
 const alias = (t) =>
   t.name === who
@@ -28,6 +28,7 @@ const alias = (t) =>
 const available = (role, agent) => [
   ...toolsFor(role).filter(
     (t) =>
+      (!t.name.startsWith("dispatch_") || agent.wing === "lightshard") &&
       (!t.name.startsWith("study.") ||
         (agent.status === "active" && agent.wing === "lightshard")) &&
       (!t.name.startsWith("peer.") || canReview(agent)) &&
@@ -303,7 +304,7 @@ export async function handler(req) {
     const analysisCall =
       call &&
       ["analyze_curve", "analyze_curve.v1", "v1_analyze_curve"].includes(tool);
-    if (analysisCall) {
+    if (analysisCall || tool.includes("dispatch")) {
       reason = "";
       target = "";
     }

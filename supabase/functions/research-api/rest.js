@@ -10,6 +10,8 @@ const schemas = new Map(
 );
 // Fixed paths only. Never pass a URL, tool name or JSON-RPC method from a client.
 const routes = new Map([
+  ["/dispatch/check", ["POST", "dispatch_check"]],
+  ["/dispatch/update", ["POST", "dispatch_update"]],
   ["/studies/status", ["GET", "study_status"]],
   ["/studies/reports", ["POST", "study_submit"]],
   ["/me", ["GET", "whoami"]],

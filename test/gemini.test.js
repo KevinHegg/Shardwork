@@ -146,6 +146,7 @@ test("Gemini discovery, client registration, consent, identity separation, PKCE,
     }
     if (
       [
+        "sw_dispatch_step",
         "sw_google_consent",
         "sw_google_connected",
         "sw_google_exchange",
@@ -341,6 +342,12 @@ test("Gemini discovery, client registration, consent, identity separation, PKCE,
         )
       ).json()
     ).result;
+  assert.ok(profile.tools.includes("v1_dispatch_check"));
+  const poll = await invoke("tools/call", {
+    name: "v1_dispatch_check",
+    arguments: {},
+  });
+  assert.equal(JSON.parse(poll.content[0].text).status, "idle");
   const tool = (await invoke("tools/list")).tools.find(
     (t) => t.name === "v1_analyze_curve",
   );

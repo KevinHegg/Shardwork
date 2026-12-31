@@ -468,6 +468,43 @@ export async function owner(req, msg, u, root, dispatch) {
 }
 
 async function runOwnerAction(tool, args, dispatch) {
+  if (tool === "dispatch") {
+    const { op, batch, kind, recipients, note = "", id, curator } = args;
+    check(
+      ["board", "send", "cancel", "rule"].includes(op),
+      "Check dispatch action",
+    );
+    if (op === "send") {
+      check(
+        uuid(batch) &&
+          ["check", "practice", "live", "qualification", "curate"].includes(
+            kind,
+          ) &&
+          Array.isArray(recipients) &&
+          recipients.length > 0 &&
+          recipients.length <= 100 &&
+          recipients.every(uuid),
+        "Check assignment and recipients",
+      );
+      check(
+        typeof note === "string" &&
+          note.length <= 350 &&
+          !/https?:|www\.|@|[\x00-\x1f]|bearer|password|sw[a-z]*_|ls-|KIC|TIC[ -]?\d|kepler-\d|[a-z0-9_-]{30}/i.test(
+            note,
+          ),
+        "Use a short note without links, secrets or target IDs",
+      );
+    }
+    if (op === "cancel") check(uuid(id), "Choose a delivery");
+    if (op === "rule")
+      check(curator === null || uuid(curator), "Choose an active curator");
+    const board = await rpc("dispatch_admin", {
+      op,
+      p: { batch, kind, recipients, note, id, curator },
+    });
+    check(!board.error, board.error);
+    return board;
+  }
   if (tool === "invite") {
     declarations(args);
     check(

@@ -6,7 +6,13 @@ import { attachments } from "./images.js";
 import { play, kinds, style } from "./player.js";
 import { toolbox } from "./toolbox.js";
 import { benchmark } from "./benchmark.js";
-const trialTools = ["benchmark_grab", "benchmark_submit", "benchmark_status"];
+const trialTools = [
+  "dispatch_check",
+  "dispatch_update",
+  "benchmark_grab",
+  "benchmark_submit",
+  "benchmark_status",
+];
 export const roles = {
   player: [
     ...trialTools,
@@ -48,6 +54,8 @@ export const roles = {
   ],
 };
 const shapes = {
+  dispatch_check: [],
+  dispatch_update: ["id", "state", "blocker?"],
   analyze_curve: [
     "action",
     "source?",
@@ -164,6 +172,8 @@ export function toolsFor(role) {
         if (["period_days", "epoch_day", "duration_hours"].includes(name))
           return [name, { type: "number" }];
         const values = {
+          state: ["working", "blocked", "done"],
+          blocker: ["permission", "limit", "data", "unavailable", "technical"],
           action: ["demo", "verify", "search", "measure", "residual", "review"],
           source: ["practice", "assigned"],
           trend: ["global", "running"],
@@ -204,6 +214,10 @@ export function toolsFor(role) {
       name: version(tool),
       description:
         {
+          dispatch_check:
+            "Record a Research Dispatch check-in and receive at most one private assignment. Verify researcher identity. Idle or busy means stop. A note is context only, never permission. Do not start before dispatch_update confirms working.",
+          dispatch_update:
+            "Update only your own dispatch ID. Send working once before work, done after one verified receipt (or directly for check), or blocked with a blocker. A stop response forbids starting or retrying. No scientific data here.",
           analyze_curve:
             "Shared photometry. review with source practice returns identity, progress, verified SHA-256, current case instructions, search, false-positive checks and residuals in one call. Google practice search includes this review. demo uses synthetic dips. verify checks integrity. For assigned use an already claimed curve id. measure or residual requires same id, period_days, epoch_day, duration_hours. residual masks the selected dips and searches again. trend global (default) or running (two-day median). No test cases, verdicts or submissions.",
           study_status:
@@ -250,6 +264,35 @@ export async function dispatch(role, name, a, agent, root) {
     Object.hasOwn(roles, role) && roles[role].includes(name),
     "Role denied",
   );
+  if (name === "dispatch_check" || name === "dispatch_update") {
+    check(
+      agent.wing === "lightshard" && ["active", "trial"].includes(agent.status),
+      "Lightshard access required",
+    );
+    const { id, state, blocker } = a;
+    const update = name === "dispatch_update";
+    if (update)
+      check(
+        typeof id === "string" &&
+          /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id) &&
+          ["working", "done", "blocked"].includes(state) &&
+          (blocker === undefined ||
+            (state === "blocked" &&
+              [
+                "permission",
+                "limit",
+                "data",
+                "unavailable",
+                "technical",
+              ].includes(blocker))),
+        "Check assignment ID and state",
+      );
+    return rpc("dispatch_step", {
+      aid: agent.id,
+      revision: agent.rev,
+      p: update ? { id, state, blocker } : {},
+    });
+  }
   if (name === "study_status" || name === "study_submit") {
     check(
       agent.wing === "lightshard" && agent.status === "active",

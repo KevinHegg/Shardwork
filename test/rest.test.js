@@ -33,6 +33,12 @@ test("REST contract, restricted dispatch, error status and credential boundaries
     requests++;
     if (url.includes("/sw_root?")) return Response.json([root]);
     if (url.includes("/sw_agents?")) return Response.json([agent]);
+    if (url.endsWith("/sw_dispatch_step")) {
+      const data = JSON.parse(options.body);
+      assert.equal(data.aid, agent.id);
+      assert.equal(data.revision, 1);
+      return Response.json({ status: data.p.state || "idle" });
+    }
     if (url.endsWith("/sw_limit")) return Response.json(limit);
     if (url.endsWith("/sw_agent_log")) {
       logs.push(JSON.parse(options.body));
@@ -42,7 +48,7 @@ test("REST contract, restricted dispatch, error status and credential boundaries
   };
   const schema = (await call("/openapi.json")).body;
   assert.equal(schema.openapi, "3.1.0");
-  assert.equal(Object.keys(schema.paths).length, 22);
+  assert.equal(Object.keys(schema.paths).length, 24);
   for (const [path, def] of Object.entries(schema.paths)) {
     const [method, op] = Object.entries(def)[0];
     if (op.security.length)
@@ -124,6 +130,21 @@ test("REST contract, restricted dispatch, error status and credential boundaries
   assert.equal(me.headers.get("cache-control"), "no-store");
   assert.equal(me.body.agent, agent.id);
   assert.ok(me.body.endpoints.includes("GET /me"));
+  assert.ok(me.body.endpoints.includes("POST /dispatch/check"));
+  assert.equal((await call("/dispatch/check", token, {})).body.status, "idle");
+  assert.equal(
+    (await call("/dispatch/check", token, { aid: agent.id })).status,
+    400,
+  );
+  assert.equal(
+    (
+      await call("/dispatch/update", token, {
+        state: "working",
+        id: crypto.randomUUID(),
+      })
+    ).body.status,
+    "working",
+  );
   assert.ok(!me.body.endpoints.some((e) => /curation|reviews/.test(e)));
   assert.ok(me.body.endpoints.includes("POST /analysis/curve"));
   assert.equal(
