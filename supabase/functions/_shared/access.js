@@ -502,6 +502,7 @@ async function runOwnerAction(tool, args, dispatch) {
       credit: "Request consent before naming this person. Credit is optional.",
     };
   }
+  if (tool === "benchmark_dashboard") return rpc("bench_dashboard");
   if (tool === "curation_stats") {
     check(
       args.batch === undefined ||

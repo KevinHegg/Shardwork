@@ -4,8 +4,11 @@ import { listCandidates, generate, batchLabel } from "./generate.js";
 import { db, rpc } from "./server.js";
 import { attachments } from "./images.js";
 import { play, kinds, style } from "./player.js";
+import { benchmark } from "./benchmark.js";
+const trialTools = ["benchmark_grab", "benchmark_submit", "benchmark_status"];
 export const roles = {
   player: [
+    ...trialTools,
     "grab_shard",
     "execute_shard",
     "my_standing",
@@ -13,6 +16,7 @@ export const roles = {
     "peer_submit",
   ],
   curator: [
+    ...trialTools,
     "generate_shard",
     "list_candidates",
     "curator_status",
@@ -37,6 +41,9 @@ export const roles = {
   ],
 };
 const shapes = {
+  benchmark_grab: ["set", "part?"],
+  benchmark_submit: ["raw"],
+  benchmark_status: [],
   generate_shard: [
     "wing",
     "type",
@@ -64,6 +71,9 @@ const shapes = {
 };
 export const version = (name) =>
   ({
+    benchmark_grab: "benchmark.grab.v1",
+    benchmark_submit: "benchmark.submit.v1",
+    benchmark_status: "benchmark.status.v1",
     generate_shard: "shard.generate.v1",
     grab_shard: "shard.grab.v1",
     peer_grab: "peer.grab.v1",
@@ -132,6 +142,8 @@ export function toolsFor(role) {
             },
           ];
         const values = {
+          set: ["practice", "test"],
+          part: ["1", "2", "3", "4"],
           archive: ["Kepler", "TESS", "DASCH", "ZTF", "Gaia"],
           decision: ["support", "uncertain", "challenge"],
           difficulty: ["easy", "moderate", "hard"],
@@ -163,6 +175,12 @@ export function toolsFor(role) {
       name: version(tool),
       description:
         {
+          benchmark_grab:
+            "Read your next blind Discovery 01 case. Set practice or test explicitly. Repeats until submitted. If truncated, request string parts 1 to 4 and concatenate fragments exactly.",
+          benchmark_submit:
+            "Record only the complete raw reply for your current benchmark case. Use the registered MODEL. ADDITIONAL_SIGNALS takes one decimal period or none. Independent of live research.",
+          benchmark_status:
+            "Check Discovery 01 progress, last saved ID and next panel without exposing answers.",
           peer_grab:
             "After closing, claim one independent review for one hour. Check the numbers using only the supplied observations. If unavailable, stop.",
           peer_submit:
@@ -197,6 +215,7 @@ export async function dispatch(role, name, a, agent, root) {
     Object.hasOwn(roles, role) && roles[role].includes(name),
     "Role denied",
   );
+  if (trialTools.includes(name)) return benchmark(agent, name, a);
   if (role === "player") return play(agent, name, a, root);
   if (name === "score_resolvability") return resolvability(a.features);
   if (name === "list_candidates") return listCandidates(a);

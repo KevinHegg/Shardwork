@@ -372,7 +372,8 @@ async function show(data) {
     ? "Save these eight recovery codes offline now. They appear only once. Then set up an authenticator under Authenticator and recovery."
     : "Keep this on your device. Never paste credentials into a conversation.";
   const pre = document.querySelector("pre");
-  if (data.breakdown && data.recent) curationView(data, pre);
+  if (data.results && data.blocks !== undefined) benchmarkView(data, pre);
+  else if (data.breakdown && data.recent) curationView(data, pre);
   else if (data.drafts && data.portfolio)
     queueView(
       data,
@@ -614,6 +615,90 @@ bind("refresh", () => access("refresh", { id: $("agent").value.trim() }));
 bind("redeem", () =>
   access("redeem_invite", { ...declared(), invite: $("invite").value.trim() }),
 );
+bind("benchmarks", () => admin("benchmark_dashboard"));
+function benchmarkView(data, pre) {
+  const root = $("credentialActions");
+  $("out").querySelector("h2").textContent = "Discovery 01 · Benchmark";
+  $("out").querySelector("p").textContent =
+    "Private · " +
+    data.cases.toLocaleString() +
+    " cases · Updated " +
+    new Date().toLocaleTimeString();
+  pre.textContent = "";
+  actionButton("Refresh benchmark", () =>
+    run(() => admin("benchmark_dashboard")),
+  );
+  const add = (parent, tag, text, cls) => {
+    const e = document.createElement(tag);
+    e.textContent = text;
+    if (cls) e.className = cls;
+    parent.append(e);
+    return e;
+  };
+  const go = add(root, "a", "Copy Claude or Muse prompts →");
+  go.href = "./benchmark.html";
+  go.style.color = "var(--mint)";
+  go.style.display = "block";
+  if (!data.results.length)
+    add(
+      root,
+      "p",
+      "No replies yet. Start both agents with the first five practice cases.",
+    );
+  else
+    add(
+      root,
+      "small",
+      "Each comparison uses only this agent’s cases. Recognized examples are excluded. Fewer false alarms and extra claims are better.",
+    );
+  const pct = (n, d) =>
+    d ? n + " / " + d + " (" + ((100 * n) / d).toFixed(1) + "%)" : "—";
+  for (const x of data.results.filter((a) => a.method === "agent")) {
+    const d = data.results.find(
+      (a) =>
+        a.method === "detector" && a.agent === x.agent && a.split === x.split,
+    );
+    const row = add(root, "div", "", "runRow");
+    add(row, "strong", x.name + " · " + x.model);
+    add(
+      row,
+      "span",
+      (x.split === "test" ? "Test" : "Practice") +
+        " · " +
+        x.submitted +
+        " / " +
+        (x.split === "test" ? 800 : 200) +
+        " submitted",
+    );
+    add(
+      row,
+      "small",
+      x.excluded +
+        " recognized · " +
+        x.uncertain +
+        " uncertain · " +
+        new Date(x.updated).toLocaleString(),
+    );
+    for (const [label, a] of [
+      ["Agent", x],
+      ["25-day detector", d],
+    ]) {
+      add(row, "h3", label);
+      add(row, "span", "Periods recovered  " + pct(a.recovered, a.truth));
+      add(row, "span", "False alarms  " + pct(a.alarms, a.negatives));
+      add(
+        row,
+        "small",
+        "Companions " +
+          pct(a.companions, a.pairs) +
+          " · Both planets " +
+          a.both_found +
+          " · Unmatched claims " +
+          a.extra,
+      );
+    }
+  }
+}
 bind("agentStatus", () => admin("agent_status"));
 bind("peerQueue", async () => {
   const d = await admin("peer_queue");
@@ -1071,7 +1156,7 @@ try {
     $("login").hidden = false;
     $("status").textContent = "Sign in to continue";
     enableFaceID($("faceID"), $("faceNote"), () => {
-      location.replace("./agents.html?owner=1&v=science3");
+      location.replace("./agents.html?owner=1&v=bench1");
     });
   }
 }

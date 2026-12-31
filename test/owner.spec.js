@@ -62,6 +62,30 @@ for (const legacy of [true, false])
       }
       globalThis.fetch = async (path, opts) => {
         const row = opts.body && JSON.parse(opts.body);
+        if (path.endsWith("/rpc/sw_bench_dashboard"))
+          return Response.json({
+            blocks: 20,
+            cases: 1000,
+            results: ["agent", "detector"].map((method) => ({
+              method,
+              agent: "abc",
+              name: "Finch",
+              model: "Muse",
+              split: "practice",
+              updated: "2026-12-30T18:00:00Z",
+              truth: 4,
+              recovered: 2,
+              negatives: 3,
+              alarms: 1,
+              submitted: 5,
+              uncertain: 1,
+              excluded: 0,
+              pairs: 1,
+              both_found: 0,
+              extra: 1,
+              companions: 1,
+            })),
+          });
         if (path.endsWith("/rpc/sw_curation_stats")) {
           const stats = {
             attempted: 10,
@@ -540,6 +564,15 @@ for (const legacy of [true, false])
         await reopened.locator("#addCurator").click();
         await expect(reopened.locator("#out h2")).toHaveText("Finch is active");
         expect(activations).toBe(before + 1);
+        await reopened.locator("#benchmarks").click();
+        await expect(reopened.locator("#out")).toContainText(
+          "Practice · 5 / 200 submitted",
+        );
+        await expect(reopened.locator("#out")).toContainText("25-day detector");
+        await expect(reopened.locator("#out")).toContainText("2 / 4 (50.0%)");
+        expect(
+          await reopened.evaluate(() => document.documentElement.scrollWidth),
+        ).toBe(390);
         await reopened.locator("#curations").click();
         await expect(reopened.locator("#out h2")).toHaveText(
           "Curator dashboard",

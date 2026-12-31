@@ -1,3 +1,4 @@
+import { publicBenchmark } from "./benchmark.js";
 import { check } from "./core.js";
 import { db, read, response, rpc } from "./server.js";
 import {
@@ -16,7 +17,9 @@ import { roles, version, toolsFor, dispatch } from "./moderate.js";
 const who = "whoami.v1";
 const available = (role, agent) => [
   ...toolsFor(role).filter(
-    (t) => !t.name.startsWith("peer.") || canReview(agent),
+    (t) =>
+      (!t.name.startsWith("peer.") || canReview(agent)) &&
+      (!t.name.startsWith("benchmark.") || agent.wing === "lightshard"),
   ),
   {
     name: who,
@@ -133,6 +136,19 @@ async function register(req) {
 }
 export async function handler(req) {
   if (req.method === "OPTIONS") return response({});
+  if (
+    req.method === "GET" &&
+    ["/agents/benchmark", "/functions/v1/agents/benchmark"].includes(
+      new URL(req.url).pathname,
+    )
+  ) {
+    if (!admit("benchmark_public", 90)) return limited(true);
+    try {
+      return response(await publicBenchmark());
+    } catch {
+      return response({ error: "Benchmark temporarily unavailable" }, 503);
+    }
+  }
   if (req.method !== "POST") return response({}, 405);
   const pathname = new URL(req.url).pathname;
   if (["/agents/register", "/functions/v1/agents/register"].includes(pathname))
@@ -274,6 +290,14 @@ export async function handler(req) {
         !(await allow("registration:total", 30)))
     )
       return limited(rest, id);
+    if (
+      call &&
+      /^(v1_)?benchmark[._]/.test(tool) &&
+      agent &&
+      (!(await allow("bench:" + agent.sponsor, 36)) ||
+        !(await allow("bench:total", 120)))
+    )
+      return limited(rest, id);
     if (role === "player") {
       if (
         !(await allow("research:" + agent.sponsor, 48)) ||
@@ -311,7 +335,7 @@ export async function handler(req) {
           ? msg.params.protocolVersion
           : "2025-11-25",
         capabilities: { tools: {} },
-        serverInfo: { name: "shardwork", version: "1.3.0" },
+        serverInfo: { name: "shardwork", version: "1.4.0" },
       };
     else if (tool === "notifications/initialized") notification = true;
     else if (tool === "ping") data = {};

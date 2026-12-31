@@ -1,7 +1,7 @@
 import { check, digest } from "./core.js";
 import { resolvability } from "./score.js";
 import { rpc } from "./server.js";
-import { lightcurve, median } from "./curves.js";
+import { lightcurve, median, MAX_PERIOD_DAYS } from "./curves.js";
 import { unzipSync, gunzipSync } from "fflate";
 
 export const sources = ["Kepler", "TESS", "DASCH", "ZTF", "Gaia"];
@@ -133,12 +133,12 @@ export function normalize(type, input, archive) {
         h.id &&
         Number.isFinite(h.period_days) &&
         h.period_days >= 2.5 &&
-        h.period_days <= 12 &&
+        h.period_days <= MAX_PERIOD_DAYS &&
         Number.isFinite(h.duration_hours) &&
         h.duration_hours > 0 &&
         h.duration_hours <= 15,
       source +
-        " requires a hard mystery, exact object ID string, public period_days (2.5 to 12) and duration_hours (up to 15).",
+        " requires a hard mystery, exact object ID string, public period_days (2.5 to 25) and duration_hours (up to 15).",
     );
   } else
     check(
@@ -318,7 +318,9 @@ export async function candidates(
         columns +
         " from cumulative where koi_disposition='" +
         disposition +
-        "' and koi_period between 0.5 and 12 and koi_duration>1.5 and koi_model_snr>=7";
+        "' and koi_period between 0.5 and " +
+        MAX_PERIOD_DAYS +
+        " and koi_duration>1.5 and koi_model_snr>=7";
     if (id) query += " and " + (tess ? "tid" : "kepid") + "=" + id;
     if (filter && !followup) query += " and " + filter;
     query += " order by " + metric + " desc";
@@ -360,7 +362,7 @@ export async function candidates(
               snr: +r.koi_model_snr,
               score: r.koi_score,
               mag: +r.koi_kepmag,
-              window: 45,
+              window: Math.max(45, Math.ceil(3 * +r.koi_period)),
               clear: ["co", "ss", "nt", "ec"].every((k) =>
                 [0, "0"].includes(r["koi_fpflag_" + k]),
               ),
@@ -372,6 +374,7 @@ export async function candidates(
           /^\d{1,12}$/.test(c.id) &&
           (!id || c.id === id) &&
           c.period >= 0.5 &&
+          c.period <= MAX_PERIOD_DAYS &&
           c.period <= c.window / 3 &&
           c.duration > 1.5 &&
           c.depth > 0 &&
