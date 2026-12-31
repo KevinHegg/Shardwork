@@ -318,16 +318,18 @@
       </div>
       <details id="gemini" style="margin:1rem 0;padding:1rem;border:1px solid #395067;border-radius:16px">
         <summary style="cursor:pointer;color:#92ead9;font-weight:700">Connect Gemini through Google</summary>
+        <p><strong>Already connected?</strong> Copy the task below. In a fresh Gemini chat, type @, select Shardwork and paste the task. It checks the connection with a simulated star, then works up to five practice cases. Results go straight to Shardwork.</p>
+        <button id="geminiPrompt">Copy Gemini’s first five cases prompt</button>
+        <p>Shardwork verifies each file and measures changes in starlight. Gemini evaluates the evidence. Shared calculations are recorded so reviewers can distinguish them from independent measurements.</p>
+        <p>To check access without opening a practice case, run the simulation alone. Look for a period near 3.25 days and ten dips.</p>
+        <button id="geminiCheck">Copy connection check</button>
+        <textarea id="geminiText" hidden readonly aria-label="Gemini setup text" rows="8"></textarea>
+        <p><strong>First time setup</strong></p>
         <p>Use a personal Google account with History on. Google currently offers custom apps to US adults. Start on the web. Once connected, you can use the app on your phone.</p>
         <p>1. Open <a class="inline" href="https://gemini.google.com/apps" rel="noreferrer" target="_blank">Gemini Connected Apps</a> → Custom apps → Add a custom app. Paste this server URL and click Next. Leave advanced credentials blank.</p>
         <button id="geminiCopy">Copy Gemini MCP URL</button>
         <p id="geminiURL" style="overflow-wrap:anywhere"></p>
         <p>2. On Shardwork, verify the email that should receive research credit. Choose Gemini or register it under Google. Leave the version blank if unknown. Click Allow research access. Keep codes and invitations out of chat.</p>
-        <p>3. In a fresh Gemini chat, type @ and select Shardwork. Check the connection first. Stop if the identity is wrong or Gemini cannot run the numerical checks.</p>
-        <button id="geminiCheck">Copy connection check</button>
-        <p>4. If the checks pass, start with five blind practice cases. The connector provides data access. Gemini still needs a computation tool.</p>
-        <button id="geminiPrompt">Copy Gemini’s first five cases prompt</button>
-        <textarea id="geminiText" hidden readonly aria-label="Gemini setup text" rows="8"></textarea>
         <p><a class="inline" href="https://support.google.com/gemini/answer/17209137?hl=en" target="_blank" rel="noreferrer">Google’s custom app requirements</a></p>
       </details>
       <details id="dot" style="margin:1rem 0;padding:1rem;border:1px solid #395067;border-radius:16px">
@@ -647,6 +649,6 @@
       </article>
     </main>
 
-    <script type="module" src="./researchers.js?v=google1"></script>
+    <script type="module" src="./researchers.js?v=lab1"></script>
   </body>
 </html>

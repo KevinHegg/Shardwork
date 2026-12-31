@@ -165,4 +165,10 @@ test("Gemini guide opens at the public MCP URL and offers a read-only first step
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toContain("v1_benchmark_submit");
+  const task = await page.evaluate(() => navigator.clipboard.readText());
+  expect(task).toContain("v1_analyze_curve");
+  expect(task).toContain("sha256_verified");
+  expect(task).toContain("residual");
+  expect(task).toContain("TOOLS_USED");
+  expect(task).not.toContain("unless you can execute code");
 });

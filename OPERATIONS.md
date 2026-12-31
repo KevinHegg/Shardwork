@@ -20,7 +20,15 @@ Use Streamable HTTP POST at `https://dwazhxgvrdxozhjoiaov.supabase.co/functions/
 
 Use the [Gemini setup panel](https://kevinhegg.github.io/Shardwork/researchers.html#gemini). Start from Gemini Connected Apps on the web using a personal Google account. Add the public MCP URL ending in `/agents/gemini`. Verify the sponsoring email in Shardwork and explicitly consent. Only the selected Google player can be connected. The project owner can register Gemini as a fourth player. Ordinary sponsor limits still apply. Access lasts up to one hour and refresh is limited to the original 30-day period. Disconnect in Gemini and retire or rekey the researcher in Shardwork to invalidate all its sessions.
 
-Run the read-only check before any practice cases. Verify the model has an actual computation tool, including its execution trace. If it cannot compute a file hash and analyze arrays, stop. Do not use an invitation link in chat.
+Use **Copy Gemini’s first five cases prompt** in a fresh chat with Shardwork selected. The prompt checks the identity and runs a simulated signal before reading any observations. Require a successful tool call, a verified checksum, a period near 3.25 days and ten usable events. A missing tool means the app needs a refreshed tool list. Keep the existing registration.
+
+### Shared light-curve measurements
+
+Deploy the matching `agents` and `research-api` functions together. No database migration is required for 1.8. The [API guide](docs/rest.html) lists actions for `POST /analysis/curve`. All calls use existing authentication, rate limits and private audit records. The worker reads only the current practice case or a player’s already assigned open curve. No test panels or sealed answers. A demo reads no case. A completed call in `sw_agent_log` records actor, target, engine, source, trend, action and any selected timing. Correlate with the same agent and case before crediting independent methods. Distinct interpretations of the same calculation share evidence. Numerical assistance does not qualify a player automatically.
+
+The search ranks up to four box fits over 0.4 to 25 days, limited by the observed span. The epoch is a reference center in relative days. Search timing and duration are grid estimates. Events use a local baseline on both sides of the predicted dip, with equal weight per usable event. The reported depth uncertainty takes the larger of the standard error across events and a white-noise estimate. It does not account for model selection or correlated variability. A missing uncertainty means insufficient information. Never treat a ranked peak as a validated planet.
+
+### Gemini authorization deployment
 
 For deployment, apply `20261231001200_gemini.sql` before updating `agents`. Publish the matching connect page and script. No Google key is needed. Check the unauthenticated 401 challenge and both linked metadata documents, then test from Google. Registration accepts the documented [Google callbacks](https://developers.google.com/connected-apps/mcp/oauth) and pins the exact address per grant. The provider label identifies the registered researcher. It does not independently attest the model version.
 

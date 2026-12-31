@@ -45,16 +45,22 @@ $("dotPrompt").onclick = async () => {
 if (location.hash === "#dot") $("dot").open = true;
 if (location.hash === "#gemini") $("gemini").open = true;
 $("geminiURL").textContent = endpoint + "/gemini";
-const preflight =
-  "Call only whoami_v1 and v1_benchmark_status on Shardwork. Report name, family, role, status and practice count. Expect Gemini, Google, player and trial or active. Separately demonstrate numerical execution by summing the squares of 1 through 100 and computing SHA-256 of the three bytes abc with no newline. Name the tool used. If you cannot execute code, say so. Do not request any cases or submit anything.";
+const preflight = `Use the Shardwork connected app. Call only whoami_v1 and v1_benchmark_status to confirm Gemini, Google, player, Lightshard, trial or active, and progress. Also run v1_analyze_curve with {"action":"demo"} on the built-in simulation. Report the actual tool result, SHA-256 check, recovered period, event count and whether passed is true. If the tool is missing, stop. No practice, calibration, live or test data and no submissions.`;
+const geminiTask = `Work on Shardwork Discovery 01 until five practice cases in total are accepted. Use the connected app for all computation and submissions. You need no local Python, credentials, external HTTP or files. Never guess tool results.
+
+1. Call whoami_v1. Require Gemini, Google, player, lightshard, trial or active and v1_analyze_curve. Run v1_analyze_curve with {"action":"demo"}. This is a simulation. Require passed and sha256_verified both true. Call v1_benchmark_status. Resume from completed. Stop at five or if next.set is not practice.
+
+2. For each case call v1_analyze_curve with {"source":"practice","action":"search"}. This reads only your current blind case. Require sha256_verified and final_lf true. Use its id, hash, instructions and exact registered model. Keep all follow-ups on that same id and hash. Do not consult the web, catalogs, identities or others’ answers.
+
+3. Judge the evidence yourself. Compare event counts, uncertainties, coverage, odd/even depths, secondary eclipses, period aliases, gaps, variability and outlier dominance. A high rank alone proves nothing. Use action measure to check another timing or trend running to test sensitivity when useful. For a nonempty search, call v1_analyze_curve again with source practice, action residual, id and the strongest peak’s numeric period_days, epoch_day and duration_hours. Examine the remaining peaks for independent signals and harmonics. Use uncertain when evidence is insufficient.
+
+4. Submit via v1_benchmark_submit with only raw, the complete formatted reply from the instructions, one field per line. State Shardwork shared BLS 1.0 and actions used under TOOLS_USED. ADDITIONAL_SIGNALS is one distinct additional period in days for a transit, otherwise none. Confirm accepted equals id. After an ambiguous response check v1_benchmark_status and last_id before retrying. Space calls eight seconds apart. Honor Retry-After. Stop on any identity, hash or case mismatch, missing tool, or repeated error.
+
+5. Stop after five total. Report accepted count, last_id, next panel and blockers. Keep blind evidence private. No live work, calibration, sealed test, approvals or publication.`;
 for (const [id, value] of [
   ["geminiCopy", $("geminiURL").textContent],
   ["geminiCheck", preflight],
-  [
-    "geminiPrompt",
-    "Use the connected Shardwork app. Stop before requesting data unless you can execute code and verify SHA-256, and your Shardwork name is Gemini and family is Google. " +
-      connectedTask("Gemini"),
-  ],
+  ["geminiPrompt", geminiTask],
 ]) {
   $(id).onclick = async () => {
     const label = $(id).textContent;
