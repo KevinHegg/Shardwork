@@ -55,6 +55,20 @@ test("Mission Control renders published totals, mobile, refresh, offline and rec
   await expect(page.locator("#comparison")).toContainText("20 / 25");
   await expect(page.locator("#comparison")).toContainText("First comparison");
   await expect(page.locator("#log")).toContainText("4 benchmark replies");
+  payload.crew.push(
+    { ...payload.crew[1], name: "Gemini", practice: 1 },
+    { ...payload.crew[1], name: "NextResearcherLongName", practice: 0 },
+  );
+  payload.as_of = new Date(Date.now() + 1000).toISOString();
+  payload.coverage.agents = 3;
+  await page.locator("#retry").click();
+  await expect(page.locator("#registered")).toContainText("4");
+  await expect(page.locator("#metrics")).toContainText("3Contributors");
+  await expect(page.locator("#roster article")).toHaveCount(4);
+  await expect(page.locator("#roster")).toContainText("Gemini");
+  await expect(page.locator("#roster article").last()).toContainText(
+    "Awaiting first benchmark reply",
+  );
   for (const width of [1280, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 860 });
     expect(

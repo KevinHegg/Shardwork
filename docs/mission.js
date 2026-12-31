@@ -361,12 +361,13 @@ function render(data) {
     ...[
       [c.stars ?? "—", "Source stars"],
       [c.answers, "Replies"],
-      [c.agents, "Researchers"],
+      [c.agents, "Contributors"],
     ].map(([n, label]) => node("div", [node("strong", number(n)), label])),
   );
   matrix(c);
   const signature = JSON.stringify(crew);
   if (signature !== lastCrew) {
+    el("registered").textContent = " · " + number(crew.length);
     el("roster").replaceChildren(...crew.map(roster));
     el("comparison").replaceChildren(...crew.map(compare));
     lastCrew = signature;

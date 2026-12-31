@@ -199,6 +199,8 @@ article {
   margin-top: 19px;
 }
 .name {
+  overflow-wrap: anywhere;
+  min-width: 0;
   font-size: 18px;
   letter-spacing: -0.02em;
 }
