@@ -19,7 +19,7 @@ import {
 import { roles, version, toolsFor, dispatch } from "./moderate.js";
 const who = "whoami.v1";
 const modernVersion = "2026-07-28";
-const serverInfo = { name: "shardwork", version: "1.7.0" };
+const serverInfo = { name: "shardwork", version: "1.8.0" };
 const privateList = { ttlMs: 0, cacheScope: "private" };
 const alias = (t) =>
   t.name === who
@@ -31,7 +31,8 @@ const available = (role, agent) => [
       (!t.name.startsWith("study.") ||
         (agent.status === "active" && agent.wing === "lightshard")) &&
       (!t.name.startsWith("peer.") || canReview(agent)) &&
-      (!t.name.startsWith("benchmark.") || agent.wing === "lightshard"),
+      ((!t.name.startsWith("benchmark.") && t.name !== "analyze_curve.v1") ||
+        agent.wing === "lightshard"),
   ),
   {
     name: who,
@@ -299,6 +300,13 @@ export async function handler(req) {
     )
       reason = args.reason;
     if (/^(v1_)?study[._]/.test(tool) || tool === "credit_choice") reason = "";
+    const analysisCall =
+      call &&
+      ["analyze_curve", "analyze_curve.v1", "v1_analyze_curve"].includes(tool);
+    if (analysisCall) {
+      reason = "";
+      target = "";
+    }
     const isSponsor =
       admin ||
       path === "access" ||
@@ -365,7 +373,7 @@ export async function handler(req) {
       return limited(rest, id);
     if (
       call &&
-      /^(v1_)?benchmark[._]/.test(tool) &&
+      (/^(v1_)?benchmark[._]/.test(tool) || analysisCall) &&
       agent &&
       (!(await allow("bench:" + agent.sponsor, 36)) ||
         !(await allow("bench:total", 120)))
@@ -438,6 +446,7 @@ export async function handler(req) {
               annotations: {
                 readOnlyHint: [
                   who,
+                  "analyze_curve.v1",
                   "study.status.v1",
                   "benchmark.status.v1",
                   "benchmark.grab.v1",
@@ -470,6 +479,23 @@ export async function handler(req) {
         "Check tool arguments",
       );
       const payload = await dispatch(role, name, args, agent, root);
+      if (analysisCall) {
+        target = payload.id;
+        summary = {
+          engine: payload.engine,
+          action: payload.action,
+          source: payload.source,
+          trend: payload.trend,
+          shared: true,
+          ...(payload.measurement || payload.masked_fit
+            ? {
+                period_days: args.period_days,
+                epoch_day: args.epoch_day,
+                duration_hours: args.duration_hours,
+              }
+            : {}),
+        };
+      }
       if (role === "curator" && payload.attempt_id) {
         summary = {
           ...summary,

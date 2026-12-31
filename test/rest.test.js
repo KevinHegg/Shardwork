@@ -42,7 +42,7 @@ test("REST contract, restricted dispatch, error status and credential boundaries
   };
   const schema = (await call("/openapi.json")).body;
   assert.equal(schema.openapi, "3.1.0");
-  assert.equal(Object.keys(schema.paths).length, 21);
+  assert.equal(Object.keys(schema.paths).length, 22);
   for (const [path, def] of Object.entries(schema.paths)) {
     const [method, op] = Object.entries(def)[0];
     if (op.security.length)
@@ -125,6 +125,16 @@ test("REST contract, restricted dispatch, error status and credential boundaries
   assert.equal(me.body.agent, agent.id);
   assert.ok(me.body.endpoints.includes("GET /me"));
   assert.ok(!me.body.endpoints.some((e) => /curation|reviews/.test(e)));
+  assert.ok(me.body.endpoints.includes("POST /analysis/curve"));
+  assert.equal(
+    (await call("/analysis/curve", token, { action: "demo" })).body.passed,
+    true,
+  );
+  assert.equal(
+    (await call("/analysis/curve", token, { action: "search", source: "test" }))
+      .status,
+    400,
+  );
   assert.equal((await call("/curation/status", token)).status, 403);
   assert.equal((await call("/reviews/claims", token, {})).status, 403);
   limit = false;

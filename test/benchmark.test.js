@@ -74,7 +74,12 @@ test("Discovery 01 private MCP, separate cursors, validation, retry, comparison 
     .sort())
     await pg.exec(readFileSync("supabase/migrations/" + f, "utf8"));
   const id = "ls-0123456789abcd0123",
-    data = "1,-10\n",
+    data =
+      Array.from({ length: 500 }, (_, i) =>
+        [i / 20, i % 60 < 4 ? -980 : Math.round(25 * Math.sin(i * 1.33))].join(
+          ",",
+        ),
+      ).join("\n") + "\n",
     hash = await digest(data);
   const prompt =
     "SHARD_ID: " +
@@ -148,7 +153,13 @@ test("Discovery 01 private MCP, separate cursors, validation, retry, comparison 
             jsonrpc: "2.0",
             method: "tools/call",
             id: 1,
-            params: { name: "benchmark." + op + ".v1", arguments: args },
+            params: {
+              name:
+                op === "analyze"
+                  ? "analyze_curve.v1"
+                  : "benchmark." + op + ".v1",
+              arguments: args,
+            },
           }),
         }),
       );
@@ -160,6 +171,29 @@ test("Discovery 01 private MCP, separate cursors, validation, retry, comparison 
     await assert.rejects(run("grab", { set: "test" }));
     const got = await run("grab", { set: "practice" });
     assert.equal(got.prompt, prompt);
+    const action = { action: "search", source: "practice" };
+    const search = await run("analyze", action);
+    assert.equal(search.id, id);
+    assert.equal(search.hash, hash);
+    assert.equal(search.sha256_verified, true);
+    assert.equal(search.final_lf, true);
+    assert.ok(search.instructions.includes(hash));
+    assert.ok(Math.abs(search.peaks[0].period_days - 3) < 0.01);
+    assert.ok(!JSON.stringify(search).includes("companion"));
+    assert.equal((await run("status")).completed, 0);
+    const measured = await rest("/analysis/curve", token, {
+      action: "measure",
+      source: "practice",
+      id,
+      period_days: 3,
+      epoch_day: 0.075,
+      duration_hours: 4.8,
+    });
+    assert.equal(measured.status, 200);
+    assert.ok(measured.body.measurement.depth_ppm > 900);
+    await assert.rejects(run("analyze", { ...action, source: "test" }));
+    await assert.rejects(run("analyze", { ...action, id: "other" }));
+    await assert.rejects(run("analyze", { ...action, code: "text" }));
     assert.deepEqual(
       (await rest("/benchmark/next?set=practice", token)).body,
       got,
@@ -204,6 +238,7 @@ test("Discovery 01 private MCP, separate cursors, validation, retry, comparison 
     );
     assert.equal((await rest("/benchmark/status", token)).body.completed, 1);
     assert.equal(saved.accepted, id);
+    await assert.rejects(run("analyze", { ...action, id }));
     await assert.rejects(run("submit", { raw }));
     assert.equal((await run("status")).completed, 1);
   }

@@ -13,6 +13,7 @@ const routes = new Map([
   ["/studies/status", ["GET", "study_status"]],
   ["/studies/reports", ["POST", "study_submit"]],
   ["/me", ["GET", "whoami"]],
+  ["/analysis/curve", ["POST", "analyze_curve"]],
   ["/benchmark/status", ["GET", "benchmark_status"]],
   ["/benchmark/next", ["GET", "benchmark_grab"]],
   ["/benchmark/submissions", ["POST", "benchmark_submit"]],

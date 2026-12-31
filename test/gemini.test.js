@@ -291,6 +291,37 @@ test("Gemini discovery, client registration, consent, identity separation, PKCE,
   assert.equal(profile.family, "Google");
   assert.equal(profile.status, "trial");
   assert.ok(profile.tools.includes("v1_benchmark_status"));
+  assert.ok(profile.tools.includes("v1_analyze_curve"));
+  const invoke = async (method, params = {}) =>
+    (
+      await (
+        await handler(
+          new Request(url, {
+            method: "POST",
+            headers: { authorization: "Bearer " + token.access_token },
+            body: JSON.stringify({ jsonrpc: "2.0", method, params, id: 8 }),
+          }),
+        )
+      ).json()
+    ).result;
+  const tool = (await invoke("tools/list")).tools.find(
+    (t) => t.name === "v1_analyze_curve",
+  );
+  assert.equal(tool.annotations.readOnlyHint, true);
+  const demo = await invoke("tools/call", {
+    name: tool.name,
+    arguments: { action: "demo" },
+  });
+  assert.ok(JSON.parse(demo.content[0].text).passed);
+  assert.ok(
+    logs.some(
+      (l) =>
+        l.actor === id &&
+        l.target === "synthetic-demo" &&
+        l.summary.shared &&
+        l.outcome === "completed",
+    ),
+  );
   assert.equal(
     (await me(token.access_token, prefix + "/researcher")).status,
     401,

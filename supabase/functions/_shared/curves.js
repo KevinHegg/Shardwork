@@ -130,7 +130,12 @@ export function bin(
 }
 // Phase-binned, two-level least-squares box fit. No ephemeris enters the search.
 export const MAX_PERIOD_DAYS = 25;
-export function blindBLS(data, sparse = false, widthHours = 0) {
+export function blindBLS(
+  data,
+  sparse = false,
+  widthHours = 0,
+  includePairs = false,
+) {
   const rows = data
       .trim()
       .split("\n")
@@ -148,7 +153,7 @@ export function blindBLS(data, sparse = false, widthHours = 0) {
     nums = new Int32Array(N * 2 + 1);
   // Extended windows use a coarse pass then refine local maxima.
   // Neither the search grid nor peak selection sees the catalog ephemeris.
-  const start = Math.max(2.9 / span, 1 / MAX_PERIOD_DAYS),
+  const start = Math.max((includePairs ? 1 : 2.9) / span, 1 / MAX_PERIOD_DAYS),
     stop = sparse ? 0.4 : Math.min(2.5, widthHours ? 4.5 / widthHours : 2.5),
     resolution = span > 105 && !sparse ? 12 : 64,
     step = 1 / (span * resolution);

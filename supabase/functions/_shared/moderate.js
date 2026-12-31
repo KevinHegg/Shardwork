@@ -4,11 +4,13 @@ import { listCandidates, generate, batchLabel } from "./generate.js";
 import { db, rpc } from "./server.js";
 import { attachments } from "./images.js";
 import { play, kinds, style } from "./player.js";
+import { toolbox } from "./toolbox.js";
 import { benchmark } from "./benchmark.js";
 const trialTools = ["benchmark_grab", "benchmark_submit", "benchmark_status"];
 export const roles = {
   player: [
     ...trialTools,
+    "analyze_curve",
     "study_status",
     "study_submit",
     "grab_shard",
@@ -19,6 +21,7 @@ export const roles = {
   ],
   curator: [
     ...trialTools,
+    "analyze_curve",
     "study_status",
     "study_submit",
     "generate_shard",
@@ -45,6 +48,15 @@ export const roles = {
   ],
 };
 const shapes = {
+  analyze_curve: [
+    "action",
+    "source?",
+    "id?",
+    "period_days?",
+    "epoch_day?",
+    "duration_hours?",
+    "trend?",
+  ],
   study_status: ["batch"],
   study_submit: ["report"],
   benchmark_grab: ["set", "part?"],
@@ -149,7 +161,12 @@ export function toolsFor(role) {
               ],
             },
           ];
+        if (["period_days", "epoch_day", "duration_hours"].includes(name))
+          return [name, { type: "number" }];
         const values = {
+          action: ["demo", "verify", "search", "measure", "residual"],
+          source: ["practice", "assigned"],
+          trend: ["global", "running"],
           set: ["practice", "test"],
           part: ["1", "2", "3", "4"],
           archive: ["Kepler", "TESS", "DASCH", "ZTF", "Gaia"],
@@ -187,6 +204,8 @@ export function toolsFor(role) {
       name: version(tool),
       description:
         {
+          analyze_curve:
+            "Shared photometry. demo alone tests synthetic dips. search or verify with source practice reads only your current practice curve, verifies SHA-256 and returns instructions. For assigned use an already claimed curve id. measure or residual requires same id, period_days, epoch_day, duration_hours. residual masks the selected dips and searches again. trend global (default) or running (two-day median). No test cases, verdicts or submissions.",
           study_status:
             "Check your own assigned blind study by batch. Compare packet_sha256 before submitting. Returns a receipt if accepted.",
           study_submit:
@@ -252,6 +271,7 @@ export async function dispatch(role, name, a, agent, root) {
     check(!result.error, result.error);
     return result;
   }
+  if (name === "analyze_curve") return toolbox(agent, a);
   if (trialTools.includes(name)) return benchmark(agent, name, a);
   if (role === "player") return play(agent, name, a, root);
   if (name === "score_resolvability") return resolvability(a.features);

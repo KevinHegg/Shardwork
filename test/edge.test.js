@@ -93,7 +93,8 @@ test("edge handlers reject anonymous writes and separate agent tools from owner 
     assert.equal((await post("agents", list)).status, 401);
     const tools = (await (await post("agents", list, secret)).json()).result
       .tools;
-    assert.equal(tools.length, 12);
+    assert.equal(tools.length, 13);
+    assert.ok(tools.some((t) => t.name === "analyze_curve.v1"));
     for (const op of ["submit", "status"])
       assert.ok(tools.some((t) => t.name === "study." + op + ".v1"));
     for (const op of ["grab", "submit", "status"])
