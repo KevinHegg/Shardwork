@@ -75,6 +75,7 @@ test("research-only ChatGPT, code and refresh replay, retiring, private queue", 
     if (path === "sw_root") return r([{}]);
     if (path === "sw_agent_log") return r([]);
     if (path === "sw_limit") return r(true);
+    if (path === "sw_bench_step") return r({ done: 0, last_id: null });
     if (["sw_consent", "sw_connected", "sw_exchange"].includes(path)) {
       const a = Object.values(JSON.parse(o.body));
       return r(
@@ -143,6 +144,66 @@ test("research-only ChatGPT, code and refresh replay, retiring, private queue", 
   const token = await (await post(req)).json();
   assert.ok(token.access_token);
   assert.equal((await post(req)).status, 400);
+  const modern = async (method, name, headers = {}) => {
+    const version = "2026-07-28";
+    return handler(
+      new Request(resource, {
+        method: "POST",
+        headers: {
+          authorization: "Bearer " + token.access_token,
+          "mcp-protocol-version": version,
+          "mcp-method": method,
+          ...(name ? { "mcp-name": name } : {}),
+          ...headers,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method,
+          params: {
+            _meta: {
+              "io.modelcontextprotocol/protocolVersion": version,
+              "io.modelcontextprotocol/clientInfo": {
+                name: "test",
+                version: "1",
+              },
+              "io.modelcontextprotocol/clientCapabilities": {},
+            },
+            ...(name ? { name, arguments: {} } : {}),
+          },
+        }),
+      }),
+    );
+  };
+  const probe = await (await modern("server/discover")).json();
+  assert.equal(probe.result.resultType, "complete");
+  assert.ok(probe.result.supportedVersions.includes("2026-07-28"));
+  assert.deepEqual(probe.result.capabilities, { tools: {} });
+  assert.equal(probe.result.cacheScope, "private");
+  assert.equal(
+    (await modern("server/discover", undefined, { authorization: "" })).status,
+    401,
+  );
+  const list = (await (await modern("tools/list")).json()).result;
+  assert.equal(list.ttlMs, 0);
+  assert.equal(list.resultType, "complete");
+  assert.ok(
+    list.tools.find((t) => t.name === "v1_benchmark_status").annotations
+      .readOnlyHint,
+  );
+  assert.ok(!list.tools.some((t) => t.name.includes("generate")));
+  assert.equal(
+    (await modern("tools/call", "whoami_v1", { "mcp-name": "fake" })).status,
+    400,
+  );
+  for (const name of ["whoami_v1", "v1_benchmark_status"]) {
+    const result = (await (await modern("tools/call", name)).json()).result;
+    assert.equal(result.resultType, "complete");
+    assert.equal(result.isError, false);
+    const details = JSON.parse(result.content[0].text);
+    if (name === "whoami_v1") assert.equal(details.name, "Dot");
+    else assert.equal(details.completed, 0);
+  }
   const call = (token, name) =>
     handler(
       new Request(resource, {

@@ -17,6 +17,9 @@ import {
 } from "./access.js";
 import { roles, version, toolsFor, dispatch } from "./moderate.js";
 const who = "whoami.v1";
+const modernVersion = "2026-07-28";
+const serverInfo = { name: "shardwork", version: "1.5.0" };
+const privateList = { ttlMs: 0, cacheScope: "private" };
 const alias = (t) =>
   t.name === who
     ? "whoami_v1"
@@ -225,6 +228,35 @@ export async function handler(req) {
     const msg = diagnostic ? { tool: who } : await read(req);
     id = msg.id ?? null;
     const call = msg.method === "tools/call";
+    const headerVersion = req.headers.get("mcp-protocol-version");
+    const bodyVersion =
+      msg.params?._meta?.["io.modelcontextprotocol/protocolVersion"];
+    const discover = dedicated && msg.method === "server/discover";
+    const modern =
+      dedicated &&
+      (discover ||
+        headerVersion === modernVersion ||
+        bodyVersion === modernVersion);
+    // Older callers use initialize. Modern clients mirror request metadata
+    // in headers. Reject ambiguous routing before executing a tool.
+    if (
+      modern &&
+      (headerVersion === modernVersion ||
+        bodyVersion === modernVersion ||
+        req.headers.has("mcp-method")) &&
+      (headerVersion !== bodyVersion ||
+        req.headers.get("mcp-method") !== msg.method ||
+        (call && req.headers.get("mcp-name") !== msg.params?.name))
+    ) {
+      return response(
+        {
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32020, message: "HeaderMismatch" },
+        },
+        400,
+      );
+    }
     const input = rest ? msg.args : msg.params?.arguments;
     const args = input || {};
     check(
@@ -354,6 +386,13 @@ export async function handler(req) {
     } else if (path === "nightly")
       data = tool === "investigate_due" ? await investigate() : await nightly();
     else if (u) data = await access(tool, args, u, root);
+    else if (discover)
+      data = {
+        supportedVersions: [modernVersion, "2025-11-25"],
+        capabilities: { tools: {} },
+        _meta: { "io.modelcontextprotocol/serverInfo": serverInfo },
+        ...privateList,
+      };
     else if (!call && tool === "initialize")
       data = {
         protocolVersion: ["2025-11-25", "2025-06-18", "2025-03-26"].includes(
@@ -362,16 +401,27 @@ export async function handler(req) {
           ? msg.params.protocolVersion
           : "2025-11-25",
         capabilities: { tools: {} },
-        serverInfo: { name: "shardwork", version: "1.4.0" },
+        serverInfo,
       };
     else if (tool === "notifications/initialized") notification = true;
     else if (tool === "ping") data = {};
     else if (!call && tool === "tools/list")
       data = {
+        ...(modern ? privateList : {}),
         tools: dedicated
           ? available(role, agent).map((t) => ({
               ...t,
               name: alias(t),
+              annotations: {
+                readOnlyHint: [
+                  who,
+                  "benchmark.status.v1",
+                  "benchmark.grab.v1",
+                  "my_standing.v1",
+                ].includes(t.name),
+                openWorldHint: false,
+                destructiveHint: false,
+              },
               securitySchemes: [{ type: "oauth2", scopes: ["research"] }],
             }))
           : available(role, agent),
@@ -417,6 +467,12 @@ export async function handler(req) {
     }
     if (u && !rest)
       data = { content: [{ type: "text", text: JSON.stringify(data) }] };
+    if (modern && !notification)
+      data = {
+        resultType: "complete",
+        ...(call ? { isError: false } : {}),
+        ...data,
+      };
     await log("completed");
     if (notification) return new Response(null, { status: 202 });
     return response(rest ? data : { jsonrpc: "2.0", id, result: data });

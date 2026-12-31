@@ -5,7 +5,7 @@ export const headers = {
   "Cache-Control": "no-store",
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
-    "authorization,apikey,content-type,mcp-protocol-version",
+    "authorization,apikey,content-type,mcp-protocol-version,mcp-method,mcp-name",
   "Access-Control-Allow-Methods": "POST,OPTIONS",
 };
 export function response(value, status = 200) {
