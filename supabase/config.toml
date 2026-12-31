@@ -3,3 +3,7 @@ project_id = "shardwork"
 verify_jwt = false
 [functions.agents]
 verify_jwt = false
+
+# The shared Shardwork gateway verifies agent credentials on private routes.
+[functions.research-api]
+verify_jwt = false

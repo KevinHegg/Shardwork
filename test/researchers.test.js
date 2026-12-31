@@ -1,3 +1,4 @@
+import { restClient } from "./rest-client.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
@@ -81,7 +82,15 @@ test("Verified researcher registration, shared limits, credential rotation and t
       );
     if (p === "sw_builds") return Response.json([]);
     if (p === "sw_training") {
-      if (!a) return Response.json([]);
+      if (!a && !u.searchParams.has("round")) return Response.json([]);
+      if (!a)
+        return Response.json(
+          await query(
+            "select * from sw_training where agent=$1 and round=$2 order by pos",
+            u.searchParams.get("agent").slice(3),
+            u.searchParams.get("round").slice(3),
+          ),
+        );
       return Response.json(
         await query(
           "insert into sw_training(agent,round,pos,id,task,key) values($1,$2,$3,$4,$5,$6) returning *",
@@ -188,8 +197,9 @@ test("Verified researcher registration, shared limits, credential rotation and t
   deny = "claims:total";
   assert.equal((await post("/register", details, cap)).status, 429);
   deny = "";
+  const rest = await restClient(new URL(edge).origin);
   const claims = await Promise.all([
-    post("/register", details, cap),
+    rest("/researchers", cap, details),
     post("/register", details, cap),
   ]);
   assert.deepEqual(claims.map((c) => c.status).sort(), [201, 409]);
@@ -221,6 +231,10 @@ test("Verified researcher registration, shared limits, credential rotation and t
   assert.equal((await run("whoami.v1")).model, details.model);
   const firstTask = await run("shard.grab.v1", { wing: "lightshard" });
   assert.match(firstTask.prompt, /SHARD_ID/);
+  assert.equal((await rest("/me", first.token)).body.agent, first.agent);
+  const again = await rest("/assignments", first.token, { wing: "lightshard" });
+  assert.equal(again.status, 200, again.body.error);
+  assert.equal(again.body.prompt, firstTask.prompt);
   assert.equal(
     await one("select count(*) from sw_training where agent=$1", first.agent),
     1,

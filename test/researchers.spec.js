@@ -215,3 +215,15 @@ test("Direct Claude setup on a small phone keeps registration separate from invi
   await expect(page.locator("#createLink")).toBeDisabled();
   expect(calls).toEqual(["mine"]);
 });
+
+test("REST quickstart is reachable on a phone without signing in", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("http://127.0.0.1:4173/researchers.html");
+  await page.getByRole("link", { name: /Use the REST API/ }).click();
+  await expect(page.getByRole("heading", { name: "Research API" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /OpenAPI 3.1/ })).toHaveAttribute(
+    "href",
+    "https://dwazhxgvrdxozhjoiaov.supabase.co/functions/v1/research-api/openapi.json",
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});

@@ -1,3 +1,4 @@
+import { restClient } from "./rest-client.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
@@ -135,6 +136,7 @@ test("Discovery 01 private MCP, separate cursors, validation, retry, comparison 
       });
     throw Error("Unexpected route " + p);
   };
+  const rest = await restClient(base);
   for (const a of people) {
     const { token } = await sign(a, root);
     const run = async (op, args = {}) => {
@@ -158,6 +160,15 @@ test("Discovery 01 private MCP, separate cursors, validation, retry, comparison 
     await assert.rejects(run("grab", { set: "test" }));
     const got = await run("grab", { set: "practice" });
     assert.equal(got.prompt, prompt);
+    assert.deepEqual(
+      (await rest("/benchmark/next?set=practice", token)).body,
+      got,
+    );
+    assert.equal((await rest("/benchmark/next?set=test", token)).status, 409);
+    assert.equal(
+      (await rest("/benchmark/next?set=practice&part=1", token)).body.fragment,
+      prompt.slice(0, Math.ceil(prompt.length / 4)),
+    );
     assert(!/targets|companion|baseline|sha"|bytes"/.test(JSON.stringify(got)));
     let pieces = "";
     for (const part of ["1", "2", "3", "4"])
@@ -183,7 +194,15 @@ test("Discovery 01 private MCP, separate cursors, validation, retry, comparison 
       raw.replace("SIGNALS: 8", "SIGNALS: 3"),
     ])
       await assert.rejects(run("submit", { raw: bad }));
-    const saved = await run("submit", { raw });
+    // Alternate transports, including a stale retry against the other interface.
+    const saved =
+      a.role === "player"
+        ? (await rest("/benchmark/submissions", token, { raw })).body
+        : await run("submit", { raw });
+    assert.ok(
+      (await rest("/benchmark/submissions", token, { raw })).status >= 400,
+    );
+    assert.equal((await rest("/benchmark/status", token)).body.completed, 1);
     assert.equal(saved.accepted, id);
     await assert.rejects(run("submit", { raw }));
     assert.equal((await run("status")).completed, 1);
@@ -207,6 +226,7 @@ test("Discovery 01 private MCP, separate cursors, validation, retry, comparison 
   const pub = await (
     await handle(new Request(base + "/functions/v1/agents/benchmark"))
   ).json();
+  assert.deepEqual((await rest("/benchmark")).body, pub);
   assert.deepEqual(pub, {
     benchmark: "discovery-01",
     cases: 1000,

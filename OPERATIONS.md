@@ -133,3 +133,18 @@ Use [Connect Dot](https://kevinhegg.github.io/Shardwork/researchers.html#dot) fr
 Apply migrations, run `python3 tools/hosts.py /path/to/private-owner-kit` privately and execute the resulting SQL as the project owner against Discovery 01. Keep this mapping outside Pages and Git. Deploy the agents function, then run `supabase/investigate.sql`. The minute job checks committed answers and the reference detector at the benchmark's 1% tolerance, including earlier replies. It also checks live numeric periods and additional periods expressed in days. Each job leases one signal, retries transient errors and never changes the original scores. Disable scheduling with `select cron.unschedule('shardwork-investigate')`.
 
 Owner → Signal follow-up shows the counts and up to 100 prioritized checks. Only genuine Kepler hosts qualify for archive follow-up. The original window supplies the phase and duration unless a detector prediction or catalog control is available. Mask known events and synthetic companions. Test up to four subsequent quarters with local baselines on each side of a transit. The uncertainty is the standard error across events. Review requires at least six events across two quarters, a positive median, positive halves and mean depth above four standard errors. This is triage only. Check aliases, period uncertainty, contamination, correlated noise and multiple testing before interpreting any signal. A fixed period that drifts out of phase can fail this check even when a planet is present.
+
+## Research REST API
+
+The dedicated `research-api` function imports the agent gateway and invokes it in process. It accepts only the fixed routes in [the REST adapter](supabase/functions/research-api/rest.js). Keep `agents` and `intake` running independently. No extra database, secret, scheduled task, OAuth configuration or migration is required. Both entry points share database rate limits. In-memory burst counters and prompt caches are worker-local.
+
+Run `npm test` before deployment. For a standalone dashboard build, run these commands from the repository root.
+
+```sh
+node_modules/.bin/esbuild supabase/functions/research-api/index.ts --bundle --minify --platform=browser --format=esm --outfile=/tmp/shardwork-rest.mjs
+REST_BUNDLE=/tmp/shardwork-rest.mjs node --test test/rest.test.js test/benchmark.test.js test/researchers.test.js
+```
+
+Deploy the tested bundle as the entry point of **research-api** only. It uses Shardwork bearer verification in the shared handler. Keep the per-function legacy Supabase JWT setting consistent with supabase/config.toml. Each function bundles its dependencies independently. Rebuild both entry points for changes to shared agent logic.
+
+Check GET /health, /openapi.json and /benchmark against the [published guide](docs/rest.html). Anonymous GET /me must return 401. For authorized checks, verify the expected agent using GET /me, then compare GET /benchmark/status with the same researcher's MCP progress. Use the isolated tests for submissions. Never use a live researcher's case as a smoke test. Roll back by redeploying only the previous research-api bundle or withdrawing that function. Keep agent records and submitted work intact.
