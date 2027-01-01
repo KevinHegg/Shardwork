@@ -87,12 +87,31 @@ test("Network limits, opt-out, priority, attribution, blind review and warehouse
   };
   const seq = (job) =>
     one("select discovery from sw_dispatch where id=$1", job);
+  await db.query(
+    "insert into sw_dispatch(batch,agent,kind,expires,state,blocker,finished) values(gen_random_uuid(),$1,'live',now()+interval '1 hour','blocked','interrupted',now()-interval '1 minute')",
+    [a],
+  );
+  assert.equal(
+    await one("select dispatch_state from sw_dispatch_roster where id=$1", a),
+    "blocked",
+  );
   const ja = await issue(a);
   assert.equal(
     (await step(a, { id: ja, state: "done" })).status,
     "missing_receipt",
   );
   await receipt(a, ja, "transit");
+  assert.equal(
+    await one("select dispatch_state from sw_dispatch_roster where id=$1", a),
+    "available",
+  );
+  assert.equal(
+    await one(
+      "select count(*)::int from sw_dispatch where agent=$1 and state='blocked'",
+      a,
+    ),
+    1,
+  );
   assert.equal((await step(a)).status, "idle");
   const jb = await issue(b);
   assert.notEqual(await seq(jb), await seq(ja));
