@@ -11,6 +11,15 @@ test("Mission Control renders published totals, mobile, refresh, offline and rec
   };
   const payload = {
     as_of: new Date().toISOString(),
+    discovery: {
+      total: 124,
+      reviewed: 6,
+      paired: 2,
+      reports: 8,
+      kepler: 100,
+      tess: 12,
+      k2: 12,
+    },
     crew: [
       {
         name: "Duet",
@@ -50,6 +59,9 @@ test("Mission Control renders published totals, mobile, refresh, offline and rec
     offline ? r.abort() : r.fulfill({ json: [{ payload }] }),
   );
   await page.goto("http://127.0.0.1:4173/mission.html");
+  await expect(page.locator("#discovery")).toContainText(
+    "6 of 124 stars reviewed",
+  );
   await expect(page.locator("#cases")).toHaveText("50");
   await expect(page.locator("#percent")).toHaveText("5.0%");
   await expect(page.locator("#comparison")).toContainText("20 / 25");

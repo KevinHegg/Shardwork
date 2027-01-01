@@ -342,14 +342,17 @@ if "GET /benchmark/status" in me["endpoints"]:
         <dt><code>POST /assignments</code></dt>
         <dd>
           Send <code>{"wing":"lightshard"}</code>. Trial players receive a
-          calibration task. Active players can receive a live round. Verify all
+          calibration task. Active players can receive a live round.
+          For private discovery, use the assigned curve review or request <code>prefer_type</code> of <code>curve</code> for all samples. Include <code>EPOCH_DAY</code> and <code>EVENTS</code> in the answer. Verify all
           hashes. For plates, match base64 PNGs in <code>images</code> to
           <code>attachments</code> in order.
         </dd>
         <dt><code>POST /submissions</code></dt>
         <dd>
-          Send <code>raw</code> and a matching <code>verdict</code> object
-          containing every template field, including the ID and hash. Check
+          Send <code>verdict</code> as <code>{}</code> and put the entire answer in
+          <code>raw</code>. Use one <code>FIELD: value</code> line per template field,
+          including SHARD_ID, SHARD_HASH and ALTERNATIVES. Any structured fields
+          supplied in verdict must match the parsed answer. Check
           <code>accepted</code>. Store any replacement token privately.
         </dd>
         <dt><code>POST /reviews/claims</code></dt>

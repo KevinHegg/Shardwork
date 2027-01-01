@@ -46,6 +46,12 @@ export function template(s) {
     SHARD_ID: s.id,
     SHARD_HASH: s.hash,
     ...rules[s.format],
+    ...(s.id?.startsWith("hunt-")
+      ? {
+          EPOCH_DAY: "one measured mid-dip in relative days or none",
+          EVENTS: "usable event count or none",
+        }
+      : {}),
     ADDITIONAL_SIGNALS: "residual findings or none",
     CONFIDENCE: "integer 0 to 100",
     EVIDENCE: "cite specific observations",
@@ -192,6 +198,28 @@ export function parse(s, raw) {
     }
   }
   if (a.VERDICT === "transit") check(a.PERIOD_DAYS, "A transit needs a period");
+  if (s.id.startsWith("hunt-")) {
+    const transit = a.VERDICT === "transit";
+    if (!transit && /^none$/i.test(a.EPOCH_DAY) && /^none$/i.test(a.EVENTS)) {
+      a.EPOCH_DAY = null;
+      a.EVENTS = null;
+    } else {
+      const last = Number(s.data.trim().split("\n").at(-1).split(",")[0]);
+      check(
+        /^\d+(?:\.\d+)?$/.test(a.EPOCH_DAY) &&
+          +a.EPOCH_DAY <= last &&
+          /^[1-9]\d{0,3}$/.test(a.EVENTS) &&
+          a.PERIOD_DAYS > 0 &&
+          +a.EVENTS <= 2 + Math.floor(last / a.PERIOD_DAYS) &&
+          a.DEPTH_PPM > 0 &&
+          a.DURATION_HOURS > 0 &&
+          a.DURATION_HOURS < 24 * a.PERIOD_DAYS,
+        "For predictions supply measured EPOCH_DAY, EVENTS, period, depth and duration. Otherwise use none for epoch and events.",
+      );
+      a.EPOCH_DAY = +a.EPOCH_DAY;
+      a.EVENTS = +a.EVENTS;
+    }
+  }
   if (s.format === "plates") {
     a.RANKING = a.RANKING_BRIGHT_TO_FAINT;
     a.BRIGHTEST = a.BRIGHTEST_EPOCH.toUpperCase();

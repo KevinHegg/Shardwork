@@ -19,7 +19,7 @@ import {
 import { roles, version, toolsFor, dispatch } from "./moderate.js";
 const who = "whoami.v1";
 const modernVersion = "2026-07-28";
-const serverInfo = { name: "shardwork", version: "1.10.0" };
+const serverInfo = { name: "shardwork", version: "1.12.0" };
 const privateList = { ttlMs: 0, cacheScope: "private" };
 const alias = (t) =>
   t.name === who
@@ -356,7 +356,21 @@ export async function handler(req) {
         : role === "curator"
           ? 12
           : 30;
-    if (!(await allow(actor, cap))) return limited(rest, id);
+    // Some managed clients negotiate MCP again before every tool call.
+    // Only protocol methods get a separate budget. The account and project
+    // limits below still count every request, including handshakes.
+    const setup =
+      dedicated &&
+      role === "player" &&
+      !call &&
+      [
+        "initialize",
+        "notifications/initialized",
+        "tools/list",
+        "server/discover",
+      ].includes(msg.method);
+    if (!(await allow(setup ? "mcp-setup:" + actor : actor, setup ? 30 : cap)))
+      return limited(rest, id);
     if (
       role === "sponsor" &&
       [

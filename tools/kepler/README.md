@@ -57,3 +57,21 @@ The Q5 screen requires at least 3,300 usable measurements spanning at least 75 d
 Solvers receive unfiltered relative flux after quality cuts, rounded and scaled in parts per million, on a relative time axis. The curator also receives aperture flux and relative centroid motion. Only the coordinator sees target IDs, the ranking, the control labels and absolute time origins. Each file has a different ordering and pseudonyms.
 
 Data sources include [Kepler mission data from MAST on AWS](https://registry.opendata.aws/mast-kepler/) and the [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/). Credit the Kepler mission, MAST and the NASA Exoplanet Archive in scientific work. Follow the archives' current acknowledgment and citation guidance.
+
+### Private dispatch pools
+
+Use a private directory outside the checkout for all outputs. Keep previous pool files there to skip already selected stars. Install requests in addition to the warehouse dependencies. Use the existing warehouse, including its prior issue keys. Example commands from the repository root with private directories in its parent directory are below.
+
+```sh
+mkdir -p ../pools ../surveys
+python tools/kepler/discovery.py ../warehouse ../pools/Kepler02.pool.json 100
+python tools/kepler/surveys.py ../surveys ../pools/TESS.pool.json TESS 12
+python tools/kepler/surveys.py ../surveys ../pools/K2.pool.json K2 12
+python tools/kepler/load_pool.py ../owner-import ../pools/{Kepler02,TESS,K2}.pool.json
+```
+
+Only the project owner should import the generated SQL in a private database session. The files contain the target mapping. The database checks each curve hash and imports rows disabled. Verify counts, digests, and eligibility before enabling the imported rows. Do not distribute the key, SQL, later observations or any views of live answers. Keep only source code in version control. A fresh import should use only new pools. Target uniqueness is per mission.
+
+Kepler uses ranked Q5 stars outside the two downloaded catalogs, at least five usable events, at least 80% positive and a prescreen depth below 1500 ppm. TESS uses SPOC Sector 1 data, with Sector 2 products listed. It excludes TIC identifiers in the downloaded TOI and confirmed planet tables. K2 uses the overlapping subset of a limited first-page Campaign 5 and 18 sample, excluding the K2 planets and candidates list by EPIC number. The two pilot sets use quality and scatter cuts without ranking on a measured period. Neither catalog screening nor a listed later product guarantees novelty or useful follow-up. The discovery curves contain quality-zero relative corrected brightness rounded to one ppm, using ten-minute bins for TESS and native sampling otherwise. Hold back all later photometry until timing is fixed.
+
+Data sources include NASA Exoplanet Archive TAP tables toi, pscomppars and k2pandc, and MAST Kepler, K2 and TESS public FITS products. Archive scripts are parsed only as file lists. Stop for Retry-After. Store the original catalog snapshot and product digests privately for reproducibility.

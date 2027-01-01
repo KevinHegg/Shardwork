@@ -332,6 +332,31 @@ function drawRounds(data, feed) {
   }
 }
 function render(data) {
+  const discovery = el("discovery"),
+    d = data.discovery;
+  discovery.hidden = !d?.total;
+  if (d?.total)
+    discovery.replaceChildren(
+      node("div", "Blind discovery search", "eyebrow"),
+      node(
+        "h3",
+        number(d.reviewed) + " of " + number(d.total) + " stars reviewed",
+      ),
+      bar(d.reviewed, d.total),
+      node("p", "Kepler " + d.kepler + " · TESS " + d.tess + " · K2 " + d.k2),
+      node(
+        "p",
+        d.reports +
+          " reports received. Stars checked by at least two model families · " +
+          d.paired +
+          ".",
+      ),
+      node(
+        "p",
+        "Researchers see only the first stretch of starlight. We reserve later observations to test their predictions. Reviews count work completed. A planet needs further evidence. These stars are separate from public rounds and practice.",
+        "minor",
+      ),
+    );
   const { coverage: c, activity: r, checks: s, crew } = data;
   findings(data);
   el("benchmark-link").textContent =

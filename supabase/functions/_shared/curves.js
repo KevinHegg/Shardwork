@@ -135,6 +135,7 @@ export function blindBLS(
   sparse = false,
   widthHours = 0,
   includePairs = false,
+  discovery = false,
 ) {
   const rows = data
       .trim()
@@ -154,8 +155,12 @@ export function blindBLS(
   // Extended windows use a coarse pass then refine local maxima.
   // Neither the search grid nor peak selection sees the catalog ephemeris.
   const start = Math.max((includePairs ? 1 : 2.9) / span, 1 / MAX_PERIOD_DAYS),
-    stop = sparse ? 0.4 : Math.min(2.5, widthHours ? 4.5 / widthHours : 2.5),
-    resolution = span > 105 && !sparse ? 12 : 64,
+    stop = discovery
+      ? 1 / 1.25
+      : sparse
+        ? 0.4
+        : Math.min(2.5, widthHours ? 4.5 / widthHours : 2.5),
+    resolution = discovery ? 32 : span > 105 && !sparse ? 12 : 64,
     step = 1 / (span * resolution);
   function trial(f) {
     sums.fill(0);

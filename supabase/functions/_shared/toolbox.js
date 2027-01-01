@@ -167,7 +167,7 @@ function fitInput(a, rows) {
   );
   return { period_days: p, epoch_day: e, duration_hours: h };
 }
-export function analyze(data, a) {
+export function analyze(data, a, discovery = false) {
   const input = parseRows(data),
     trend = a.trend ?? "global";
   check(["global", "running"].includes(trend), "Choose global or running");
@@ -211,13 +211,14 @@ export function analyze(data, a) {
       masked_points: input.length - rows.length,
       mask_width_factor: 1.2,
     });
-  const min = 0.4,
+  const min = discovery ? 1.25 : 0.4,
     max = Math.min(25, span);
   const search = blindBLS(
     rows.map((r) => r.join(",")).join("\n"),
     false,
     0,
     true,
+    discovery,
   );
   result.period_range_days = [min, round(max, 5)];
   result.method =
@@ -239,8 +240,8 @@ export function analyze(data, a) {
 }
 // Reuse both existing fits on one verified snapshot. Only the researcher
 // decides which peaks deserve a transit classification.
-export function reviewCurve(data, trend = "global") {
-  const primary = analyze(data, { action: "search", trend });
+export function reviewCurve(data, trend = "global", discovery = false) {
+  const primary = analyze(data, { action: "search", trend }, discovery);
   const best = primary.peaks[0];
   if (!best)
     return { ...primary, residual: { status: "no_primary", peaks: [] } };
@@ -254,7 +255,7 @@ export function reviewCurve(data, trend = "global") {
   const result = { ...primary, alternate_trend: { trend: alternate, ...alt } };
   let second;
   try {
-    second = analyze(data, { action: "residual", trend, ...timing });
+    second = analyze(data, { action: "residual", trend, ...timing }, discovery);
   } catch (error) {
     if (error.message !== "Too few residual observations") throw error;
     return {
@@ -321,6 +322,17 @@ async function assigned(agent, id) {
     );
     if (row && Date.parse(row.grabbed) + 86400000 > Date.now()) item = row;
   } else {
+    if (id.startsWith("hunt-")) {
+      const hunt = await rpc("discovery_current", {
+        aid: agent.id,
+        revision: agent.rev,
+      });
+      check(
+        hunt?.id === id && hunt.format === "curve",
+        "No matching private curve assignment",
+      );
+      return hunt;
+    }
     const [grab] = await db(
       "sw_grabs?agent=eq." +
         agent.id +
@@ -411,11 +423,12 @@ export async function toolbox(agent, a) {
     typeof data === "string" && hash === (await digest(data)),
     "SHA-256 mismatch",
   );
+  const discovery = source === "assigned" && id.startsWith("hunt-");
   const result = combined
-    ? reviewCurve(data, a.trend)
-    : analyze(data, demo ? { action: "search" } : a);
+    ? reviewCurve(data, a.trend, discovery)
+    : analyze(data, demo ? { action: "search" } : a, discovery);
   const report = {
-    engine,
+    engine: discovery ? "Shardwork discovery BLS 1.0" : engine,
     source,
     action: a.action,
     id,

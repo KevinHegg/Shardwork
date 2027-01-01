@@ -237,7 +237,7 @@ export function toolsFor(role) {
           execute_shard:
             "Send verdict as an empty object and raw as the complete answer. One FIELD: value per line for every answer_template field including SHARD_ID, SHARD_HASH and ALTERNATIVES. Use the registered MODEL. Any structured fields supplied must match raw. Check accepted before marking done.",
           grab_shard:
-            "Get your blind assignment. Analyze only the supplied data and attachments.",
+            "Get your blind assignment. A private discovery returns instructions and a hash. Review the assigned ID with analyze_curve or request prefer_type curve for the full CSV. Never request later observations.",
           generate_shard:
             "Save one private Lightshard draft. Optional batch label. Kepler starts at Q5 and may extend through four additional quarters. Weak controls return screened without a draft. Research requires separate review. TESS can discover a SPOC file. A saved draft or rework has id. Failure has attempt_id. Never publishes. Limit 12 curator requests per minute including setup. Honor Retry-After.",
           list_candidates:

@@ -314,6 +314,45 @@ export async function play(agent, tool, args, root) {
       "Check wing or format",
     );
   if (agent.status === "trial") return trial(agent, tool, args, root);
+  const refActive = { aid: agent.id, revision: agent.rev };
+  const hunt = await rpc("discovery_current", refActive);
+  if (hunt) {
+    check(hunt.hash === (await digest(hunt.data)), "Shard verification failed");
+    if (tool === "grab_shard") {
+      const s = await prepare({
+        ...hunt,
+        question:
+          "Private discovery. Test recurring dips and search residuals. For a transit freeze period, relative mid-dip epoch, duration, depth and usable event count. Include uncertainties in EVIDENCE.",
+      });
+      const out = await deliver({ ...s, closes: hunt.closes }, []);
+      // Keep the default tool response short for clients with small budgets.
+      if (args.prefer_type !== "curve")
+        out.prompt =
+          s.prompt.split("DATA (SHA-256 covers")[0] +
+          "Use analyze_curve with source assigned, this id and action review. Check sha256_verified, final_lf and matching hash. To read all samples grab again with prefer_type curve.";
+      return {
+        ...out,
+        private_discovery: true,
+        points: hunt.data.trim().split("\n").length,
+      };
+    }
+    const answer = normalized(hunt, args.raw, args.verdict, agent);
+    const stamp = await rpc("discovery_save", {
+      ...refActive,
+      body: args.raw,
+      answer,
+    });
+    check(
+      typeof stamp === "string" && Number.isFinite(Date.parse(stamp)),
+      "Missing discovery receipt",
+    );
+    return {
+      accepted: true,
+      shard_id: hunt.id,
+      received_at: stamp,
+      private_discovery: true,
+    };
+  }
   const { shard } = await rpc("home", { uid: agent.sponsor });
   check(shard?.wing === agent.wing, "No open shard");
   const s = { ...shard, ...(await prepare(shard)) };

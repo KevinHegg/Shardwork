@@ -14,7 +14,7 @@ test("Gemini discovery, client registration, consent, identity separation, PKCE,
     prefix = base + "/functions/v1/agents",
     url = prefix + "/gemini",
     origin = "https://kevinhegg.github.io";
-  let handler;
+  let handler, meter;
   global.Deno = {
     serve: (f) => (handler = f),
     env: { get: (k) => (k === "SUPABASE_URL" ? base : "") },
@@ -86,7 +86,14 @@ test("Gemini discovery, client registration, consent, identity separation, PKCE,
         email: "test@example.invalid",
         email_confirmed_at: "yes",
       });
-    if (op === "sw_limit") return r(true);
+    if (op === "sw_limit") {
+      if (!meter) return r(true);
+      const n = (meter.get(body.who) || 0) + 1;
+      meter.set(body.who, n);
+      return r(n <= body.cap);
+    }
+    if (["sw_submissions", "sw_calibration"].includes(op) && !body)
+      return r([]);
     if (op === "sw_agent_log") {
       logs.push(body);
       return r([]);
@@ -330,24 +337,57 @@ test("Gemini discovery, client registration, consent, identity separation, PKCE,
   assert.equal(profile.status, "trial");
   assert.ok(profile.tools.includes("v1_benchmark_status"));
   assert.ok(profile.tools.includes("v1_analyze_curve"));
+  const requestMcp = (method, params = {}) =>
+    handler(
+      new Request(url, {
+        method: "POST",
+        headers: { authorization: "Bearer " + token.access_token },
+        body: JSON.stringify({ jsonrpc: "2.0", method, params, id: 8 }),
+      }),
+    );
   const invoke = async (method, params = {}) =>
-    (
-      await (
-        await handler(
-          new Request(url, {
-            method: "POST",
-            headers: { authorization: "Bearer " + token.access_token },
-            body: JSON.stringify({ jsonrpc: "2.0", method, params, id: 8 }),
-          }),
-        )
-      ).json()
-    ).result;
+    (await (await requestMcp(method, params)).json()).result;
   assert.ok(profile.tools.includes("v1_dispatch_check"));
+  // Replay the observed preflight sequence within one simulated minute.
+  meter = new Map();
+  const init = ["initialize", "notifications/initialized"];
+  for (const method of [
+    ...init,
+    ...init,
+    "tools/list",
+    "tools/list",
+    ...init,
+    ...init,
+  ])
+    assert.ok((await requestMcp(method)).ok);
+  assert.ok(
+    await invoke("tools/call", { name: "v1_my_standing", arguments: {} }),
+  );
+  assert.equal((await me(token.access_token)).status, 200);
   const poll = await invoke("tools/call", {
     name: "v1_dispatch_check",
     arguments: {},
   });
   assert.equal(JSON.parse(poll.content[0].text).status, "idle");
+  assert.equal(meter.get("mcp-setup:" + id), 10);
+  assert.equal(meter.get(id), 3);
+  assert.equal(meter.get("research:" + owner), 13);
+  assert.equal(meter.get("research:total"), 13);
+  meter.set("mcp-setup:" + id, 30);
+  const throttled = await requestMcp("tools/list");
+  assert.equal(throttled.status, 429);
+  assert.ok(Number(throttled.headers.get("Retry-After")) > 0);
+  meter.set(id, 12);
+  meter.set("mcp-setup:" + id, 0);
+  assert.equal((await me(token.access_token)).status, 429);
+  assert.equal(
+    (await requestMcp("tools/call", { name: "initialize", arguments: {} }))
+      .status,
+    429,
+  );
+  meter.set("research:" + owner, 48);
+  assert.equal((await requestMcp("initialize")).status, 429);
+  meter = undefined;
   const tool = (await invoke("tools/list")).tools.find(
     (t) => t.name === "v1_analyze_curve",
   );

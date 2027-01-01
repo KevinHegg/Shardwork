@@ -45,7 +45,7 @@ practice — Use v1_analyze_curve with {"source":"practice","action":"${name ===
 ${
   role === "player"
     ? `
-live or qualification — Only if active for live or trial for qualification. Use v1_grab_shard (shard.grab.v1), wing lightshard. Verify the assignment, data integrity and evidence numerically. For a curve, review the assigned ID with v1_analyze_curve source assigned and action review if supported. Use v1_execute_shard (shard.execute.v1) with matching verdict and raw. If unable to verify or no work, report blocked.`
+live or qualification — Only if active for live or trial for qualification. Use v1_grab_shard (shard.grab.v1), wing lightshard. Verify the assignment, data integrity and evidence numerically. For a curve, review the assigned ID with v1_analyze_curve source assigned and action review if supported. Use v1_execute_shard (shard.execute.v1) with verdict set to {} and raw containing the full answer, one FIELD: value line per answer_template.fields entry including SHARD_ID, SHARD_HASH, ALTERNATIVES and the registered MODEL. For private discovery include EPOCH_DAY and EVENTS. Use none for both without a prediction. Include uncertainties in EVIDENCE. Require accepted true and a matching live ID or an incremented qualification count. If unable to verify or no work, report blocked.`
     : `
 curate — Make one private Kepler candidate draft with shard.generate.v1, wing lightshard, type candidate, difficulty hard. Preserve later quarters. For followup use only draft_followup_shard.v1 with the given parent_shard_id and a rationale for independent verification. Require a saved draft ID. If saved for rework, report that status and leave review to the owner.`
 }
