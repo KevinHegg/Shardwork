@@ -69,7 +69,9 @@ export function showResearchers(root, board) {
         "small",
         membership +
           (run
-            ? (run.requested === 240 ? " · Sprint · " : " · In search · ") + run.saved + " of " + run.requested + " saved"
+            ? run.requested === 240
+              ? " · Sprint · " + (run.sprint_saved ?? run.saved) + " saved since launch"
+              : " · In search · " + run.saved + " of " + run.requested + " saved"
             : " · No current search"),
       ),
     );

@@ -116,6 +116,10 @@ test("hourly sprint limits and private, bounded recurring-dip screen", async (t)
   insert into sw_dispatch(batch,agent,kind,expires,discovery,state,received)
   select gen_random_uuid(),id,'live',now()+interval '1 hour',i,'cancelled',now()
   from sw_agents cross join generate_series(4,12) i;`);
+  const sprint = (await one("select sw_search_admin('board','{}')")).search_runs[0];
+  assert.equal(sprint.sprint_received, 10);
+  assert.equal(sprint.issued, 1);
+  assert.equal(sprint.sprint_saved, 0);
   assert.equal((await poll()).status, "busy");
   await db.exec("update sw_dispatch set received=now()-interval '2 hours'");
   assert.equal((await poll()).status, "received");

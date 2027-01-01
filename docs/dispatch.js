@@ -1,4 +1,4 @@
-import { showResearchers } from "./owner-activity.js?v=2";
+import { showResearchers } from "./owner-activity.js?v=3";
 import { shiftPrompt } from "./shift.js?v=search1";
 import { url, publishable } from "./config.js";
 import {
@@ -255,6 +255,10 @@ function renderSearch() {
     if (r.requested === 240) group.append(make("p", "24-hour sprint · up to 10 per hour per researcher, subject to shared limits. Each AI app must check in."));
     for (const item of runs) {
       if (live) active.add(item.agent);
+      if (item.sprint_saved != null) {
+        group.append(make("p", idName(item.agent) + " · " + item.sprint_received + " picked up · " + item.sprint_saved + " saved during the sprint"));
+        continue;
+      }
       group.append(make("p", idName(item.agent) + " · " + item.issued + " of " + item.requested +
         " issued · " + item.saved + " saved · " + item.stalled + " blocked or expired"));
     }
