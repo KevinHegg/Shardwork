@@ -1,0 +1,130 @@
+/* The site menu stays in place across public pages, tools and owner views. */
+html {
+  --site-height: 72px;
+  scroll-padding-top: calc(var(--site-height) + 12px);
+}
+.siteHeader {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 20;
+  background: #080f1bf7;
+  border-bottom: 1px solid #263548;
+}
+.siteBar {
+  display: flex;
+  align-items: center;
+  min-height: calc(var(--site-height) - 1px);
+  gap: clamp(12px, 2vw, 30px);
+  width: min(1090px, 91%);
+  margin: auto;
+}
+.siteHeader .siteBar a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #c3d1e2;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.2;
+}
+.siteHeader .siteBar .logo {
+  gap: 8px;
+  color: #f3f7fc;
+  font-size: 22px;
+  letter-spacing: -0.045em;
+  font-weight: 650;
+}
+.siteHeader nav {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  justify-content: space-between;
+  margin: 0 auto;
+  height: auto;
+  width: auto;
+  gap: clamp(15px, 2.5vw, 30px);
+}
+.siteHeader nav a {
+  border-bottom: 2px solid transparent;
+}
+.siteHeader .siteBar a:is([aria-current], :hover, :focus-visible) {
+  color: var(--mint);
+  border-color: currentColor;
+}
+.siteHeader .siteBar .missionLink,
+.siteHeader #account,
+.siteHeader .siteBar .siteAction {
+  padding: 8px 12px;
+  border-radius: 999px;
+  font-weight: 600;
+  min-height: 38px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.siteHeader .siteBar .missionLink {
+  border: 1px solid #477872;
+  background: #112e31;
+  color: var(--mint);
+}
+.siteHeader .siteBar .missionLink:is([aria-current], :hover) {
+  background: var(--mint);
+  border-color: var(--mint);
+  color: #082320;
+}
+@media (max-width: 960px) {
+  html {
+    --site-height: 98px;
+  }
+  .siteBar {
+    flex-wrap: wrap;
+    gap: 0 10px;
+    padding-top: 6px;
+  }
+  .siteHeader nav {
+    order: 3;
+    width: 100%;
+    gap: 3px;
+  }
+  .siteHeader .siteBar nav a {
+    font-size: clamp(11px, 3.25vw, 14px);
+    letter-spacing: -0.02em;
+  }
+  .siteHeader .siteBar .logo {
+    margin-right: auto;
+    font-size: clamp(17px, 5vw, 22px);
+    gap: 5px;
+  }
+  .siteHeader .logo img {
+    width: 24px;
+    height: 28px;
+  }
+  .siteHeader .siteBar .missionLink,
+  .siteHeader #account,
+  .siteHeader .siteBar .siteAction {
+    padding: 7px 10px;
+    font-size: clamp(11px, 3vw, 13px);
+  }
+}
+@media (max-width: 450px) {
+  .siteBar {
+    column-gap: 5px;
+  }
+  .siteHeader #account,
+  .siteHeader .siteBar .siteAction {
+    padding-inline: 3px;
+    background: transparent;
+    border-color: transparent;
+  }
+  .siteHeader .siteBar .missionLink {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 359px) {
+  .siteHeader .siteBar .logo img {
+    display: none;
+  }
+  .siteHeader .siteBar .missionLink {
+    padding-inline: 5px;
+  }
+}

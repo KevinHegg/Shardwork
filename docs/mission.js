@@ -166,6 +166,17 @@ function findings(data) {
       (s.repeated
         ? "Some dips have repeated and need scientific review."
         : "No unexpected dip has passed the repeat check.");
+  const progress = el("reviewProgress");
+  if (progress) {
+    const d = data.discovery;
+    const items = [];
+    if (d?.total) items.push(count(d.reviewed, "star") + " reviewed in the discovery search");
+    if (a.followups) items.push(count(a.followups, "separate follow-up") + " queued");
+    progress.hidden = !items.length;
+    const link = node("a", "See shards →");
+    link.href = "#shards";
+    progress.replaceChildren(items.join(" · ") + ". ", link);
+  }
   const cards = [
     [
       "strong",
@@ -179,18 +190,15 @@ function findings(data) {
     [
       "again",
       s.pending,
-      "Checking again",
-      a.followups
-        ? "Signals in testing · " +
-          count(a.followups, "live follow-up") +
-          " also queued"
-        : "Signals queued or being tested",
+      "Repeat tests",
+      "Queued or running automatically",
       (s.pending
         ? "We’re checking whether earlier predictions hold up in later observations."
         : "No automated repeat tests are waiting or running.") +
         " " +
         count(a.followups ?? 0, "live follow-up shard") +
-        " queued separately. See the independent review below for the seven checks left open on Dec 31.",
+        " queued separately. " +
+        count(s.open, "check") + " still marked open in the automated record.",
     ],
     [
       "published",
@@ -229,6 +237,7 @@ function findings(data) {
       buttons.append(b);
     }
     b.firstChild.textContent = number(n);
+    b.querySelector("small").textContent = caption;
     b.setAttribute("aria-pressed", selected === id);
     if (selected === id && el("explainer").textContent !== explanation)
       el("explainer").textContent = explanation;
@@ -446,6 +455,20 @@ function render(data) {
   el("unavailable").hidden = true;
 }
 let current, lastCrew, feed, feedKey;
+const sections = [...document.querySelectorAll(".missionMenu a")];
+function markSection() {
+  const hash = location.hash || "#findings";
+  for (const link of sections) {
+    if (link.hash === hash) link.setAttribute("aria-current","location");
+    else link.removeAttribute("aria-current");
+  }
+}
+markSection();
+window.addEventListener("hashchange", markSection);
+
+const snapshotTime = new Intl.DateTimeFormat(undefined, {
+  month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"
+});
 const status = el("status"),
   button = el("retry");
 const request = (path, options = {}) =>
@@ -467,16 +490,21 @@ async function refresh(force = false) {
       "/rest/v1/sw_mission_public?select=payload&limit=1",
     );
     if (!Number.isFinite(Date.parse(data.as_of))) throw Error();
+    const firstLoad = !current;
     if (data.as_of !== current?.as_of) render(data);
     current = data;
     const stale = Date.now() - Date.parse(data.as_of) > 180000;
     status.textContent =
-      (stale ? "Delayed · " : "Updated ") + local(data.as_of);
+      (stale ? "Delayed · " : "Updated ") + snapshotTime.format(new Date(data.as_of));
+    status.title = "Public snapshot · Checked every minute while this page is visible.";
     status.className = stale ? "warn" : "fresh";
     const { scored, awaiting, followups } = data.activity;
     const key = [scored, awaiting, followups, data.registry].join("/");
     if (key !== feedKey) feed = null;
     drawRounds(data, feed);
+    // The dashboard is hidden until the first snapshot. Resolve deep links now.
+    if (firstLoad && ["#findings","#team","#shards","#checks","#dispatch"].includes(location.hash))
+      el(location.hash.slice(1))?.scrollIntoView();
     // Anonymous read of the same public history as the home page. Never use the open prompt.
     if ((force || !feed) && (scored || awaiting || data.registry)) {
       try {
@@ -502,6 +530,7 @@ async function refresh(force = false) {
       }
     }
   } catch {
+    status.removeAttribute("title");
     status.className = "warn";
     status.textContent = current
       ? "Offline · showing " + local(current.as_of)

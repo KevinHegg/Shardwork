@@ -106,7 +106,7 @@ time,
   text-transform: uppercase;
   color: var(--mint);
 }
-h1 {
+.hero #title {
   font-size: clamp(36px, 6vw, 60px);
   line-height: 1.1;
   letter-spacing: -0.055em;
@@ -356,10 +356,6 @@ p {
 button {
   font-family: inherit;
 }
-.heading .eyebrow {
-  font-size: 14px;
-  letter-spacing: 0.17em;
-}
 .hero {
   border: 1px solid #304157;
   border-radius: 22px;
@@ -375,7 +371,7 @@ button {
   padding: 34px 0 34px 4%;
   width: 51%;
 }
-h1 {
+.hero #title {
   margin: 0;
   line-height: 1.02;
   font-size: clamp(44px, 5.2vw, 66px);
@@ -686,10 +682,6 @@ footer p {
     gap: 8px;
     margin: 18px 0 14px;
   }
-  .heading .eyebrow {
-    font-size: 11px;
-    letter-spacing: 0.09em;
-  }
   .refresh {
     gap: 6px;
     font: 12px/1.4 system-ui;
@@ -712,7 +704,7 @@ footer p {
     width: 100%;
     padding: 30px 20px 39px;
   }
-  h1 {
+  .hero #title {
     font-size: clamp(33px, 6.5vw, 44px);
     max-width: 62%;
     min-height: 145px;
@@ -801,18 +793,11 @@ footer p {
   }
 }
 @media (max-width: 420px) {
-  .heading {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-  .refresh {
-    width: 100%;
-    justify-content: space-between;
-  }
+
   .intro {
     padding: 18px 16px 37px;
   }
-  h1 {
+  .hero #title {
     max-width: 65%;
     min-height: 134px;
     font-size: clamp(29px, 8.1vw, 34px);
@@ -972,4 +957,60 @@ footer p {
     gap: 10px;
   }
 }
-nav {flex-wrap:wrap}
+
+.skip:focus {
+  z-index: 21;
+}
+.heading {
+  margin: 18px 0 10px;
+  gap: 6px;
+}
+.missionTitle {
+  color: var(--mint);
+  font-size: clamp(19px, 3.4vw, 28px);
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+}
+.refresh {
+  font: 13px/1.35 system-ui, sans-serif;
+}
+.missionMenu {
+  width: 100%;
+  display: flex;
+  justify-content: flex-start;
+  gap: 4px;
+  border-block: 1px solid #2c4055;
+  margin-bottom: 18px;
+}
+.missionMenu a {
+  display: grid;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-bottom: 2px solid transparent;
+  color: #c3d1e2;
+}
+.missionMenu a:is(:hover,[aria-current]) {
+  text-decoration: none;
+  color: var(--mint);
+  border-color: currentColor;
+}
+#reviewProgress {
+  margin: -7px 0 16px;
+  font-size: 14px;
+}
+#reviewProgress a {
+  color: var(--mint);
+}
+@media (max-width: 580px) {
+  .missionMenu {
+    justify-content: space-between;
+    gap: 2px;
+  }
+  .missionMenu a {
+    font-size: clamp(12px,3.5vw,14px);
+    padding: 0 2px;
+  }
+  .refresh { font-size: 12px; }
+  .heading { margin-top: 10px; }
+}

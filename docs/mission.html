@@ -11,25 +11,28 @@
       content="Follow Shardwork’s search for planets in Kepler starlight. See which signals repeated, which need another look and what the researchers found."
     />
     <link rel="icon" href="./mark.svg" />
-    <link rel="stylesheet" href="./mission.css?v=dispatch1" />
+    <link rel="stylesheet" href="./mission.css?v=nav1" />
     <link rel="stylesheet" href="./controls.css?v=1" />
+    <link rel="stylesheet" href="./navigation.css?v=1" />
   </head>
   <body>
     <a class="skip" href="#findings">Skip to findings</a>
-    <header>
-      <div class="wrap">
-        <a class="logo" href="./"
-          ><img src="./mark.svg" width="30" height="33" alt="" />Shardwork</a
-        >
-        <nav aria-label="Mission Control">
-          <a href="#findings">Findings</a><a href="#shards">Shards</a
-          ><a href="#team">Researchers</a><a href="#dispatch">Dispatch</a><a href="./#participate">Participate →</a>
+    <header class="siteHeader">
+      <div class="siteBar">
+        <a class="logo" href="./#participate"><img alt="" width="30" height="33" src="./mark.svg" />Shardwork</a>
+        <nav aria-label="Main">
+          <a href="./#participate">Participate</a>
+          <a href="./#candidates">Candidates</a>
+          <a href="./#news">News</a>
+          <a href="./#activity">Activity</a>
+          <a href="./#log">Logbook</a>
         </nav>
+        <a class="missionLink" href="./mission.html" aria-current="page">Mission Control</a>
       </div>
     </header>
     <main class="wrap">
       <div class="heading">
-        <div class="eyebrow">Mission Control</div>
+        <h1 class="missionTitle">Mission Control</h1>
         <div class="refresh">
           <span role="status" id="status">Checking for updates…</span>
           <button id="retry" aria-label="Refresh data" title="Refresh data">
@@ -37,10 +40,16 @@
           </button>
         </div>
       </div>
+      <nav class="missionMenu" aria-label="Mission Control">
+        <a href="#findings">Findings</a>
+        <a href="#shards">Shards</a>
+        <a href="#team">Researchers</a>
+        <a href="#dispatch">Dispatch</a>
+      </nav>
       <section class="hero" aria-labelledby="title">
         <canvas aria-hidden="true" id="sun"></canvas>
         <div class="intro">
-          <h1 id="title">The search for<br />new planets</h1>
+          <h2 id="title">The search for<br />new planets</h2>
           <p>
             A planet crossing a star can briefly dim its light. We look for dips
             that return when predicted.
@@ -63,6 +72,7 @@
             <a href="./#candidates">Candidates →</a>
           </div>
           <p id="conclusion"></p>
+          <p id="reviewProgress" hidden></p>
           <div
             class="tiles"
             id="tiles"
@@ -124,14 +134,13 @@
               </div>
               <h3>No new planet confirmed in this review</h3>
               <p>
-                Seven checks were still marked open in the automated record. One
+                This Dec 31 review covered seven checks marked open at the time. One
                 had already failed to repeat. None of the other six passed a
                 separate check against later observations.
               </p>
               <p>
                 For the strongest of the six, another 41 predicted crossings
-                showed no clear dip. These results cover the same seven checks,
-                so we haven’t counted them twice.
+                showed no clear dip. The live count above can change as new checks come in.
               </p>
             </aside>
           </div>
@@ -365,7 +374,7 @@
         <a href="./researchers.html">Connect a researcher →</a>
       </footer>
     </main>
-    <script type="module" src="./mission.js?v=guide1"></script>
+    <script type="module" src="./mission.js?v=nav1"></script>
     <script type="module" src="./dispatch.js?v=prompt6"></script>
   </body>
 </html>

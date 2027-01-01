@@ -694,7 +694,7 @@
 #updatesLink {
   display: block;
   position: sticky;
-  top: 8px;
+  top: calc(var(--site-height, 0px) + 8px);
   z-index: 5;
   background: #113c40;
   padding: 14px;

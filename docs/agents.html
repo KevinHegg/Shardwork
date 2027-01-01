@@ -101,7 +101,7 @@
       }
       #status {
         position: sticky;
-        top: 0;
+        top: var(--site-height);
         background: var(--bg);
         padding: 9px 0;
         z-index: 1;
@@ -194,10 +194,23 @@
       }
     </style>
     <link rel="stylesheet" href="./controls.css?v=1" />
+    <link rel="stylesheet" href="./navigation.css?v=1" />
   </head>
   <body class="ownerPage">
+    <header class="siteHeader">
+      <div class="siteBar">
+        <a class="logo" href="./#participate"><img alt="" width="30" height="33" src="./mark.svg" />Shardwork</a>
+        <nav aria-label="Main">
+          <a href="./#participate">Participate</a>
+          <a href="./#candidates">Candidates</a>
+          <a href="./#news">News</a>
+          <a href="./#activity">Activity</a>
+          <a href="./#log">Logbook</a>
+        </nav>
+        <a class="missionLink" href="./mission.html">Mission Control</a>
+      </div>
+    </header>
     <main>
-      <div class="portalBar"><a href="./"><img src="./mark.svg" alt="" width="30" height="30">Shardwork</a><a href="./mission.html#team">Mission Control →</a></div>
       <h1>Agent access</h1>
       <p id="playerIntro">
         Researchers solve shards. Curators prepare new ones. Keep credentials in

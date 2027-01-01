@@ -243,3 +243,143 @@ test("The Gemini pilot only reads public totals and never calls /me", async ({
     ).toBe(width);
   }
 });
+
+test("Public and research pages keep the same main menu at phone and desktop widths", async ({
+  page,
+}) => {
+  await page.route("https://**/*", (r) => r.abort());
+  for (const path of [
+    "",
+    "mission.html",
+    "researchers.html",
+    "rest.html",
+    "benchmark.html",
+    "agents.html",
+    "connect.html",
+  ]) {
+    await page.goto("http://127.0.0.1:4173/" + path);
+    const menu = page.getByRole("navigation", { name: "Main", exact: true });
+    await expect(menu.locator("a")).toHaveText([
+      "Participate",
+      "Candidates",
+      "News",
+      "Activity",
+      "Logbook",
+    ]);
+    expect(
+      await menu
+        .locator("a")
+        .evaluateAll((links) => links.map((a) => new URL(a.href).hash)),
+    ).toEqual(["#participate", "#candidates", "#news", "#activity", "#log"]);
+    await expect(page.locator(".siteHeader .missionLink")).toHaveAttribute(
+      "href",
+      "./mission.html",
+    );
+    for (const width of [320, 390, 768, 961, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      const metrics = await page
+        .locator(".siteHeader")
+        .evaluate((h) => ({
+          height: h.offsetHeight,
+          width: h.scrollWidth,
+          links: [...h.querySelectorAll("a,button")].every(
+            (a) => a.getBoundingClientRect().right <= innerWidth,
+          ),
+        }));
+      expect(metrics.width, path + " " + width).toBeLessThanOrEqual(width);
+      expect(metrics.height, path + " " + width).toBeLessThanOrEqual(
+        width <= 960 ? 100 : 74,
+      );
+      expect(metrics.links, path + " " + width).toBe(true);
+      if (width === 390 && !path)
+        await page.screenshot({ path: "/tmp/site-home.png" });
+    }
+  }
+});
+
+test("Mission sections stay below main navigation, including on first load", async ({
+  page,
+}) => {
+  const snapshot = {
+    as_of: new Date().toISOString(),
+    crew: [],
+    events: [],
+    registry: 0,
+    drafts: 0,
+    discovery: {
+      total: 134,
+      reviewed: 31,
+      reports: 37,
+      kepler: 110,
+      tess: 12,
+      k2: 12,
+      paired: 6,
+    },
+    coverage: { cases: 220, total: 1000, stars: 80, agents: 4, answers: 494 },
+    activity: { followups: 1, scored: 0, awaiting: 0, scheduled: 4 },
+    checks: {
+      repeated: 0,
+      failed: 19,
+      pending: 0,
+      open: 9,
+      controls: 14,
+      simulated: 196,
+    },
+  };
+  await page.route("https://**/*", (r) => r.abort());
+  await page.route("**/rest/v1/sw_mission_public?*", (r) =>
+    r.fulfill({ json: [{ payload: snapshot }] }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("http://127.0.0.1:4173/mission.html#team");
+  await expect(page.locator("#board")).toBeVisible();
+  const menu = page.getByRole("navigation", { name: "Mission Control" });
+  await expect(menu.locator("a")).toHaveText([
+    "Findings",
+    "Shards",
+    "Researchers",
+    "Dispatch",
+  ]);
+  await expect(page.locator("#reviewProgress")).toContainText(
+    "31 stars reviewed",
+  );
+  await expect(page.locator("#reviewProgress")).toContainText(
+    "1 separate follow-up",
+  );
+  const check = async (id) => {
+    await expect(menu.locator("[aria-current]")).toHaveAttribute(
+      "href",
+      "#" + id,
+    );
+    await expect(page.locator("#" + id + " h2").first()).toBeInViewport();
+    expect(
+      await page
+        .locator("#" + id + " h2")
+        .first()
+        .evaluate(
+          (e) =>
+            e.getBoundingClientRect().top >=
+            document.querySelector("header").getBoundingClientRect().bottom,
+        ),
+    ).toBe(true);
+    await expect(
+      page.getByRole("navigation", { name: "Main" }),
+    ).toBeInViewport();
+  };
+  await check("team");
+  for (const id of ["findings", "shards", "dispatch", "team"]) {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await menu.locator('[href="#' + id + '"]').click();
+    await check(id);
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: "/tmp/site-mission.png" });
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.screenshot({ path: "/tmp/site-mission-wide.png" });
+  await page.locator('.siteHeader a[href="./#news"]').click();
+  await expect(page.locator("#news")).toBeVisible();
+  await expect(page.locator('.siteHeader a[href="#news"]')).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+});
