@@ -71,8 +71,17 @@ for (const width of [390, 1200])
       });
       await page.click("#saveVisit");
       await expect(page.locator("#receipt")).toContainText("test-receipt");
+      await page.click("#clearReply");
+      await expect(page.locator("#reply")).toBeFocused();
+      await expect(page.locator("#saved")).toBeHidden();
+      await expect(page.locator("#saveVisit")).toBeDisabled();
       await page.reload();
       await expect(page.locator("#receipt")).toContainText("test-receipt");
+      await page.fill("#reply", "SHARD_ID: wrong");
+      await page.click("#clearReply");
+      await expect(page.locator("#reply")).toHaveValue("");
+      await expect(page.locator("#foundReply")).toBeEmpty();
+      await expect(page.locator("#clearReply")).toBeDisabled();
       expect(submitted).toBe(1);
       expect(
         await page.evaluate(() => document.body.scrollWidth),

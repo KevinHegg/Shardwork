@@ -271,11 +271,12 @@ function issuing(working) {
 function resume() {
   if (resumed || !identity()) return;
   resumed = true;
+  const generation = revision;
   issuing(true);
   request("resume")
     .then((r) => {
       showTicket(r);
-      if (r.status === "saved" && !$("reply").value && !saving) receipt(r);
+      if (generation === revision && r.status === "saved" && !$("reply").value && !saving) receipt(r);
     })
     .catch(() => {
       $("copyStatus").textContent = "Couldn’t check the last prompt.";
@@ -483,6 +484,7 @@ function receipt(r) {
   }
   $("modelInfo").hidden = true;
   $("saved").hidden = false;
+  $("clearReply").disabled = false;
   $("saveVisit").hidden = true;
   $("summary").textContent =
     shardLabel(r) +
@@ -575,6 +577,7 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo }) {
         return;
       }
       for (const field of Object.values(fields)) $(field).readOnly = true;
+      $("clearReply").disabled = true;
       saving = $("reply").readOnly = $("saveVisit").disabled = true;
       $("saveStatus").textContent = "Saving your reply…";
       try {
@@ -602,6 +605,7 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo }) {
       } finally {
         for (const field of Object.values(fields)) $(field).readOnly = false;
         saving = $("reply").readOnly = false;
+        $("clearReply").disabled = false;
       }
     };
   } catch (e) {

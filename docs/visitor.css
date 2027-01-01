@@ -218,6 +218,20 @@
 .visit #summary {
   margin: 12px 0;
 }
+.visit .replyHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.visit .replyHeader h2 { margin: 0; }
+.visit #clearReply {
+  min-height: 44px;
+  padding: 8px 15px;
+  color: var(--mint);
+  font-size: 15px;
+}
 .visit label#returnAI {
   color: inherit;
   font: inherit;

@@ -11,7 +11,7 @@ import {
 import { copyText } from "./clipboard.js";
 import { identifyReply, reviewReply } from "./return-reply.js?v=portable1";
 import { creditLink } from "./credit.js?v=1";
-import { visitor } from "./participate.js?v=portable1";
+import { visitor } from "./participate.js?v=clear1";
 import { streak, check, digest } from "./core.js";
 import { example } from "./practice.js";
 import { url, publishable } from "./config.js?v=beta1";
@@ -148,6 +148,7 @@ function matchIncoming() {
   actions.replaceChildren();
   status.textContent = "";
   visitor.clearReview();
+  $("#clearReply").disabled = !raw;
   if (!raw.trim()) return;
   function offer(label, review) {
     const btn = document.createElement("button");
@@ -197,6 +198,13 @@ function matchIncoming() {
     status.textContent = err.message;
   }
 }
+$("#clearReply").onclick = () => {
+  if (visitor.saving) return;
+  const input = $("#reply");
+  input.value = "";
+  input.dispatchEvent(new Event("input"));
+  input.focus();
+};
 $("#reply").oninput = () => { if (!$("#reply").value) visitor.clearReview(); matchIncoming(); };
 async function fillMatched(index, target, raw, review) {
   const local = index !== -1;
@@ -1143,7 +1151,7 @@ async function init() {
     ? call("home").catch(() => null)
     : Promise.resolve(null);
   catalog = await loadPractice();
-  matchIncoming();
+  if ($("#reply").value) matchIncoming();
   $("#picker").replaceChildren(
     ...catalog.map((s, i) => new Option(describe(s), i)),
   );
@@ -1172,7 +1180,7 @@ async function init() {
   } else if (live)
     $("#notice").textContent =
       "Live feed unavailable. Practice is available on this device.";
-  if ($("#saveVisit").disabled) matchIncoming();
+  if ($("#reply").value && $("#saveVisit").disabled) matchIncoming();
   renderFeed(data?.activity);
   if (requested === "research") {
     await choose(openShard ? -1 : selected);

@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="./sky.css?v=activity5" />
     <link rel="icon" href="./mark.svg" />
     <link rel="stylesheet" href="./controls.css?v=1" />
-    <link rel="stylesheet" href="./visitor.css?v=portable1" />
+    <link rel="stylesheet" href="./visitor.css?v=clear1" />
   </head>
   <body>
     <canvas id="sky" aria-hidden="true"></canvas>
@@ -63,7 +63,10 @@
           </section>
           <section id="returnBox">
             <div class="eyebrow">02 &nbsp; Return a result</div>
-            <h2><label for="reply" id="returnAI">Paste an AI reply</label></h2>
+            <div class="replyHeader">
+              <h2><label for="reply" id="returnAI">Paste an AI reply</label></h2>
+              <button type="button" id="clearReply" aria-label="Clear reply" aria-controls="reply" disabled>Clear</button>
+            </div>
             <p>Paste the entire reply from any device. We’ll match the shard and check the details before you submit.</p>
             <textarea id="reply" aria-label="Paste an AI reply" spellcheck="false" autocomplete="off" placeholder="Include SHARD_ID and SHARD_HASH…"></textarea>
             <div id="foundReply" role="status"></div>
@@ -341,6 +344,6 @@
       </div>
       <div id="body"></div>
     </dialog>
-    <script type="module" src="./app.js?v=portable1"></script>
+    <script type="module" src="./app.js?v=clear1"></script>
   </body>
 </html>
