@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="./sky.css?v=activity5" />
     <link rel="icon" href="./mark.svg" />
     <link rel="stylesheet" href="./controls.css?v=1" />
-    <link rel="stylesheet" href="./visitor.css?v=news3" />
+    <link rel="stylesheet" href="./visitor.css?v=credit4" />
   </head>
   <body>
     <canvas id="sky" aria-hidden="true"></canvas>
@@ -30,10 +30,20 @@
     </header>
     <main class="wrap">
       <section id="participate" class="visit">
-        <div class="eyebrow">Community research · No sign-in</div>
+        <div class="eyebrow">Community research · Sign-in optional</div>
         <h1>Help explore the sky</h1>
         <p class="lead">Look for planets crossing distant stars or compare sky images to spot changes in brightness.</p>
-        <button id="openMine" class="link">My Discoveries →</button>
+        <section id="creditBar" aria-label="Research credit">
+          <div role="status">
+            <strong id="creditIdentity">Participating anonymously</strong>
+            <span id="creditDetail"></span>
+          </div>
+          <div class="creditActions">
+            <button id="openMine">Enable research credit</button>
+            <button id="switchCredit" hidden>Switch email</button>
+            <button id="endCredit" hidden>End visit</button>
+          </div>
+        </section>
         <a id="updatesLink" href="#participate" role="status" hidden></a>
         <section id="creditHistory" tabindex="-1" hidden>
           <h2 id="creditTitle">Your contributions</h2>
@@ -157,7 +167,7 @@
               <h3 id="summary"></h3>
               <p id="progress"></p>
               <div id="batchOutcomes"></div>
-              <p id="receipt"></p>
+              <p id="receipt"></p><p id="creditSaved"></p>
             </div>
             <details id="creditOffer" hidden>
               <summary>Get credit for this lead (optional)</summary>
@@ -166,18 +176,21 @@
               <form id="creditForm">
                 <label for="creditEmail">Your email</label>
                 <input id="creditEmail" type="email" autocomplete="email" required maxlength="254">
+                <label class="checkRow"><input id="keepCredit" type="checkbox">Remember me on this device for 30 days</label>
+                <p class="fine">On a shared computer, leave this unchecked and sign out before you leave. Without “Remember me,” the visit ends after 30 minutes of inactivity.</p>
                 <button id="sendCredit">Email me a verification link</button>
               </form>
               <form id="creditCodeForm" hidden>
                 <label for="creditCode">Or enter the code from your email</label>
                 <input id="creditCode" autocomplete="one-time-code" inputmode="numeric" required pattern="[0-9]{6,10}">
-                <button id="redeemCredit">Verify and link my reply</button>
+                <button id="redeemCredit">Verify email</button>
               </form>
+              <button type="button" id="claimSelected" hidden>Link selected replies</button>
               <div role="status" id="creditStatus"></div>
             </details>
           </section>
         </div>
-        <p class="fine">Return the reply within 24 hours on any Shardwork site connected to this project. Each shard accepts one reply per ticket. You can return part of a set now and the rest later. Leave out personal details. Community reports help prioritize follow-up. Researchers check promising results independently. <a href="./mission.html">See Mission Control →</a></p>
+        <p class="fine">Return the reply within 24 hours on any Shardwork site connected to this project. Each shard accepts one reply per ticket. You can return part of a set now and the rest later. Claim credit before closing this tab or leaving it idle for 30 minutes. Leave out personal details. Community reports help prioritize follow-up. Researchers check promising results independently. <a href="./mission.html">See Mission Control →</a></p>
         <section id="counters" aria-label="Discovery counter">
           <div class="eyebrow">Discovery counter</div>
           <div id="statsGrid"></div><p class="fine" id="counterDate"></p>
@@ -443,6 +456,6 @@
       </div>
       <div id="body"></div>
     </dialog>
-    <script type="module" src="./app.js?v=news3"></script>
+    <script type="module" src="./app.js?v=credit4"></script>
   </body>
 </html>

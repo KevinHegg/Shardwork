@@ -196,10 +196,12 @@ for (const mode of ["link", "code", "other email"])
           email: mode === "other email" ? "wrong@example.invalid" : email,
           email_confirmed_at: "2027-01-01",
         });
-      if (path.endsWith("/sw_my_discoveries")) {
+      if (path.endsWith("/sw_credit_device")) {
+        if (body.action!=="connect")return reply({masked:"o•••@example.invalid",total:2,expires:new Date(Date.now()+1800000).toISOString()});
         expect(req.headers().authorization).toBe("Bearer fake-session");
         claims.push(body);
         return reply({
+          device:"f".repeat(64),remember:false,masked:"o•••@example.invalid",total:2,expires:new Date(Date.now()+1800000).toISOString(),
           linked: receipt,
           contributions: [
             { receipt, number: 12, saved: "2027-01-01" },
@@ -268,7 +270,7 @@ for (const mode of ["link", "code", "other email"])
       "Email verified · Shard 012",
     );
     await expect(page.locator("#creditList li")).toHaveCount(2);
-    expect(claims).toEqual([{ received: [receipt], proof: visits[0].session }]);
+    expect(claims).toEqual([{ action:"connect",remember:false,received: [receipt], proof: visits[0].session }]);
     expect(verified).toEqual([
       mode === "code"
         ? { email, token: "12345678", type: "email" }

@@ -3,6 +3,8 @@ import { digest } from "../docs/core.js";
 import feed from "../docs/sky-news.json" with { type: "json" };
 const base = "http://127.0.0.1:4173/";
 async function mock(page, entries = []) {
+  let remembered = false,
+    active = false;
   const issued = [],
     submitted = [],
     claims = [],
@@ -83,14 +85,59 @@ async function mock(page, entries = []) {
         email: "tester@example.org",
         email_confirmed_at: "verified",
       });
-    if (url.pathname.endsWith("sw_my_discoveries")) {
+    if (url.pathname.endsWith("sw_credit_device")) {
+      if (body.action === "connect") {
+        active = true;
+        remembered = body.remember;
+      } else if (!active || body.device !== "e".repeat(64))
+        return reply({ expired: true });
+      if (body.action === "logout") {
+        active = false;
+        return reply({ expired: true });
+      }
+      const info = {
+        remember: remembered,
+        masked: "t•••@example.org",
+        expires: new Date(
+          Date.now() + (remembered ? 30 * 86400000 : 1800000),
+        ).toISOString(),
+      };
+      if (body.action === "submit") {
+        const credited = [],
+          results = [];
+        for (const item of body.items) {
+          const match = issued.find((x) => x.id === item.id);
+          if (match.status === "open") {
+            submitted.push(item);
+            Object.assign(match, {
+              status: "saved",
+              receipt: crypto.randomUUID(),
+              verdict: "no-transit",
+              received: 1,
+              goal: 3,
+            });
+            credited.push(match.receipt);
+            stored.push({ ...match, saved: "2027-01-01" });
+          }
+          results.push(match);
+        }
+        return reply({ ...info, credited, results, total: stored.length });
+      }
+      if (["status", "touch"].includes(body.action))
+        return reply({ ...info, total: stored.length });
       claims.push(body);
       for (const id of body.received || [])
         stored.push({
           ...issued.find((x) => x.receipt === id),
           saved: "2027-01-01",
         });
-      return reply({ contributions: stored, ...body.prefs });
+      return reply({
+        ...info,
+        device: body.action === "connect" ? "e".repeat(64) : undefined,
+        total: stored.length,
+        contributions: stored,
+        ...body.prefs,
+      });
     }
     return route.abort();
   });
@@ -156,12 +203,19 @@ test("A 50-shard visit issues only on copy and supports partial returns, duplica
   await expect(page.locator("#prefStatus")).toContainText("saved");
   await page.click("#closeCredit");
   await page.click("#openMine");
-  await page.fill("#creditEmail", "tester@example.org");
-  await page.click("#sendCredit");
-  await page.fill("#creditCode", "12345678");
-  await page.click("#redeemCredit");
   await expect(page.locator("#creditList li")).toHaveCount(2);
-  expect(claims.at(-1).received).toHaveLength(0);
+  expect(claims.at(-1).action).toBe("history");
+  await expect(page.locator("#creditDetail")).toContainText("2 contributions");
+  page.once("dialog", (d) => d.dismiss());
+  await page.click("#endCredit");
+  await expect(page.locator("#creditDetail")).toContainText("2 contributions");
+  await page.click("#closeCredit");
+  await page.fill("#reply", issued.slice(3, 5).map(report).join("\n"));
+  await expect(page.locator("#saveVisit")).toBeEnabled();
+  await page.click("#saveVisit");
+  await expect(page.locator("#creditSaved")).toContainText("2 credited");
+  await expect(page.locator("#creditDetail")).toContainText("4 contributions");
+  await expect(page.locator("#creditOffer")).toBeHidden();
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(
     "tester@",
   );
@@ -275,4 +329,131 @@ test("News leads with the newest approved Shardwork candidate only", async ({
   ]);
   await box.locator('a[href="#candidates"]').click();
   await expect(page.locator("#entries")).toContainText("A dimming star.");
+});
+
+for (const keep of [false, true])
+  test(
+    "Personal and shared credit isolation, remember " + keep,
+    async ({ page, context }) => {
+      const { errors } = await mock(page);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(base);
+      await page.click("#openMine");
+      await expect(page.locator("#keepCredit")).not.toBeChecked();
+      if (keep) await page.check("#keepCredit");
+      await page.fill("#creditEmail", "tester@example.org");
+      await page.click("#sendCredit");
+      await page.fill("#creditCode", "12345678");
+      await page.click("#redeemCredit");
+      await expect(page.locator("#creditDetail")).toContainText(
+        "t•••@example.org",
+      );
+      await page.click("#closeCredit");
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({ path: "/tmp/credit-" + keep + ".png" });
+      expect(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
+      expect(
+        await page.evaluate(
+          () => !!localStorage.getItem("sw-credit-device-v1"),
+        ),
+      ).toBe(keep);
+      expect(
+        await page.evaluate(() =>
+          JSON.stringify([localStorage, sessionStorage]),
+        ),
+      ).not.toMatch(/tester@|in-memory/);
+      await page.reload();
+      await expect(page.locator("#creditIdentity")).toContainText("enabled");
+      const other = await context.newPage();
+      await mock(other);
+      await other.route("**/rpc/sw_credit_device", (r) =>
+        r.fulfill({
+          json: {
+            masked: "t•••@example.org",
+            total: 0,
+            remember: keep,
+            expires: new Date(Date.now() + 86400000).toISOString(),
+          },
+        }),
+      );
+      await other.goto(base);
+      await expect(other.locator("#creditIdentity")).toContainText(
+        keep ? "enabled" : "anonymously",
+      );
+      await page.click("#switchCredit");
+      await expect(page.locator("#creditEmail")).toBeVisible();
+      await expect(page.locator("#creditEmail")).toHaveValue("");
+      await expect(page.locator("#creditBar")).not.toContainText("example.org");
+      await expect(other.locator("#creditIdentity")).toContainText(
+        "anonymously",
+      );
+      expect(
+        await page.evaluate(() =>
+          JSON.stringify([sessionStorage, localStorage]),
+        ),
+      ).not.toContain("e".repeat(64));
+      expect(errors).toEqual([]);
+    },
+  );
+test("Shared session times out without input even if a history is open", async ({
+  page,
+}) => {
+  await mock(page);
+  await page.clock.install();
+  await page.goto(base);
+  await page.click("#openMine");
+  await page.fill("#creditEmail", "tester@example.org");
+  await page.click("#sendCredit");
+  await page.fill("#creditCode", "12345678");
+  await page.click("#redeemCredit");
+  await expect(page.locator("#creditIdentity")).toContainText("enabled");
+  await page.clock.fastForward(31 * 60 * 1000);
+  await expect(page.locator("#creditIdentity")).toContainText("anonymously");
+  await expect(page.locator("#creditHistory")).toBeHidden();
+});
+
+test("A single return uses the active credit session and sign-out forgets it", async ({
+  page,
+}) => {
+  const { issued, submitted, errors } = await mock(page);
+  const item = {
+    id: crypto.randomUUID(),
+    number: 12,
+    status: "open",
+    hash: "a".repeat(64),
+    span: 14,
+    samples: 340,
+    expires: new Date(Date.now() + 3600000).toISOString(),
+  };
+  issued.push(item);
+  const visits = [];
+  await page.route("**/rpc/sw_community", (route) => {
+    visits.push(route.request().postDataJSON().op);
+    return route.fulfill({ json: item });
+  });
+  await page.goto(base);
+  await page.click("#openMine");
+  await page.fill("#creditEmail", "tester@example.org");
+  await page.click("#sendCredit");
+  await page.fill("#creditCode", "12345678");
+  await page.click("#redeemCredit");
+  await expect(page.locator("#creditIdentity")).toContainText("enabled");
+  await page.click("#closeCredit");
+  await page.fill("#reply", report(item));
+  await expect(page.locator("#saveVisit")).toBeEnabled();
+  await page.click("#saveVisit");
+  await expect(page.locator("#creditSaved")).toContainText(
+    "1 credited · t•••@example.org",
+  );
+  await expect(page.locator("#creditDetail")).toContainText("1 contribution");
+  expect(visits).toEqual(["match"]);
+  expect(submitted).toHaveLength(1);
+  expect(submitted[0].report).toBe(report(item));
+  await page.click("#endCredit");
+  await expect(page.locator("#creditDetail")).toContainText("Signed out");
+  await expect(page.locator("#creditHistory")).toBeHidden();
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("sw-visitor-v1")),
+  ).toBeNull();
+  expect(errors).toEqual([]);
 });

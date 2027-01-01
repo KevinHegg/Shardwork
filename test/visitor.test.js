@@ -414,6 +414,29 @@ test("Guest review is resumable, bound, single-use and isolated from blind work"
     (await pack("start", draw)).results.map((x) => x.id),
     first.map((x) => x.id),
   );
+  const deviceCall = (action, device = null, opts = {}, proof = other(9)) =>
+    one(
+      "select sw_credit_device($1,$2,$3,$4,$5::uuid[],$6::jsonb,$7::jsonb)",
+      proof,
+      action,
+      device,
+      opts.remember || false,
+      opts.received || [],
+      opts.prefs || null,
+      opts.items || null,
+    );
+  await db.exec("reset role;set role authenticated");
+  const connected = await deviceCall("connect");
+  const secret = connected.device;
+  assert.match(secret, /^[0-9a-f]{64}$/);
+  assert.equal(connected.masked, "b•••@example.invalid");
+  assert.equal(connected.total, 0);
+  await db.exec("reset role;set role anon");
+  await assert.rejects(one("select * from sw_credit_devices"));
+  await assert.rejects(one("select sw_credit_for($1,null,'{}',null)", uid));
+  assert.ok((await deviceCall("history", secret, {}, other(8))).expired);
+  assert.ok((await deviceCall("history", "3".repeat(64))).expired);
+  assert.ok(!(await deviceCall("status", secret)).device);
   const curves = first
     .filter((x) => x.kind !== "plates")
     .map((x) => ({
@@ -432,7 +455,65 @@ test("Guest review is resumable, bound, single-use and isolated from blind work"
       ].join("\n"),
     }));
   curves[1].hash = "0".repeat(64);
-  const submitted = (await pack("submit", curves)).results;
+  const photoItem = first.find((x) => x.kind === "plates");
+  const imageReport = {
+    id: photoItem.id,
+    hash: photoItem.hash,
+    kind: "plates",
+    report: photo
+      .replace(img.id, photoItem.id)
+      .replace(img.hash, photoItem.hash)
+      .replace(rank, "ABCDEF".slice(0, photoItem.samples).split("").join(">")),
+  };
+  const credited = await deviceCall("submit", secret, {
+    items: [...curves, imageReport],
+  });
+  const submitted = credited.results;
+  assert.ok(submitted.at(-1).receipt, JSON.stringify(submitted.at(-1)));
+  assert.equal(credited.total, curves.length);
+  assert.deepEqual(
+    credited.credited.sort(),
+    submitted
+      .map((x) => x.receipt)
+      .filter(Boolean)
+      .sort(),
+  );
+  assert.equal(
+    (await deviceCall("history", secret)).contributions.length,
+    credited.total,
+  );
+  assert.deepEqual(
+    (await deviceCall("submit", secret, { items: curves })).credited,
+    [],
+  );
+  assert.equal(
+    (
+      await deviceCall("prefs", secret, {
+        prefs: { byline: "Sky", alerts: false },
+      })
+    ).byline,
+    "Sky",
+  );
+  assert.ok((await deviceCall("logout", secret)).expired);
+  assert.ok((await deviceCall("history", secret)).expired);
+  await db.exec("reset role;set role authenticated");
+  const persistent = await deviceCall("connect", null, { remember: true });
+  assert.ok(Date.parse(persistent.expires) > Date.now() + 29 * 86400000);
+  await db.query("select set_config('test.uid',$1,false)", [uid]);
+  await assert.rejects(deviceCall("connect"));
+  await db.exec(
+    "reset role;update sw_credit_devices set expires=now()-interval '1 minute';set role anon",
+  );
+  assert.ok(
+    (await deviceCall("submit", persistent.device, { items: curves })).expired,
+  );
+  await db.exec("reset role;set role authenticated");
+  await assert.rejects(
+    deviceCall("connect", null, { received: [submitted[0].receipt] }),
+  );
+  await db.query("select set_config('test.uid',$1,false)", [second]);
+  assert.equal((await mine(null, [])).contributions.length, credited.total);
+  await db.exec("reset role;set role anon");
   assert.ok(submitted[0].receipt);
   assert.equal(submitted[1].error, "mismatch");
   assert.equal(
@@ -471,23 +552,21 @@ test("Guest review is resumable, bound, single-use and isolated from blind work"
   assert.equal((await batch("start", [{ kind: "curve" }])).stop, "limit");
   const saved = [];
   for (let i = 0; i < 50; i += 10) {
-    const group = all
-      .slice(i, i + 10)
-      .map((t) => ({
-        kind: "curve",
-        id: t.id,
-        hash: t.hash,
-        report: [
-          "SHARD_ID: " + t.id,
-          "SHARD_HASH: " + t.hash,
-          "VERDICT: no-transit",
-          "PERIOD_DAYS: none",
-          "EPOCH_DAY: none",
-          "DURATION_HOURS: none",
-          "DEPTH_PPM: none",
-          "EVENTS: none",
-        ].join("\n"),
-      }));
+    const group = all.slice(i, i + 10).map((t) => ({
+      kind: "curve",
+      id: t.id,
+      hash: t.hash,
+      report: [
+        "SHARD_ID: " + t.id,
+        "SHARD_HASH: " + t.hash,
+        "VERDICT: no-transit",
+        "PERIOD_DAYS: none",
+        "EPOCH_DAY: none",
+        "DURATION_HOURS: none",
+        "DEPTH_PPM: none",
+        "EVENTS: none",
+      ].join("\n"),
+    }));
     assert.ok(
       (await batch("match", group)).results.every((x) => x.status === "open"),
     );
@@ -496,7 +575,10 @@ test("Guest review is resumable, bound, single-use and isolated from blind work"
   assert.ok(saved.every(Boolean));
   assert.equal(new Set(saved).size, 50);
   await db.exec("reset role;set role authenticated");
-  assert.equal((await mine("c".repeat(64), saved)).contributions.length, 50);
+  assert.equal(
+    (await mine("c".repeat(64), saved)).contributions.length,
+    50 + credited.total,
+  );
   await db.exec("reset role;set role service_role");
   limit = false;
   assert.equal((await call("start")).http, 429);

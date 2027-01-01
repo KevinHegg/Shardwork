@@ -51,7 +51,7 @@ for (const width of [390, 1200])
       const text = await page.evaluate(() => navigator.clipboard.readText());
       expect(text).toContain(ticket.data.trim());
       expect(text).not.toContain(
-        await page.evaluate(() => localStorage.getItem("sw-visitor-v1")),
+        await page.evaluate(() => sessionStorage.getItem("sw-visitor-v1")),
       );
       await page.reload();
       await expect(page.locator("#prompt")).toHaveValue(text);

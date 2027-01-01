@@ -2,10 +2,15 @@ import { digest } from "./core.js";
 import { assetURL } from "./beta.js";
 import { url, publishable } from "./config.js?v=beta1";
 import { copyText } from "./clipboard.js";
-import { offerCredit, shardLabel, storage } from "./credit.js?v=community2";
+import {
+  offerCredit,
+  shardLabel,
+  identity,
+  visitStore,
+  submitCredited,
+} from "./credit.js?v=credit4";
 const $ = (id) => document.getElementById(id);
-let session,
-  current,
+let current,
   resumed,
   revision = 0,
   saving = false;
@@ -63,29 +68,6 @@ function plot(data) {
   });
   $("trace").replaceChildren(...dots);
 }
-function identity(create = false) {
-  if (!session)
-    try {
-      session = localStorage.getItem(storage);
-    } catch {}
-  if (!/^[0-9a-f]{64}$/.test(session)) {
-    if (!create) return null;
-    session = Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) =>
-      x.toString(16).padStart(2, "0"),
-    ).join("");
-    try {
-      localStorage.setItem(storage, session);
-    } catch {
-      $("copyStatus").after(
-        Object.assign(document.createElement("p"), {
-          textContent:
-            "Storage unavailable. You can still return this reply on another device.",
-        }),
-      );
-    }
-  }
-  return session;
-}
 async function request(
   op,
   previous = null,
@@ -94,7 +76,23 @@ async function request(
   fingerprint,
   model_info,
 ) {
-  identity(true);
+  const session = identity(true);
+  if (op === "submit") {
+    const results = await submitCredited(session, [
+      {
+        id: previous,
+        hash: fingerprint,
+        report: raw,
+        kind: mode,
+        modelInfo: model_info,
+      },
+    ]);
+    if (results) {
+      const item = results[0];
+      if (!item || item.error) throw Error(itemError(item));
+      return item;
+    }
+  }
   const res = await fetch(url + "/rest/v1/rpc/sw_community", {
     method: "POST",
     credentials: "omit",
@@ -208,7 +206,7 @@ const packKey = "sw-pack-v1";
 let plan,
   packing = false;
 try {
-  const p = JSON.parse(localStorage.getItem(packKey));
+  const p = JSON.parse(visitStore().getItem(packKey));
   if (
     p?.until > Date.now() &&
     [1, 5, 10, 25, 50].includes(p.goal) &&
@@ -220,8 +218,8 @@ try {
 
 function storeSet() {
   try {
-    if (plan) localStorage.setItem(packKey, JSON.stringify(plan));
-    else localStorage.removeItem(packKey);
+    if (plan) visitStore().setItem(packKey, JSON.stringify(plan));
+    else visitStore().removeItem(packKey);
   } catch {}
 }
 function setGoal(goal, mode) {
@@ -335,6 +333,10 @@ function drawPlan() {
         : "This set has ended. Saved replies still count.";
 }
 async function pack(op, items, token) {
+  if (op === "submit") {
+    const results = await submitCredited(identity(true), items);
+    if (results) return { results };
+  }
   const resp = await fetch(url + "/rest/v1/rpc/sw_pack", {
     method: "POST",
     credentials: "omit",
@@ -594,7 +596,7 @@ async function checkSet(blocks, parse) {
       .join("\n");
     $("receipt").textContent =
       "Open a result for its receipt. These are observations for review.";
-    offerCredit(saved, session);
+    offerCredit(saved, identity());
   };
   if (!ready.length) {
     showSaved(0);
@@ -1101,7 +1103,7 @@ function receipt(r) {
         "."
       : "");
   $("receipt").textContent = "Receipt " + r.receipt;
-  offerCredit(r, session);
+  offerCredit(r, identity());
 }
 // Browsers can fire multiple input events during a multiline paste.
 // Wait for the final edit and coalesce requests for the same old ticket.

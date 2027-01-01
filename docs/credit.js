@@ -6,9 +6,359 @@ export const shardLabel = (r) =>
   "Shard " + (r.number ? String(r.number).padStart(3, "0") : r.id.slice(0, 8));
 const $ = (id) => document.getElementById(id),
   pendingKey = "sw-pending-credit-v1";
-let verified, offered, access;
+let offered;
 const recentKey = "sw-credit-receipts-v2";
-async function api(path, data, bearer) {
+const key = "sw-credit-device-v1",
+  packKey = "sw-pack-v1",
+  idleKey = "sw-visit-last",
+  exitKey = "sw-visit-ended",
+  idle = 1800000,
+  rpc = "/rest/v1/rpc/sw_credit_device";
+let current,
+  retryAt = 0,
+  ending = false,
+  idleTimer,
+  lastInput = Date.now(),
+  channel;
+const linkedReceipts = new Set();
+function syncVerified(proof) {
+  if (!("BroadcastChannel" in window) || !proof) return;
+  channel?.close();
+  channel = new BroadcastChannel("sw-visit-credit-" + proof);
+  channel.onmessage = ({ data }) => {
+    if (
+      ending ||
+      current ||
+      proof !== identity() ||
+      data?.remember ||
+      !data?.device
+    )
+      return;
+    sessionStorage.setItem(key, JSON.stringify(data));
+    location.reload();
+  };
+}
+const visitKeys = [storage, recentKey, packKey, key, idleKey];
+function read(store, k) {
+  try {
+    return JSON.parse(store.getItem(k));
+  } catch {
+    return null;
+  }
+}
+export function visitStore() {
+  return current?.remember ? localStorage : sessionStorage;
+}
+function forget(store) {
+  for (const k of visitKeys) store.removeItem(k);
+}
+function migrate(src, dst) {
+  for (const k of visitKeys) {
+    const value = src.getItem(k);
+    if (value !== null) dst.setItem(k, value);
+    else dst.removeItem(k);
+  }
+  forget(src);
+}
+function randomProof() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)), (n) =>
+    n.toString(16).padStart(2, "0"),
+  ).join("");
+}
+let fallback;
+export function identity(create = false) {
+  if (ending) throw Error("This visit ended. Reload before continuing.");
+  let proof;
+  try {
+    proof = visitStore().getItem(storage);
+  } catch {}
+  if (!/^[0-9a-f]{64}$/.test(proof)) {
+    if (!create) return fallback;
+    proof = fallback || randomProof();
+    try {
+      visitStore().setItem(storage, proof);
+      visitStore().setItem(idleKey, String(Date.now()));
+    } catch {
+      fallback = proof;
+    }
+  }
+  $("endCredit").hidden = false;
+  return proof;
+}
+function display(info) {
+  $("creditBar").classList.add("verified");
+
+  $("creditDetail").textContent =
+    info.masked +
+    " · " +
+    info.total +
+    " contribution" +
+    (info.total === 1 ? "" : "s");
+  $("creditIdentity").textContent = info.remember
+    ? "✓ Credit enabled · Remembered here"
+    : "✓ Credit enabled · This visit";
+  $("openMine").textContent = "My Discoveries";
+  $("switchCredit").hidden = $("endCredit").hidden = false;
+  $("endCredit").textContent = "Sign out";
+}
+function applied(info) {
+  if (!Array.isArray(info.contributions) && !Array.isArray(info.credited))
+    return;
+  if (info.contributions) {
+    linkedReceipts.clear();
+    info.contributions.forEach((x) => linkedReceipts.add(x.receipt));
+  }
+  for (const id of info.credited || []) linkedReceipts.add(id);
+  current.linked = info.contributions
+    ? info.contributions.slice(0, 50).map((x) => x.receipt)
+    : [...new Set([...(info.credited || []), ...(current.linked || [])])].slice(
+        0,
+        50,
+      );
+  visitStore().setItem(key, JSON.stringify(current));
+  cache(recent().filter((r) => !linkedReceipts.has(r.receipt)));
+}
+function arm() {
+  clearTimeout(idleTimer);
+  const end = current?.remember ? current.until : lastInput + idle;
+  idleTimer = setTimeout(
+    checkExpiry,
+    Math.max(1, Math.min(end - Date.now(), 86400000)),
+  );
+}
+function checkExpiry() {
+  if (ending) return;
+  if (Date.now() >= (current?.remember ? current.until : lastInput + idle)) {
+    if (current || identity()) return leave("expired");
+    return;
+  }
+  arm();
+}
+async function callDevice(action, extra = {}) {
+  const c = current;
+  if (!c || ending) throw Error("Please verify your email again.");
+  const proof = identity();
+  if (
+    !proof ||
+    (c.remember && read(localStorage, key)?.device !== c.device) ||
+    Date.now() >= c.until
+  ) {
+    leave("expired");
+    throw Error("Credit session ended.");
+  }
+  const data = await api(rpc, { action, proof, device: c.device, ...extra });
+  if (ending || c !== current || read(visitStore(), key)?.device !== c.device)
+    throw Error("Credit session changed.");
+  if (data.expired) {
+    leave("expired");
+    throw Error("Credit session expired.");
+  }
+  c.until = Date.parse(data.expires);
+  if (!Number.isFinite(c.until) || !data.masked)
+    throw Error("Couldn’t confirm credit. Reopen My Discoveries.");
+  visitStore().setItem(key, JSON.stringify(c));
+  display(data);
+  applied(data);
+  return data;
+}
+async function refreshDevice() {
+  if (!current) return;
+  try {
+    await callDevice("status");
+  } catch {
+    $("creditIdentity").textContent = "Couldn’t verify this visit";
+    $("creditDetail").textContent =
+      "Retry in My Discoveries before submitting.";
+  }
+}
+function onActivity(ev) {
+  if (!ev.isTrusted || ending || current?.remember || $("participate").hidden)
+    return;
+  if (Date.now() >= lastInput + idle && (current || identity()))
+    return leave("expired");
+  lastInput = Date.now();
+  if (identity())
+    try {
+      sessionStorage.setItem(idleKey, String(lastInput));
+    } catch {}
+  arm();
+  if (current && Date.now() > retryAt) {
+    retryAt = Date.now() + 60000;
+    callDevice("touch").catch(() => {
+      retryAt = 0;
+    });
+  }
+}
+function install(data, proof) {
+  if (data.remember) migrate(sessionStorage, localStorage);
+  current = {
+    device: data.device,
+    remember: data.remember,
+    until: Date.parse(data.expires),
+  };
+  visitStore().setItem(storage, proof);
+  visitStore().setItem(key, JSON.stringify(current));
+  lastInput = Date.now();
+  visitStore().setItem(idleKey, String(lastInput));
+  display(data);
+  applied(data);
+  arm();
+}
+function clearScreen() {
+  stopUpdates();
+  $("creditHistory").hidden =
+    $("creditOffer").hidden =
+    $("saved").hidden =
+      true;
+  $("creditList").replaceChildren();
+  $("creditForm").reset();
+  $("creditCodeForm").reset();
+  $("creditPrefs").reset();
+  $("creditDetail").textContent = "";
+  $("creditIdentity").textContent = "Ending visit…";
+  for (const id of ["reply", "prompt", "creditEmail", "creditCode", "byline"])
+    $(id).value = "";
+}
+function leave(reason, remote = false) {
+  if (ending) return;
+  const c = current,
+    proof = identity();
+  if (!remote && reason !== "expired") {
+    const n = recent().length;
+    const unfinished =
+      read(visitStore(), packKey)?.open?.length ||
+      (!$("prompt").hidden && $("prompt").value.trim());
+    if (
+      (n || unfinished || $("reply").value.trim()) &&
+      !confirm(
+        (n
+          ? n +
+            " unlinked " +
+            (n === 1 ? "reply" : "replies") +
+            " may lose credit. "
+          : "") +
+          "This clears pending replies and prompts from this browser. Saved research and existing credit stay on file. Continue?",
+      )
+    )
+      return;
+  }
+  ending = true;
+  clearTimeout(idleTimer);
+  clearScreen();
+  if (c && !remote && proof)
+    api(rpc, { action: "logout", proof, device: c.device }, null, true).catch(
+      () => {},
+    );
+  try {
+    if (pending()?.proof === proof) localStorage.removeItem(pendingKey);
+    if (c?.remember && read(localStorage, key)?.device === c.device)
+      forget(localStorage);
+    forget(sessionStorage);
+    if (!remote && proof)
+      localStorage.setItem(
+        exitKey,
+        JSON.stringify({ id: proof.slice(0, 16), at: Date.now() }),
+      );
+    sessionStorage.setItem("sw-credit-next", reason);
+  } catch {}
+  current = null;
+  if (
+    !$("participate").hidden ||
+    location.hash === "#participate" ||
+    !location.hash
+  )
+    location.reload();
+  else addEventListener("hashchange", () => location.reload(), { once: true });
+}
+$("endCredit").onclick = () => leave("out");
+$("switchCredit").onclick = () => leave("switch");
+export async function submitCredited(proof, items) {
+  if (ending) throw Error("Visit ended. Reload to continue.");
+  if (!current) return null;
+  if (proof !== identity())
+    throw Error("Visit changed. Review the reply again.");
+  const data = await callDevice("submit", { items });
+  if (!Array.isArray(data.results) || !Array.isArray(data.credited))
+    throw Error("Couldn’t confirm credit. Check your receipts.");
+
+  return data.results;
+}
+function setupVisit() {
+  try {
+    const persistent = read(localStorage, key);
+    if (persistent) forget(sessionStorage);
+    else if (
+      localStorage.getItem(storage) &&
+      !sessionStorage.getItem(storage)
+    ) {
+      // Carry over existing anonymous work once, into this tab only.
+      migrate(localStorage, sessionStorage);
+    }
+    current = persistent || read(sessionStorage, key);
+    const prior = Number(visitStore().getItem(idleKey));
+    const proof = identity();
+    if (prior && proof) lastInput = prior;
+    if (
+      (current && (!proof || !current.until || Date.now() >= current.until)) ||
+      (!current?.remember && proof && Date.now() - lastInput >= idle)
+    ) {
+      leave("expired");
+      return;
+    }
+    if (current) {
+      for (const id of current.linked || []) linkedReceipts.add(id);
+      $("creditIdentity").textContent = "Checking research credit…";
+      $("openMine").textContent = "My Discoveries";
+      $("switchCredit").hidden = $("endCredit").hidden = false;
+      $("endCredit").textContent = "Sign out";
+      refreshDevice();
+    }
+    const next = sessionStorage.getItem("sw-credit-next");
+    sessionStorage.removeItem("sw-credit-next");
+    if (next === "switch") setTimeout(() => $("openMine").click(), 0);
+    if (next === "expired")
+      $("creditDetail").textContent =
+        "Visit ended. Verify again to resume credit.";
+    if (next === "out")
+      $("creditDetail").textContent = "Signed out. Previous credit is saved.";
+    pending();
+    if (!current) syncVerified(proof);
+    addEventListener("storage", (ev) => {
+      if (ending) return;
+      if (
+        ev.key === exitKey &&
+        JSON.parse(ev.newValue || "null")?.id === identity()?.slice(0, 16)
+      )
+        leave("out", true);
+      if (
+        ev.key === key &&
+        current?.remember &&
+        read(localStorage, key)?.device !== current.device
+      )
+        leave("out", true);
+      if (
+        ev.key === key &&
+        ev.newValue &&
+        !current &&
+        identity() === localStorage.getItem(storage)
+      )
+        location.reload();
+    });
+    addEventListener("pageshow", (e) => {
+      if (e.persisted) location.reload();
+    });
+    for (const e of ["pointerdown", "keydown", "touchstart", "wheel"])
+      addEventListener(e, onActivity, { passive: true });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) checkExpiry();
+    });
+    arm();
+  } catch {
+    $("creditDetail").textContent = "Enable browser storage to keep credit.";
+  }
+}
+
+async function api(path, data, bearer, keepalive = false) {
   const headers = { apikey: publishable, "Content-Type": "application/json" };
   if (bearer) headers.Authorization = "Bearer " + bearer;
   const res = await fetch(url + path, {
@@ -16,15 +366,18 @@ async function api(path, data, bearer) {
     method: data ? "POST" : "GET",
     body: data ? JSON.stringify(data) : undefined,
     credentials: "omit",
+    keepalive,
     signal: AbortSignal.timeout(18000),
   });
   if (!res.ok)
     throw Error(
-      res.status === 429
-        ? "Too many requests. Wait before trying again."
-        : path.endsWith("/verify")
-          ? "Invalid or expired verification. Request a fresh email."
-          : "Couldn’t complete this step. Your research reply is still saved.",
+      data?.action === "submit"
+        ? "Check the receipt before trying again."
+        : res.status === 429
+          ? "Too many requests. Wait before trying again."
+          : path.endsWith("/verify")
+            ? "Invalid or expired verification. Request a fresh email."
+            : "Couldn’t complete this step. Your research reply is still saved.",
     );
   return res.json();
 }
@@ -40,11 +393,13 @@ function show(title, text) {
 }
 $("closeCredit").onclick = () => {
   stopUpdates();
-  access = null;
+
   $("creditHistory").hidden = true;
   $("byline").value = "";
   $("newsOpt").checked = false;
   $("creditList").replaceChildren();
+  if ($("creditOffer").previousElementSibling === $("creditHistory"))
+    $("creditOffer").hidden = true;
   $("creditTitle").textContent = "Your contributions";
   $("creditMessage").textContent = "";
   $("confirmCredit").onclick = null;
@@ -62,7 +417,10 @@ async function verify(p, proof, body) {
     !p ||
     JSON.stringify(pending()?.ids) !== JSON.stringify(p.ids) ||
     pending()?.receipt !== p.receipt ||
-    pending()?.hash !== p.hash
+    pending()?.hash !== p.hash ||
+    pending()?.proof !== proof ||
+    current ||
+    ending
   )
     throw Error(
       "Reopen the latest email in the browser that submitted this reply.",
@@ -79,18 +437,37 @@ async function verify(p, proof, body) {
   )
     throw Error("Email mismatch. Check the address and request another link.");
   const ids = p.ids ?? [p.receipt];
+  if (ending || current || pending()?.proof !== proof)
+    throw Error("Visit changed. Please verify again.");
   const linked = await api(
-    "/rest/v1/rpc/sw_my_discoveries",
-    { proof: ids.length ? proof : null, received: ids },
+    rpc,
+    { action: "connect", proof, received: ids, remember: !!p.remember },
     auth.access_token,
   );
   if (
+    !linked.device ||
+    !linked.masked ||
     !Array.isArray(linked.contributions) ||
     ids.some((x) => !linked.contributions.some((item) => item.receipt === x))
   )
     throw Error("Credit could not be confirmed. Keep your receipts.");
-  access = auth.access_token;
-  verified = p.receipt;
+  if (ending || current || pending()?.proof !== proof) {
+    api(
+      rpc,
+      { action: "logout", proof, device: linked.device },
+      null,
+      true,
+    ).catch(() => {});
+    return;
+  }
+  install(linked, proof);
+  if (!linked.remember) {
+    syncVerified(proof);
+    channel?.postMessage(current);
+  }
+  $("creditCode").value = "";
+  if (ids.length)
+    $("creditSaved").textContent = "Credit linked to " + linked.masked + ".";
   if (pending()?.receipt === p.receipt) localStorage.removeItem(pendingKey);
   $("creditOffer").hidden = true;
   $("creditEmail").value = "";
@@ -99,15 +476,10 @@ async function verify(p, proof, body) {
     ids.length === 1 ? "Email verified · " + shardLabel(p) : "My Discoveries",
     ids.length,
   );
-  cache(
-    recent().filter(
-      (r) => !linked.contributions.some((t) => t.receipt === r.receipt),
-    ),
-  );
 }
 function recent() {
   try {
-    return JSON.parse(localStorage.getItem(recentKey) || "[]").filter(
+    return JSON.parse(visitStore().getItem(recentKey) || "[]").filter(
       (x) => x.until > Date.now(),
     );
   } catch {
@@ -116,7 +488,7 @@ function recent() {
 }
 function cache(items) {
   try {
-    localStorage.setItem(recentKey, JSON.stringify(items.slice(0, 50)));
+    visitStore().setItem(recentKey, JSON.stringify(items.slice(0, 50)));
   } catch {}
 }
 const labels = {
@@ -193,11 +565,7 @@ $("creditPrefs").onsubmit = async (e) => {
     };
     if (!/^[\p{L}\p{N} ._'-]{0,48}$/u.test(prefs.byline))
       throw Error("Use a name or nickname without contact details.");
-    const saved = await api(
-      "/rest/v1/rpc/sw_my_discoveries",
-      { prefs },
-      access,
-    );
+    const saved = await callDevice("prefs", { prefs });
     if ((saved.byline || "") !== prefs.byline || saved.alerts !== prefs.alerts)
       throw Error("Could not verify preferences.");
     $("prefStatus").textContent = "Preferences saved.";
@@ -210,7 +578,12 @@ $("creditPrefs").onsubmit = async (e) => {
 };
 export function creditLink(token) {
   const p = pending();
-  if (!p || !token) {
+  if (
+    !p?.proof ||
+    !token ||
+    current ||
+    (identity() && identity() !== p.proof)
+  ) {
     show(
       "Open the original browser",
       "Use this link in the browser where you requested credit, or enter the email code in the original tab. If you were signing in, use the code there.",
@@ -231,6 +604,11 @@ export function creditLink(token) {
           "? Check the receipt before continuing. " +
           p.receipt,
   );
+  $("creditMessage").append(
+    p.remember
+      ? " This device will remember your credit for 30 days."
+      : " Credit will apply to new replies during this visit.",
+  );
   const btn = $("confirmCredit");
   btn.hidden = false;
   btn.textContent =
@@ -238,7 +616,7 @@ export function creditLink(token) {
   btn.onclick = async () => {
     btn.disabled = true;
     try {
-      await verify(p, localStorage.getItem(storage), { token_hash: token });
+      await verify(p, p.proof, { token_hash: token });
       btn.onclick = null;
     } catch (e) {
       $("creditMessage").textContent = e.message;
@@ -247,26 +625,28 @@ export function creditLink(token) {
     }
   };
 }
-$("openMine").onclick = () => {
-  if (!$("creditHistory").hidden) {
-    $("creditHistory").scrollIntoView();
+$("openMine").onclick = async () => {
+  if (current) {
+    try {
+      const data = await callDevice("history");
+      renderHistory(data, "My Discoveries", 0);
+      if (recent().length) offerCredit([], identity());
+      else $("creditOffer").hidden = true;
+    } catch (e) {
+      $("creditDetail").textContent = e.message;
+    }
     return;
   }
-  let proof;
-  try {
-    proof = localStorage.getItem(storage);
-    if (!proof) {
-      proof = Array.from(crypto.getRandomValues(new Uint8Array(32)), (n) =>
-        n.toString(16).padStart(2, "0"),
-      ).join("");
-      localStorage.setItem(storage, proof);
-    }
-  } catch {
-    show("Storage unavailable", "Open this page with browser storage enabled.");
+  const proof = identity(true);
+  if (fallback) {
+    show(
+      "Storage unavailable",
+      "Enable browser storage to verify your contributions.",
+    );
     return;
   }
   offerCredit([], proof);
-  $("creditOffer").scrollIntoView({ block: "center" });
+  $("creditOffer").scrollIntoView({ block: "nearest" });
   $("creditEmail").focus({ preventScroll: true });
 };
 export function offerCredit(value, proof) {
@@ -274,7 +654,20 @@ export function offerCredit(value, proof) {
     r = records[0];
   const details = $("creditOffer"),
     selection = $("creditSelection");
-  const fresh = records.filter((x) => x.receipt && x.receipt !== verified);
+  if (ending || proof !== identity()) return;
+  const fresh = records.filter(
+    (x) => x.receipt && !linkedReceipts.has(x.receipt),
+  );
+  if (r)
+    $("creditSaved").textContent =
+      current && records.length > fresh.length
+        ? records.length -
+          fresh.length +
+          " credited · " +
+          ($("creditDetail").textContent.split(" · ")[0] || "My Discoveries")
+        : "";
+  if (r) $("saved").after(details);
+  else (current ? $("creditHistory") : $("creditBar")).after(details);
   const all = [
     ...new Map(
       [
@@ -305,20 +698,28 @@ export function offerCredit(value, proof) {
         ? "Get credit for this lead (optional)"
         : "Get credit for this review (optional)";
   details.open = !r;
+  $("creditForm").hidden = !!current;
+  $("claimSelected").hidden = !current;
   $("creditForm").reset();
   $("creditCode").value = "";
   $("creditReason").textContent =
     (!r
       ? "Open your private history. You can also select recent contributions below. "
       : "Verify once to link selected replies, including results with no clear signal. ") +
-    "We’ll create a private account if needed. Your email stays private. Skip this to remain anonymous.";
+    "After verification, new replies get credit automatically. Your email stays private. Skip this to remain anonymous.";
   selection.replaceChildren();
   const checks = [];
-  if (all.length > 1 || !r) {
+  if (current) {
+    details.querySelector("summary").textContent = "Check earlier replies";
+    $("creditReason").textContent =
+      "Only select your own earlier replies. Previously linked credit stays with its verified contributor.";
+  }
+  if (all.length > 1 || !r || current) {
     const group = document.createElement("details"),
       summary = document.createElement("summary");
     if (all.length) {
       group.append(summary);
+      group.open = !!current;
       const counter = () =>
         (summary.textContent =
           checks.filter((t) => t.check.checked).length +
@@ -337,7 +738,8 @@ export function offerCredit(value, proof) {
         const label = document.createElement("label"),
           check = document.createElement("input");
         check.type = "checkbox";
-        check.checked = fresh.some((x) => x.receipt === item.receipt);
+        check.checked =
+          !current && fresh.some((x) => x.receipt === item.receipt);
         check.onchange = counter;
         label.className = "checkRow";
         label.append(
@@ -355,9 +757,36 @@ export function offerCredit(value, proof) {
   $("creditCodeForm").hidden = true;
   const email = $("creditEmail");
   let sent;
+  $("keepCredit").onchange = () => {
+    if (sent) {
+      sent.remember = $("keepCredit").checked;
+      if (pending()?.proof === proof)
+        localStorage.setItem(pendingKey, JSON.stringify(sent));
+    }
+  };
   email.oninput = () => {
     $("creditCodeForm").hidden = true;
     sent = null;
+  };
+  $("claimSelected").onclick = async () => {
+    const ids = checks
+      .filter((x) => x.check.checked)
+      .map((x) => x.item.receipt);
+    if (!ids.length) {
+      $("creditStatus").textContent = "Choose your replies first.";
+      return;
+    }
+    $("claimSelected").disabled = true;
+    try {
+      const data = await callDevice("claim", { received: ids });
+      details.hidden = true;
+      renderHistory(data, "My Discoveries", ids.length);
+    } catch (e) {
+      $("creditStatus").textContent =
+        "Couldn’t link the selection. Check My Discoveries for existing credit.";
+    } finally {
+      $("claimSelected").disabled = false;
+    }
   };
   $("creditForm").onsubmit = async (ev) => {
     ev.preventDefault();
@@ -372,8 +801,9 @@ export function offerCredit(value, proof) {
     email.readOnly = $("sendCredit").disabled = true;
     $("creditStatus").textContent = "Requesting your link…";
     try {
-      if (localStorage.getItem(storage) !== proof)
+      if (current || ending || identity() !== proof)
         throw Error("Use the original browser with site storage enabled.");
+      const remember = $("keepCredit").checked;
       const hash = await digest(address);
       const verification = await captcha($("creditForm"));
       if (key !== offered || details.hidden) return;
@@ -384,12 +814,16 @@ export function offerCredit(value, proof) {
       );
       sent = {
         hash,
+        proof,
+        remember,
         number: selected[0]?.number || "history",
         receipt: selected[0]?.receipt || "history",
         names: selected.map(shardLabel),
         ids: selected.map((x) => x.receipt),
-        until: Date.now() + 3600000,
+        until: Date.now() + idle,
       };
+      if (ending || current || identity() !== proof) return;
+      syncVerified(proof);
       localStorage.setItem(pendingKey, JSON.stringify(sent));
       $("creditCode").value = "";
       $("creditCodeForm").hidden = false;
@@ -427,8 +861,8 @@ function stopUpdates() {
 }
 function watchUpdates(history) {
   stopUpdates();
-  if (!history.alerts || !access) return;
-  const token = access;
+  if (!history.alerts || !current) return;
+  const token = current;
   const phase = (x) =>
     x.stage || ((x.received || 0) >= (x.goal || 3) ? "complete" : "pending");
   const known = new Map(
@@ -437,14 +871,14 @@ function watchUpdates(history) {
   poll = setInterval(async () => {
     if (
       document.hidden ||
-      !access ||
-      token !== access ||
+      !current ||
+      token !== current ||
       !$("updatesLink").hidden
     )
       return;
     try {
-      const next = await api("/rest/v1/rpc/sw_my_discoveries", {}, token);
-      if (token !== access) return;
+      const next = await callDevice("history");
+      if (token !== current) return;
       const changed = next.contributions.filter(
         (item) => item.news || known.get(item.receipt) !== phase(item),
       );
@@ -465,3 +899,5 @@ function watchUpdates(history) {
     }
   }, 300000);
 }
+
+setupVisit();
