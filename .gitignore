@@ -16,3 +16,7 @@ __pycache__/
 *.part
 *.missing
 sample.seed
+
+*.pool.json
+source[0-9]*.sql
+chunk[0-9]*.sql

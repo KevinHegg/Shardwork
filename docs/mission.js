@@ -56,6 +56,9 @@ function roster(a) {
         : "Qualification " + a.trained + "/5";
   const box = node("article", [
     node("div", [node("strong", a.name, "name"), node("span", job)], "pair"),
+    ...(a.role === "player" && a.reports != null
+      ? [line("Discovery reports", number(a.reports))]
+      : []),
     line("Practice", a.practice + " / 200"),
     bar(a.practice, 200),
   ]);
@@ -343,6 +346,22 @@ function render(data) {
         number(d.reviewed) + " of " + number(d.total) + " stars reviewed",
       ),
       bar(d.reviewed, d.total),
+      ...(d.independent != null
+        ? [
+            line("Awaiting first review", number(d.total - d.reviewed)),
+            line("Researchers with saved reports", number(d.contributors)),
+            line("Enrolled in Dispatch", number(d.enrolled)),
+            line(
+              "Reviewed by different owners and AI families",
+              number(d.independent),
+            ),
+            node(
+              "p",
+              "Two reviews of one star can disagree. Checking a prediction against later observations is a separate step.",
+              "minor",
+            ),
+          ]
+        : []),
       node("p", "Kepler " + d.kepler + " · TESS " + d.tess + " · K2 " + d.k2),
       node(
         "p",

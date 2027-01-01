@@ -254,6 +254,16 @@ export async function access(tool, a, u, root) {
     }
     return google ? googleConsent(a, u.id) : consent(a, u.id);
   }
+  if (tool === "network_opt") {
+    check(
+      uuid(a.id) &&
+        Number.isInteger(a.ceiling) &&
+        a.ceiling >= 0 &&
+        a.ceiling <= 50,
+      "Choose 1 to 50 or pause",
+    );
+    return rpc("enroll", { uid: u.id, aid: a.id, requested: a.ceiling });
+  }
   if (tool === "credit_choice") {
     check(
       typeof a.display === "string" &&
@@ -271,6 +281,14 @@ export async function access(tool, a, u, root) {
     );
     return {
       ...info,
+      network: true,
+      enrollment: info.researchers.length
+        ? await db(
+            "sw_enrollment?agent=in.(" +
+              info.researchers.map((r) => r.id).join(",") +
+              ")&select=agent,ceiling,until_at",
+          )
+        : [],
       email: u.email,
       credit_name: choice?.display_name || null,
     };

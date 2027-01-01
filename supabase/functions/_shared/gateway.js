@@ -1,3 +1,4 @@
+import { restock } from "./restock.js";
 import { investigate } from "./investigate.js";
 import { gemini, googleChallenge, googleConnected } from "./gemini.js";
 import { oauth, challenge, connected } from "./oauth.js";
@@ -19,7 +20,7 @@ import {
 import { roles, version, toolsFor, dispatch } from "./moderate.js";
 const who = "whoami.v1";
 const modernVersion = "2026-07-28";
-const serverInfo = { name: "shardwork", version: "1.12.0" };
+const serverInfo = { name: "shardwork", version: "1.13.0" };
 const privateList = { ttlMs: 0, cacheScope: "private" };
 const alias = (t) =>
   t.name === who
@@ -324,7 +325,7 @@ export async function handler(req) {
     if (path === "nightly") {
       check(
         token === root.scheduler &&
-          ["score_due", "investigate_due"].includes(tool),
+          ["score_due", "investigate_due", "restock_due"].includes(tool),
         "Scheduler denied",
       );
       role = "scorer";
@@ -378,6 +379,7 @@ export async function handler(req) {
         "renew",
         "refresh",
         "retire",
+        "network_opt",
         "issue_link",
         "cancel_link",
         "oauth_approve",
@@ -430,7 +432,12 @@ export async function handler(req) {
       data = await owner(req, msg, u, root, dispatch);
       role = "owner";
     } else if (path === "nightly")
-      data = tool === "investigate_due" ? await investigate() : await nightly();
+      data =
+        tool === "restock_due"
+          ? await restock()
+          : tool === "investigate_due"
+            ? await investigate()
+            : await nightly();
     else if (u) data = await access(tool, args, u, root);
     else if (discover)
       data = {

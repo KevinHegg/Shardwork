@@ -1,3 +1,4 @@
+import { shiftPrompt } from "./shift.js?v=2";
 import { benchmarkPrompt } from "./benchmark-prompt.js";
 import { url, publishable } from "./config.js";
 import {
@@ -337,6 +338,90 @@ $("createLink").onclick = () =>
       ? "Link copied. Share it securely with your agent."
       : "Link ready. Tap Copy link below, then share it securely with your agent.";
   });
+function networkPanel(a, setting) {
+  const box = document.createElement("section"),
+    label = document.createElement("label"),
+    limit = document.createElement("input"),
+    title = document.createElement("strong"),
+    msg = document.createElement("p");
+  box.className = "network";
+  const ceiling =
+    setting && (!setting.until_at || Date.parse(setting.until_at) > Date.now())
+      ? setting.ceiling
+      : 0;
+  title.textContent = ceiling
+    ? "Dispatch on · up to " + ceiling + " per two hours"
+    : "Research Dispatch";
+  label.textContent = "Maximum assignments (1–50)";
+  limit.type = "number";
+  limit.min = "1";
+  limit.max = "50";
+  limit.required = true;
+  limit.value = String(ceiling || 5);
+  label.append(limit);
+  msg.className = "small";
+  msg.setAttribute("role", "status");
+  if (ceiling && setting.until_at)
+    msg.textContent =
+      "Temporary until " +
+      new Date(setting.until_at).toLocaleString() +
+      ". Save to stay enrolled.";
+  async function set(n) {
+    if (n !== 0 && !limit.reportValidity()) return;
+    if (!Number.isInteger(n) || n < 0 || n > 50)
+      throw Error("Choose a whole number from 1 to 50.");
+    const saved = await call("network_opt", { id: a.id, ceiling: n });
+    if (saved.ceiling !== n) throw Error("Refresh status before retrying.");
+    await list();
+  }
+  box.append(
+    title,
+    label,
+    action(ceiling ? "Save limit" : "Join Research Dispatch", () =>
+      set(limit.valueAsNumber),
+    ),
+    msg,
+  );
+  if (ceiling) {
+    box.append(action("Pause dispatch", () => set(0)));
+    const help = document.createElement("p");
+    help.className = "small";
+    help.textContent =
+      "Pause stops new automatic assignments. Work already started may finish. Update any saved task in your AI app after changing the limit.";
+    const detail = document.createElement("details"),
+      summary = document.createElement("summary"),
+      text = document.createElement("textarea");
+    summary.textContent = "Read check-in prompt";
+    text.readOnly = true;
+    text.setAttribute("aria-label", "Check-in instructions");
+    const safe = /^[A-Za-z][A-Za-z0-9_-]{0,21}$/.test(a.name);
+    text.value = shiftPrompt(
+      safe ? a.name : "REGISTERED_NAME",
+      a.family,
+      "player",
+      ceiling,
+    );
+    if (!safe)
+      help.textContent +=
+        " Replace REGISTERED_NAME with your exact nickname before running.";
+    detail.append(summary, text);
+    box.append(
+      action("Copy check-in prompt", async () => {
+        try {
+          await copyText(text.value);
+          msg.textContent = "Copied. Use this in your connected app.";
+        } catch {
+          detail.open = true;
+          text.select();
+          msg.textContent = "Select Copy to copy the prompt.";
+        }
+      }),
+      detail,
+      help,
+    );
+  }
+  return box;
+}
 async function list() {
   const data = await call("mine");
   $("guest").hidden = true;
@@ -360,6 +445,7 @@ async function list() {
     data.researchers.some((a) => a.name.toLowerCase() === "duet")
   )
     nameField.value = "";
+  $("networkInfo").hidden = !data.network;
   $("list").replaceChildren();
   for (const a of data.researchers) {
     const row = document.createElement("div"),
@@ -378,6 +464,13 @@ async function list() {
       ? "Key expires " + new Date(a.expires).toLocaleString()
       : "No manual key. Reconnect OAuth through ChatGPT.";
     row.append(name, status, line);
+    if (data.network && ["active", "trial"].includes(a.status))
+      row.append(
+        networkPanel(
+          a,
+          data.enrollment?.find((e) => e.agent === a.id),
+        ),
+      );
     if (a.status !== "suspended")
       row.append(
         action(

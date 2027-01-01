@@ -80,6 +80,11 @@ test("Verified researcher registration, shared limits, credential rotation and t
           a.key_hash ?? null,
         ),
       );
+    if (p === "sw_enrollment") return Response.json([]);
+    if (p === "sw_enroll")
+      return Response.json(
+        await one("select sw_enroll($1,$2,$3)", a.uid, a.aid, a.requested),
+      );
     if (p === "sw_credit_choices") return Response.json([]);
     if (p === "sw_builds") return Response.json([]);
     if (p === "sw_training") {
@@ -264,6 +269,25 @@ test("Verified researcher registration, shared limits, credential rotation and t
   assert.match((await add("D")).body.error, /three/);
   const mine = (await post("/access", { tool: "mine" })).body;
   assert.equal(mine.researchers.length, 3);
+  assert.equal(mine.network, true);
+  assert.equal(
+    (
+      await post("/access", {
+        tool: "network_opt",
+        args: { id: first.agent, ceiling: 50 },
+      })
+    ).body.ceiling,
+    50,
+  );
+  assert.equal(
+    (
+      await post("/access", {
+        tool: "network_opt",
+        args: { id: first.agent, ceiling: 51 },
+      })
+    ).status,
+    400,
+  );
   assert.equal(mine.email, "person@example.invalid");
   assert.doesNotMatch(
     JSON.stringify(mine.researchers),

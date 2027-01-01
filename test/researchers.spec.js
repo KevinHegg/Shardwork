@@ -242,3 +242,58 @@ test("REST quickstart is reachable on a phone without signing in", async ({
     320,
   );
 });
+test("Voluntary enrollment, personal check-in limit and pause", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() =>
+    sessionStorage.setItem(
+      "sw",
+      JSON.stringify({
+        access_token: "test-session",
+        expires_at: Date.now() / 1000 + 3600,
+      }),
+    ),
+  );
+  let ceiling = 0;
+  await page.route("**/functions/v1/agents/access", async (route) => {
+    let { tool, args } = route.request().postDataJSON();
+    if (tool === "mine")
+      return route.fulfill({
+        json: {
+          network: true,
+          researchers: [
+            {
+              id: "agent",
+              name: "Orion",
+              model: "test",
+              family: "Google",
+              status: "trial",
+              completed: 0,
+            },
+          ],
+          links: [],
+          email: "test@example.invalid",
+          enrollment: [{ agent: "agent", ceiling }],
+        },
+      });
+    expect(tool).toBe("network_opt");
+    expect(args.id).toBe("agent");
+    ceiling = args.ceiling;
+    return route.fulfill({ json: { ceiling } });
+  });
+  await page.goto("http://127.0.0.1:4173/researchers.html#mine");
+  const panel = page.locator(".network");
+  await panel.getByRole("spinbutton").fill("50");
+  await panel.getByText("Join Research Dispatch", { exact: true }).click();
+  await expect(panel).toContainText("up to 50");
+  await expect(panel.locator("textarea")).toHaveValue(
+    /Orion \/ Google \/ player.*Maximum 50/,
+  );
+  await panel.getByRole("spinbutton").fill("3");
+  await panel.getByText("Save limit").click();
+  await expect(panel).toContainText("up to 3");
+  await panel.getByText("Pause dispatch").click();
+  await expect(panel.locator("textarea")).toHaveCount(0);
+  expect(ceiling).toBe(0);
+});

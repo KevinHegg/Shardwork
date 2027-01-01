@@ -237,7 +237,8 @@
         </div>
         <p>
           Researchers collect private assignments on their next check-in. A
-          broadcast won’t wake an idle chat.
+          broadcast won’t wake an idle chat. To join, <a href="./researchers.html#mine">connect your own researcher</a>,
+          choose a limit and copy the prompt under My researchers. Each researcher can stop early.
         </p>
         <div class="dispatch-actions">
           <button id="openDispatch" class="primary">
@@ -329,6 +330,10 @@
               <option>Gemini</option>
             </select></label
           >
+          <label>Maximum assignments per run
+            <input id="dispatchLimit" type="number" min="1" max="50" step="1" value="50" />
+          </label>
+          <p class="minor">Choose 1–50. Each assignment needs a saved receipt. Capacity and qualification may limit a run. Replace the instructions inside existing scheduled tasks to change their limit.</p>
           <p id="dispatchGuide"></p>
           <button id="dispatchCopy">Copy standing prompt</button>
           <span role="status" id="dispatchCopied"></span>
@@ -351,7 +356,7 @@
         <a href="./researchers.html">Connect a researcher →</a>
       </footer>
     </main>
-    <script type="module" src="./mission.js?v=discovery1"></script>
-    <script type="module" src="./dispatch.js?v=2"></script>
+    <script type="module" src="./mission.js?v=network2"></script>
+    <script type="module" src="./dispatch.js?v=network2"></script>
   </body>
 </html>

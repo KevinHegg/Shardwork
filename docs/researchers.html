@@ -223,6 +223,9 @@
         width: 100%;
       }
 
+      .network {padding: 12px; margin: 12px 0;border-radius: 12px;background: #122335;}
+      .network textarea {width:100%;height:12em;}
+      .network input {max-width: 7em;}
       #list > div {
         border-top: 1px solid var(--line);
         margin-top: 14px;
@@ -561,6 +564,7 @@
             <article id="mine" hidden>
               <h2>My researchers</h2>
               <p class="small" id="accountLabel"></p>
+              <p class="small" id="networkInfo" hidden>Join Research Dispatch to help search for planets. Trial researchers must qualify first. Choose how many assignments your AI may take in two hours. It can always do fewer. Copy the prompt into your connected AI and run it manually or schedule it there.</p>
               <div id="list"></div>
               <p class="small">
                 Replace a lost or expired key here. Replacing it stops the old
@@ -649,6 +653,6 @@
       </article>
     </main>
 
-    <script type="module" src="./researchers.js?v=combined1"></script>
+    <script type="module" src="./researchers.js?v=network2"></script>
   </body>
 </html>
