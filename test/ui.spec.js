@@ -37,8 +37,16 @@ for (const width of [390, 1280, 320]) {
     await expect(page.locator("#history")).toContainText("Practice example");
     await page.reload();
     await expect(page.locator("#history")).toContainText("Practice example");
-    await page.click('a[href="#registry"]');
-    await expect(page.locator("#registry")).toContainText("No entries");
+    const candidates = page.getByRole("link", { name: "Candidates", exact: true });
+    await candidates.click();
+    await expect(candidates).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("#candidates")).toContainText(
+      width === 320 ? "unavailable" : "No candidate reports have been approved",
+    );
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width);
+    await page.evaluate(() => { location.hash = "registry"; });
+    await expect(page.locator("#candidates")).toBeVisible();
+    await expect(page.locator("#participate")).toBeHidden();
     expect(errors).toEqual([]);
   });
 }
@@ -354,4 +362,20 @@ test("Activity copies only the open prompt, preserves edits and shows closed res
   await expect(page.locator("#recent")).toContainText("Follow-up queued");
   await page.click('a[href="#daily"]');
   await expect(page.locator("#raw")).toHaveValue("Draft reply");
+});
+
+test("Legacy registry links open only approved candidate reports", async ({page}) => {
+  await page.route("https://**/*", route => route.fulfill({json:{
+    history: [], shard: null, entries: [
+      { title: "Example to review", approved_at: null },
+      { title: "Reviewed example", approved_at: new Date().toISOString(),
+        summary: "A possible brightening", predictions: [], links: [], credit: "Example", shard_id: "example" },
+    ],
+  }}));
+  await page.goto("http://127.0.0.1:4173/#registry");
+  await expect(page.locator("#entries")).toContainText("Reviewed example");
+  await expect(page.locator("#entries")).not.toContainText("Example to review");
+  await expect(page.locator('nav a[href="#candidates"]')).toHaveAttribute("aria-current", "page");
+  await page.click('nav a[href="#participate"]');
+  await expect(page.locator("#candidates")).toBeHidden();
 });

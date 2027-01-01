@@ -9,9 +9,9 @@ import {
   isOwnerSession,
 } from "./passkeys.js?v=device1";
 import { copyText } from "./clipboard.js";
-import { identifyReply, reviewReply } from "./return-reply.js?v=portable1";
+import { identifyReply, reviewReply } from "./return-reply.js?v=guide1";
 import { creditLink } from "./credit.js?v=catalog1";
-import { visitor } from "./participate.js?v=catalog1";
+import { visitor } from "./participate.js?v=guide1";
 import { streak, check, digest } from "./core.js";
 import { example } from "./practice.js";
 import { url, publishable } from "./config.js?v=beta1";
@@ -68,12 +68,12 @@ dialog.addEventListener("close", () => {
 });
 $("#help").onclick = help;
 function route() {
-  const key = location.hash.slice(1);
-  const page = ["daily","log","registry","activity","participate"].includes(key)
+  const key = location.hash === "#registry" ? "candidates" : location.hash.slice(1);
+  const page = ["daily","log","candidates","activity","participate"].includes(key)
     ? key : new URLSearchParams(location.search).has("shard") ? "daily" : "participate";
   $("#daily").hidden=page!=="daily";
   $("#dailyDraft").hidden=practiceMode;
-  $("#notice").hidden=page==="participate";
+  $("#notice").hidden=page==="participate" || page==="candidates";
   if (page === "participate") visitor.resume();
   for (let a of document.querySelectorAll("nav a")) {
     const active = a.hash === "#" + page;
@@ -597,6 +597,7 @@ function logbook() {
   $("#history").insertAdjacentHTML("afterbegin", boards);
   $("#entries").innerHTML =
     entries
+      .filter((r) => r.approved_at && r.title)
       .map(
         (r) =>
           '<article class="entry"><div class="eyebrow">' +
@@ -624,7 +625,9 @@ function logbook() {
           "</article>",
       )
       .join("") ||
-    "<article>No entries have been approved yet. Candidate reports appear here after human review.</article>";
+    (available
+      ? "<article>No candidate reports have been approved yet.</article>"
+      : "<article>Candidate reports are unavailable right now. Refresh to try again.</article>");
 }
 function comparison(r) {
   if (r.shard_id === "practice-01")

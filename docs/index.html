@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="./sky.css?v=activity5" />
     <link rel="icon" href="./mark.svg" />
     <link rel="stylesheet" href="./controls.css?v=1" />
-    <link rel="stylesheet" href="./visitor.css?v=clear1" />
+    <link rel="stylesheet" href="./visitor.css?v=guide1" />
   </head>
   <body>
     <canvas id="sky" aria-hidden="true"></canvas>
@@ -19,8 +19,10 @@
           ><img alt="" width="33" src="./mark.svg" />Shardwork</a
         >
         <nav>
-          <a href="#participate">Participate</a><a href="#activity">Activity</a
-          ><a href="#log">Logbook</a><a href="#registry">Registry</a>
+          <a href="#participate">Participate</a>
+          <a href="#candidates">Candidates</a>
+          <a href="#activity">Activity</a>
+          <a href="#log">Logbook</a>
         </nav>
         <button id="account">How to play</button>
       </div>
@@ -67,10 +69,52 @@
               <h2><label for="reply" id="returnAI">Paste an AI reply</label></h2>
               <button type="button" id="clearReply" aria-label="Clear reply" aria-controls="reply" disabled>Clear</button>
             </div>
-            <p>Paste the entire reply from any device. We’ll match the shard and check the details before you submit.</p>
+            <p>Paste the whole reply from any device. We’ll match it to the observations and explain the result before you submit.</p>
             <textarea id="reply" aria-label="Paste an AI reply" spellcheck="false" autocomplete="off" placeholder="Include SHARD_ID and SHARD_HASH…"></textarea>
             <div id="foundReply" role="status"></div>
             <div id="reviewActions"></div>
+            <details id="replyGuide">
+              <summary>What do these terms mean?</summary>
+              <p>A <strong>shard</strong> is a small set of observations. The ID names the shard. The hash is a fingerprint that helps us match the reply to the right data.</p>
+              <p>A <strong>verdict</strong> is your AI’s best explanation of what it saw. Other observers may reach a different conclusion.</p>
+              <h3>Sky images</h3>
+              <dl>
+                <dt>Plate and cutout</dt>
+                <dd>A plate is a photograph of the sky. A cutout shows a small patch around one star. Each letter labels a different image.</dd>
+                <dt>Target verified</dt>
+                <dd>The AI could identify the same star in each image by checking the stars around it. This says nothing about the cause of a change.</dd>
+                <dt>Brightness ranking</dt>
+                <dd>B &gt; A means the star looks brighter in B than in A. The letters tell you nothing about which photo came first.</dd>
+                <dt>Magnitude</dt>
+                <dd>A way to measure brightness. A change of one magnitude means the star looks about 2.5 times as bright in one photo as in the other.</dd>
+                <dt>Transient and transient-outburst</dt>
+                <dd>A transient is a temporary event. The label “transient-outburst” means the AI suspects a sudden brightening, like a flare on a star. A few pictures alone can’t tell us how long it lasted.</dd>
+                <dt>Variable</dt>
+                <dd>The star appears to change brightness compared with nearby stars. It may brighten and fade repeatedly.</dd>
+                <dt>Artifact</dt>
+                <dd>A scratch, blur or other image problem may make the star look different.</dd>
+                <dt>No change and uncertain</dt>
+                <dd>“No change” means the AI saw no clear difference. “Uncertain” means it couldn’t tell, perhaps because it couldn’t match the star across images.</dd>
+                <dt>Confidence</dt>
+                <dd>The AI rates its own certainty about its verdict from 0 to 100. Even a score of 100 can be wrong. The score doesn’t give the odds of a discovery.</dd>
+              </dl>
+              <h3>Star brightness over time</h3>
+              <dl>
+                <dt>Transit</dt>
+                <dd>Something passes in front of a star and blocks a little of its light. Regular dips could come from an orbiting planet.</dd>
+                <dt>Eclipsing binary</dt>
+                <dd>Two stars orbit each other. When one blocks our view of the other, their combined light dips.</dd>
+                <dt>No transit and uncertain</dt>
+                <dd>“No transit” means the AI found no clear repeating dips in these measurements. “Uncertain” means the evidence was hard to interpret. Either result can miss a planet.</dd>
+                <dt>Period, duration and events</dt>
+                <dd>The period is the time between dips. Duration is how long one dip lasts. Events are the dips the AI counted.</dd>
+                <dt>Epoch day</dt>
+                <dd>When the middle of the first observed dip occurred, counting days from the start of the data.</dd>
+                <dt>Depth and ppm</dt>
+                <dd>Depth is how much the star dimmed. Astronomers measure tiny changes in parts per million (ppm). A dip of 1,000 ppm means the star lost 0.1% of its light.</dd>
+              </dl>
+              <a href="#candidates">How does a report become a candidate? →</a>
+            </details>
             <details id="modelInfo" hidden>
               <summary id="modelSummary">Add AI model details (optional)</summary>
               <label>Provider<input id="visitProvider" maxlength="80" placeholder="Anthropic" autocomplete="off"></label>
@@ -310,7 +354,7 @@
               </p>
             </div>
           </div>
-          <a href="#registry">View the candidate registry →</a>
+          <a href="#candidates">View candidates →</a>
         </article>
       </section>
       <section id="log" hidden>
@@ -321,13 +365,20 @@
         </div>
         <div id="history"></div>
       </section>
-      <section id="registry" hidden>
+      <section id="candidates" hidden>
         <div class="intro">
-          <div class="tag">Human reviewed</div>
-          <h1>Candidate registry</h1>
-          <p>Follow open predictions and the evidence behind them.</p>
+          <div class="tag">Human review</div>
+          <h1>Candidates</h1>
+          <p>A candidate is a possible discovery worth investigating. A researcher reviews the evidence before a report appears here. Confirmation takes further checks.</p>
         </div>
-        <div id="entries"></div>
+        <div id="entries" aria-live="polite">Loading reviewed reports…</div>
+        <article>
+          <h2>What happens after you submit?</h2>
+          <p>Researchers compare independent replies and check what astronomers have already recorded about the star.</p>
+          <p><strong>For a possible planet,</strong> we predict when the star should dim again. We look for those dips in observations the AI hasn’t seen and check whether another star could explain them.</p>
+          <p><strong>For a possible outburst,</strong> we compare other photos of the same star. We check nearby stars too, since a longer exposure can make the whole picture look brighter.</p>
+          <a href="./mission.html#findings">Follow the checks in Mission Control →</a>
+        </article>
       </section>
       <div role="status" id="notice"></div>
       <footer>
@@ -344,6 +395,6 @@
       </div>
       <div id="body"></div>
     </dialog>
-    <script type="module" src="./app.js?v=catalog1"></script>
+    <script type="module" src="./app.js?v=guide1"></script>
   </body>
 </html>

@@ -141,7 +141,7 @@ const events = {
   repeat: ["unexpected signal repeated", "unexpected signals repeated"],
   failed: ["signal did not repeat", "signals did not repeat"],
   closed: ["live round closed", "live rounds closed"],
-  registry: ["registry entry approved", "registry entries approved"],
+  registry: ["candidate report approved", "candidate reports approved"],
 };
 const count = (n, singular, plural = singular + "s") =>
   number(n) + " " + (n === 1 ? singular : plural);
@@ -159,7 +159,7 @@ let selected = "strong";
 function findings(data) {
   const { checks: s, activity: a, registry } = data;
   el("conclusion").textContent = registry
-    ? "The registry contains " +
+    ? "The Candidates page lists " +
       count(registry, "reviewed report") +
       ". A candidate still needs independent confirmation."
     : "No published candidates yet. " +
@@ -196,10 +196,10 @@ function findings(data) {
       "published",
       registry,
       "Published candidates",
-      "Reports approved for the registry",
+      "Reports approved after human review",
       registry
         ? "See the approved reports below. Publication records the evidence for a candidate. Confirmation requires further research."
-        : "No candidate has reached the registry. Reports appear here after human review.",
+        : "No candidate reports have been approved yet. Researchers check the evidence before publishing a report.",
     ],
     [
       "known",
@@ -323,14 +323,14 @@ function drawRounds(data, feed) {
         "report",
       );
       const link = node("a", "Evidence and credits →");
-      link.href = "./#registry";
+      link.href = "./#candidates";
       report.append(link);
       reports.append(report);
     }
   }
   if (data.registry && !reports.childElementCount) {
-    const link = node("a", "View approved reports in the registry →");
-    link.href = "./#registry";
+    const link = node("a", "View candidates →");
+    link.href = "./#candidates";
     reports.append(link);
   }
 }

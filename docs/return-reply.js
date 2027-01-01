@@ -26,13 +26,25 @@ export function reviewReply(shard, raw) {
     }
   }
   const parsed = parse(shard, text);
+  const label = {
+    variable: "Possible change in brightness",
+    "transient-outburst": "Possible outburst, a temporary brightening",
+    "no-change": "No clear change in brightness",
+    artifact: "Possible image defect",
+    uncertain: "Too little evidence to tell",
+    transit: "Possible dip as something crosses the star",
+    "no-transit": "No clear repeating dips",
+    "eclipsing-binary": "Two stars may be passing in front of each other",
+  }[parsed.VERDICT];
   const details = [
     parsed.MODEL,
-    parsed.VERDICT,
-    parsed.CONFIDENCE + "% reported confidence",
+    label ?? parsed.VERDICT,
+    "AI’s own confidence in this answer · " + parsed.CONFIDENCE + " out of 100",
   ];
+  if (shard.format === "plates" && parsed.RANKING?.includes(">"))
+    details.push("Brightest to faintest · " + parsed.RANKING.split(">").join(" → "));
   if (parsed.CHANGE_MAGNITUDES != null)
-    details.push(parsed.CHANGE_MAGNITUDES + " mag");
+    details.push("Brightness change of " + parsed.CHANGE_MAGNITUDES + " magnitudes");
   return { text, parsed, summary: details.join(" · "), note };
 }
 

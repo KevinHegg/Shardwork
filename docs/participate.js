@@ -373,19 +373,36 @@ function clearReview() {
   $("creditOffer").hidden = true;
   $("modelInfo").hidden = true;
 }
+const plateResults = {
+  "transient-outburst": {
+    title: "Possible temporary brightening",
+    meaning: "Your AI suspects an outburst, a sudden increase in light. Astronomers call a temporary event a transient. More photos could show whether the star faded again.",
+  },
+  variable: {
+    title: "Possible change in brightness",
+    meaning: "Your AI thinks the star changed brightness relative to nearby stars. Other photos can help show whether the change repeats.",
+  },
+  artifact: {
+    title: "Possible image defect",
+    meaning: "Your AI suspects an artifact. A scratch or a blurry image can make a star appear brighter or fainter.",
+  },
+  "no-change": {
+    title: "No clear change in brightness",
+    meaning: "Your AI found no clear change compared with nearby stars. The star could still have changed between photos.",
+  },
+  uncertain: {
+    title: "Hard to tell",
+    meaning: "Your AI couldn’t tell whether the star really changed brightness. A clearer photo or a second look could help.",
+  },
+};
+
 function explain(r, report) {
   if (r.kind === "plates") {
     const [, , v, verified, rank, c] = report
       .split("\n")
       .map((x) => x.split(": ")[1].toLowerCase());
     if (
-      ![
-        "variable",
-        "transient-outburst",
-        "no-change",
-        "artifact",
-        "uncertain",
-      ].includes(v) ||
+      !Object.hasOwn(plateResults, v) ||
       !["yes", "no"].includes(verified) ||
       !/^(100|[1-9]?[0-9])$/.test(c) ||
       (verified === "no" && (v !== "uncertain" || rank !== "none"))
@@ -402,13 +419,19 @@ function explain(r, report) {
       throw Error(
         "Rank each image exactly once, brightest first. Use none only if there is no reliable ranking or brightness change.",
       );
-    return (
-      v +
-      " · " +
-      c +
-      "% reported confidence" +
-      (rank === "none" ? "" : " · " + rank.toUpperCase())
-    );
+    const { title, meaning } = plateResults[v];
+    const details = [
+      verified === "yes" ? meaning : "Your AI couldn’t identify the same star in every image, so it couldn’t compare brightness reliably.",
+    ];
+    if (rank !== "none") {
+      const order = rank.toUpperCase().split(">");
+      details.push(["Brightest to faintest in the photos", order.join(" → ")]);
+    }
+    details.push([
+      `Confidence · ${c} out of 100`,
+      "This is the AI’s own rating of its interpretation. It doesn’t tell us the odds of a discovery.",
+    ]);
+    return { title, details };
   }
 
   const [, , verdict, ...values] = report
@@ -420,7 +443,9 @@ function explain(r, report) {
       throw Error(
         "Use none for all five measurements unless reporting a transit.",
       );
-    return verdict === "uncertain" ? "Inconclusive" : "No repeating dips found";
+    return verdict === "uncertain"
+      ? { title: "Hard to tell", details: ["Your AI couldn’t tell whether the star dims regularly. More measurements could help."] }
+      : { title: "No clear repeating dips", details: ["Your AI found no clear pattern in this stretch of data. A small planet or one with a long orbit can be easy to miss."] };
   }
   const [period, epoch, hours, depth, events] = values.map(Number);
   if (
@@ -439,16 +464,31 @@ function explain(r, report) {
     throw Error(
       "Check the five measurements. A possible transit needs at least three observed dips, a period up to 25 days and timing that fits this shard.",
     );
-  return (
-    events +
-    " possible dips every " +
-    period +
-    " days · " +
-    hours +
-    " hours each · " +
-    depth +
-    " ppm"
-  );
+  const percent = Number((depth / 10000).toPrecision(5)).toLocaleString("en-US", { maximumFractionDigits: 16 });
+  return {
+    title: "Possible repeating dips",
+    details: [
+      `Your AI counted ${events} dips about ${period} ${period === 1 ? "day" : "days"} apart. Each lasted about ${hours} ${hours === 1 ? "hour" : "hours"}. The star dimmed by about ${percent}% (${depth} ppm).`,
+      "A planet crossing in front of a star can cause a dip called a transit. Another star can cause similar dips.",
+    ],
+  };
+}
+function showExplanation(r, { title, details }) {
+  const box = $("foundReply");
+  box.textContent = "✓ Matched " + shardLabel(r);
+  const heading = document.createElement("h3");
+  heading.textContent = title;
+  box.append(heading);
+  for (const line of details) {
+    const paragraph = document.createElement("p");
+    if (Array.isArray(line)) {
+      const [name, value] = line;
+      const label = document.createElement("strong");
+      label.textContent = name;
+      paragraph.append(label, document.createElement("br"), value);
+    } else paragraph.textContent = line;
+    box.append(paragraph);
+  }
 }
 function setModel(info) {
   $("modelInfo").hidden = false;
@@ -556,11 +596,8 @@ function receipt(r) {
     shardLabel(r) +
     " · " +
     (known?.title ??
+      (r.kind === "plates" ? plateResults[r.verdict]?.title : null) ??
       {
-        variable: "Brightness change reported",
-        "transient-outburst": "Possible outburst",
-        "no-change": "No clear brightness change",
-        artifact: "Possible image defect",
         transit: "Possible repeating dips",
         "no-transit": "No clear repeating dips",
         uncertain: "Inconclusive result",
@@ -569,7 +606,7 @@ function receipt(r) {
     (known
       ? known.body
       : r.kind === "plates"
-        ? "This recheck compares a star with nearby stars on different photographs. Exposure, filters and image defects can mimic a change. Your result will help us compare measurements of the same field."
+        ? (plateResults[r.verdict]?.meaning ?? "Researchers can now compare your report with other observations.")
         : {
             transit:
               "Your AI found repeating dips. We have no matching catalog entry on file for this result. Our coverage is incomplete. This is an unverified lead until researchers check later observations and rule out other causes.",
@@ -629,11 +666,7 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo }) {
       throw Error(
         "The fingerprint doesn’t match. Check SHARD_HASH in the original prompt.",
       );
-    $("foundReply").textContent =
-      "✓ Matched " +
-      shardLabel(r) +
-      " · Community research\n" +
-      explain(r, report);
+    showExplanation(r, explain(r, report));
     setModel(modelInfo);
     $("saveVisit").disabled = false;
     $("saveVisit").onclick = async () => {
