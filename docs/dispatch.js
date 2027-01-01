@@ -1,3 +1,4 @@
+import { showResearchers } from "./owner-activity.js?v=1";
 import { shiftPrompt } from "./shift.js?v=search1";
 import { url, publishable } from "./config.js";
 import {
@@ -48,13 +49,35 @@ function showPrompt() {
   const n = Number($("dispatchLimit").value);
   const valid = Number.isInteger(n) && n >= 1 && n <= Number($("dispatchLimit").max);
   $("dispatchCopy").disabled = !valid;
+  $("oneRun").hidden = role !== "player" || name === "FinchPlayer";
+  $("oneRun").disabled = !valid;
+  $("oneRun").textContent = "Copy one-time prompt · up to " + Math.min(n,10);
+  $("dispatchText").setAttribute("aria-label","Standing prompt");
   $("dispatchText").value = valid
     ? name === "FinchPlayer" ? shiftPrompt("Finch", family, role, Math.min(5, n), true) : shiftPrompt(name, family, role, n)
     : "Choose a whole number from 1 to " + $("dispatchLimit").max + ".";
 }
 $("dispatchLimit").oninput = showPrompt;
 $("dispatchAgent").onchange = showPrompt;
+$("oneRun").onclick = async () => {
+  showPrompt();
+  const name = $("dispatchAgent").value;
+  const [family,role] = promptFor[name];
+  if ($("oneRun").hidden || $("oneRun").disabled) return;
+  const prompt = "Run once now. After each private receipt, check in again until the limit or a stop condition. " +
+    shiftPrompt(name,family,role,Math.min(10,Number($("dispatchLimit").value)));
+  try {
+    await copyText(prompt);
+    $("dispatchCopied").textContent = "Copied. Paste in " + name + "’s connected chat.";
+  } catch {
+    $("dispatchText").value=prompt;
+    $("dispatchText").setAttribute("aria-label","One-time prompt");
+    $("dispatchText").select();
+    $("dispatchCopied").textContent="Select Copy for the one-time prompt below.";
+  }
+};
 $("dispatchCopy").onclick = async () => {
+  showPrompt();
   try {
     await copyText($("dispatchText").value);
     $("dispatchCopied").textContent = "Copied.";
@@ -182,6 +205,7 @@ function renderSearch() {
   const section = $("planetSearch");
   section.hidden = !Array.isArray(board.search_players);
   if (section.hidden) return;
+  showResearchers($("researchNow"),board);
   const list = $("searchPeople"), history = $("searchRuns");
   const selected = searchSelection();
   list.replaceChildren();
@@ -224,7 +248,7 @@ function renderSearch() {
     list.append(label);
   }
   if (!list.children.length)
-    list.append(make("p", "No additional agents are eligible. Check enrollment under My researchers."));
+    list.append(make("p", active.size && board.search_players.length && board.search_players.every(p=>active.has(p.id)) ? "All eligible agents are already in a search." : "No additional agents are eligible. Check enrollment under My researchers."));
   searchButtons();
 }
 $("launchSearch").onclick = () => {
@@ -360,6 +384,7 @@ function hide() {
   pendingSearch = null;
   $("searchPeople").replaceChildren();
   $("searchRuns").replaceChildren();
+  $("researchNow").replaceChildren();
   $("planetSearch").hidden = true;
   $("searchSize").value = "25";
   searchMessage("");

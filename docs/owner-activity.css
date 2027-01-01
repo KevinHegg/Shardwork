@@ -1,0 +1,141 @@
+.researchStatus {
+  margin: 12px 0 18px;
+  line-height: 1.4;
+  min-width: 0;
+  color: #e7f0fc;
+}
+.researchStatus:empty {
+  display: none;
+}
+.researchStatus small {
+  display: block;
+  font: 14px/1.45 system-ui;
+  color: #b5c9dc;
+  margin: 4px 0;
+  text-wrap: pretty;
+}
+.researchStatus .earlyEnd {
+  color: #ffcd9d;
+}
+.researchCards,
+.reportStats,
+.reportControls {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  margin: 12px 0;
+}
+.researchCard,
+.reportStats > div {
+  padding: 12px 14px;
+  border: 1px solid #375169;
+  border-radius: 13px;
+  background: #0a1928;
+}
+.activityPair {
+  display: flex;
+  align-items: baseline;
+  gap: 5px 12px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-block: 5px;
+  font-size: 16px;
+  line-height: 1.35;
+}
+.researchStatus .activityPair b {
+  width: auto;
+  white-space: nowrap;
+  font: 650 15px/1.4 system-ui;
+  color: #9af0db;
+  font-variant-numeric: tabular-nums;
+  border: 0;
+  background: none;
+  padding: 0;
+}
+.researchCard .activityPair {
+  padding: 0;
+  font-weight: bold;
+}
+.researchCard[data-state="Working"] {
+  border-color: #68ddc2;
+  background: #103630;
+}
+.researchCard:not([data-state="Working"]) .activityPair b {
+  color: #c3d0e3;
+  font-weight: 500;
+}
+.researchCard[data-state="Blocked"] .activityPair b {
+  color: #ffbc99;
+}
+#researchHistory h3 {
+  font-size: 18px;
+  margin: 20px 0 8px;
+}
+.reportStats,
+.reportControls {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.reportStats strong {
+  display: block;
+  font-size: 28px;
+  color: #a2f0de;
+}
+.reportStats span {
+  font-size: 14px;
+}
+#quick .reportControls :is(select, input, button) {
+  font-size: 16px;
+  min-height: 44px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid #496680;
+  border-radius: 10px;
+  background: #0b192a;
+  color: #eef5ff;
+  color-scheme: dark;
+}
+#quick .reportControls button[aria-pressed="true"] {
+  color: #092827;
+  background: #9cecd9;
+}
+#quick #researchHistory .activityPair {
+  border-bottom: 1px solid #33495b;
+  padding-block: 8px;
+}
+#planetSearch > h3 {
+  margin-top: 18px;
+}
+@media (max-width: 600px) {
+  .reportControls :is(input, select) {
+    grid-column: 1/-1;
+  }
+  #quick #researchHistory h2 {
+    font-size: 23px;
+  }
+  #dispatch #planetSearch {
+    padding: 12px;
+  }
+  #dispatch #planetSearch .researchCard {
+    padding: 10px;
+  }
+}
+.researchStatus a {
+  display: inline-flex;
+  align-items: center;
+  color: #9cecd9;
+  min-height: 44px;
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+.researchStatus a.reportsLink {
+  font-size: 16px;
+  margin-bottom: 10px;
+}
+#researchHistory {
+  scroll-margin-top: 85px;
+}

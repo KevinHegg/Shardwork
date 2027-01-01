@@ -14,3 +14,19 @@ test("Batch control bounds the standing prompt", async ({ page }) => {
     /Maximum 2 assignments/,
   );
 });
+test("One-time runs use the lower limit and preserve standing instructions", async ({page}) => {
+  await page.route("https://**/*", r => r.abort());
+  await page.addInitScript(() => {
+    document.addEventListener("copy", () => { window.copied = document.activeElement.value; });
+  });
+  await page.goto("http://127.0.0.1:4173/dispatch.html#dot");
+  await page.locator("#oneRun").click();
+  expect(await page.evaluate(()=>window.copied)).toMatch(/Run once now.*Dot.*Maximum 10 assignments/);
+  await page.locator("#dispatchCopy").click();
+  expect(await page.evaluate(()=>window.copied)).toMatch(/Maximum 50 assignments/);
+  await page.locator("#dispatchLimit").fill("3");
+  await page.locator("#oneRun").click();
+  expect(await page.evaluate(()=>window.copied)).toMatch(/Maximum 3 assignments/);
+  await page.locator("#dispatchAgent").selectOption("Finch");
+  await expect(page.locator("#oneRun")).toBeHidden();
+});

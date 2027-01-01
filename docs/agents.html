@@ -194,6 +194,7 @@
       }
     </style>
     <link rel="stylesheet" href="./controls.css?v=1" />
+    <link rel="stylesheet" href="./owner-activity.css?v=1" />
     <link rel="stylesheet" href="./navigation.css?v=owner2" />
   </head>
   <body class="ownerPage">
@@ -225,10 +226,12 @@
       <div id="controls" hidden>
         <section id="quick" hidden>
           <div class="portalHead"><h2>Today</h2><a href="./dispatch.html#dispatch">Open Dispatch →</a></div>
+          <div class="researchStatus" id="researchNow"></div>
           <div class="todayPanel">
             <div id="today" role="status"></div>
             <button id="refreshToday">Refresh today</button>
           </div>
+          <div id="researchHistory" class="researchStatus"></div>
           <h2 class="toolsTitle">Review tools</h2>
           <div id="reports" class="workGrid">
             <button id="queue">Review queue<small>Review drafts</small></button>
@@ -382,6 +385,6 @@
         <pre></pre>
       </section>
     </main>
-    <script type="module" src="./agents.js?v=welcome1"></script>
+    <script type="module" src="./agents.js?v=activity1"></script>
   </body>
 </html>

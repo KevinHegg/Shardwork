@@ -1,3 +1,4 @@
+import { showActivity, showResearchers } from "./owner-activity.js?v=1";
 import {
   authorization,
   loadSession,
@@ -530,6 +531,8 @@ let todayVersion = 0;
 function clearToday() {
   todayVersion++;
   $("today").replaceChildren();
+  $("researchNow").replaceChildren();
+  $("researchHistory").replaceChildren();
 }
 window.addEventListener("pagehide", clearToday);
 async function refreshToday() {
@@ -550,6 +553,9 @@ async function refreshToday() {
       line.append(item);
       box.append(line);
     };
+    showResearchers($("researchNow"),dispatch.value);
+    showActivity($("researchHistory"),dispatch.value);
+    if(location.hash==="#researchHistory") $("researchHistory").scrollIntoView();
     const jobs = dispatch.value?.jobs;
     const tally = (...states) => jobs.filter(j => states.includes(j.display_state)).length;
     if (jobs) {
@@ -565,7 +571,7 @@ async function refreshToday() {
       const next = q.portfolio.filter(s => Date.parse(s.opens) > Date.now()).sort((a,b)=> Date.parse(a.opens)-Date.parse(b.opens))[0];
       add(next ? "Next round · " + next.id + " · " + new Date(next.opens).toLocaleString() : "No upcoming round in the last 14 slots.");
     } else add("Draft counts unavailable · Open review queue","#queue");
-    if (jobs) add("" + tally("working","received") + " underway · " + tally("queued","waiting") + " waiting · View jobs →","./dispatch.html#dispatch");
+    if (jobs) add("" + tally("working") + " working · " + tally("received") + " received · " + tally("queued","waiting") + " waiting →","./dispatch.html#dispatch");
   } finally {
     $("refreshToday").disabled = false;
   }
@@ -580,7 +586,7 @@ function ownerAnchor() {
   if ($("quick").hidden) return;
   if (location.hash === "#owner") $("owner").open = true;
   if (location.hash === "#queue" && isOwnerSession(session)) $("queue").click();
-  if (["#owner","#quick"].includes(location.hash)) $(location.hash.slice(1)).scrollIntoView();
+  if (["#owner","#quick","#researchHistory"].includes(location.hash)) $(location.hash.slice(1)).scrollIntoView();
 }
 addEventListener("hashchange",ownerAnchor);
 document.querySelector(".ownerBar nav")?.addEventListener("click", event => {

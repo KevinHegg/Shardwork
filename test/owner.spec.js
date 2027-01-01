@@ -64,7 +64,16 @@ for (const legacy of [true, false])
         const row = opts.body && JSON.parse(opts.body);
         if (path.endsWith("/rpc/sw_search_admin")) {
           expect(row.op).toBe("board");
-          return Response.json({jobs:[{display_state:"blocked"},{display_state:"working"}]});
+          return Response.json({
+            jobs:[{display_state:"blocked"},{display_state:"working",agent:"b",kind:"live",discovery:17},
+              {display_state:"queued",agent:"a",discovery:15,issued:"2027-01-01T12:10:00Z"}],
+            roster:[{alias:"Dot",role:"player",status:"active",id:"a",seen:"2027-01-01T20:32:00Z"},
+              {alias:"Duet",role:"player",status:"active",id:"b"}],
+            search_players:[{id:"a",ceiling:50,until_at:"2027-01-02T12:00:00Z"},{id:"b",ceiling:50}],
+            search_runs:[{agent:"a",launched:"2027-01-01T13:00:00Z",deadline:"2027-01-02T13:00:00Z",requested:25,saved:0}],
+            activity:{as_of:"2027-01-01T21:00:00Z",candidates:0,confirmed:0,members:[{agent:"a",day:"2027-01-01",reports:10}],
+              days:[{day:"2027-01-01",scope:"total",shards:12,reports:14},{day:"all",scope:"claude",reports:9,shards:8},{day:"2026-12-31",scope:"claude",reports:2,shards:1}]}
+          });
         }
         if (path.includes("sw_tasks?")) return Response.json([{
           parent:"lightshard-009",reasons:{clusters:[{period:4.21},{period:2.105}]}
@@ -258,6 +267,7 @@ for (const legacy of [true, false])
             url.origin === origin &&
             [
               "agents.js",
+              "owner-activity.js", "owner-activity.css",
               "turnstile.js",
               "clipboard.js",
               "passkeys.js",
@@ -590,6 +600,26 @@ for (const legacy of [true, false])
         await expect(reopened.locator("#curatorSetup > summary")).toBeVisible();
         await expect(reopened.locator("#addCurator")).toBeHidden();
         await expect(reopened.locator("#today")).toContainText("1 blocked");
+        await expect(reopened.locator(".researchCards")).toHaveCSS("display","grid");
+        await expect(reopened.locator(".researchCard .activityPair b").first()).toHaveCSS("white-space","nowrap");
+        for (const width of [320,390]) {
+          await reopened.setViewportSize({width,height:842});
+          expect(await reopened.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+          expect(await reopened.locator("#researchNow .activityPair b").evaluateAll(links=>links.every(el=>el.offsetHeight<30 && el.scrollWidth<=el.clientWidth))).toBe(true);
+        }
+        await expect(reopened.locator("#researchNow")).toContainText("1 working");
+        await expect(reopened.locator('[data-state=Queued]')).toContainText("10 saved today");
+        await expect(reopened.locator('[data-state=Working]')).toContainText("Duet");
+        await reopened.locator(".reportsLink").click();
+        const activity = reopened.locator("#researchHistory");
+        await expect(activity.locator(".reportStats strong")).toHaveText(["12","14"]);
+        await reopened.screenshot({path:"/tmp/daily-ui.png"});
+        await activity.getByLabel("Report source").selectOption("claude");
+        await activity.getByText("All time",{exact:true}).click();
+        await expect(activity.locator(".reportStats strong")).toHaveText(["8","9"]);
+        await activity.locator("input").fill("2026-12-31");
+        await expect(activity.locator(".reportStats strong")).toHaveText(["1","2"]);
+        await reopened.locator("#quick").evaluate(e=>e.scrollIntoView());
         await expect(reopened.locator("#today")).toContainText("2 ready for review");
         await expect(reopened.locator("#today")).toContainText("1 follow-up");
         await reopened.screenshot({ path: "/tmp/sw-admin.png" });

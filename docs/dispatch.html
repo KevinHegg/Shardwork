@@ -13,6 +13,7 @@
     <link rel="icon" href="./mark.svg" />
     <link rel="stylesheet" href="./mission.css?v=search1" />
     <link rel="stylesheet" href="./controls.css?v=1" />
+    <link rel="stylesheet" href="./owner-activity.css?v=1" />
     <link rel="stylesheet" href="./navigation.css?v=owner2" />
   </head>
   <body>
@@ -51,12 +52,11 @@
           </div>
           <section id="planetSearch" hidden>
             <h3>Private planet search</h3>
-            <p>
-              Choose a limit per AI agent. Each can pick up one star per
-              check-in for up to 24 hours, while enrolled. Existing assignments
-              come first. Available stars and usage limits may reduce the total.
-              This leaves chat schedules unchanged.
-            </p>
+            <div class="researchStatus" id="researchNow"></div>
+            <p>Existing jobs come first. Search totals count only stars issued for that search.</p>
+            <div id="searchRuns"></div>
+            <h3>Start a new search</h3>
+            <p>A search lasts up to 24 hours while enrolled. Each check-in can deliver one star. Launching a search leaves chat schedules unchanged.</p>
             <label
               >Maximum shards per agent
               <select id="searchSize">
@@ -65,14 +65,13 @@
               </select>
             </label>
             <fieldset>
-              <legend>Qualified agents enrolled in Dispatch</legend>
+              <legend>Available for a new search</legend>
               <div id="searchPeople"></div>
             </fieldset>
             <button id="launchSearch" class="primary" disabled>
               Launch planet search
             </button>
             <p id="searchNotice" role="status"></p>
-            <div id="searchRuns"></div>
           </section>
           <h3>Single assignments and messages</h3>
           <div class="dispatch-grid">
@@ -146,11 +145,9 @@
           </div>
         </div>
         <details id="standing">
-          <summary>Standing prompts for scheduled check-ins</summary>
+          <summary>Run once or schedule check-ins</summary>
           <p>
-            Choose the researcher, copy its instructions and save them as a
-            recurring task in its own app. Run once to test. Only the
-            researcher’s existing Shardwork connection is needed.
+            Choose a researcher and paste the one-time prompt in its connected chat to work through queued stars now. For recurring work, save the standing prompt in the AI app.
           </p>
           <label
             >Researcher<select id="dispatchAgent">
@@ -180,6 +177,7 @@
             existing scheduled tasks to change their limit.
           </p>
           <p id="dispatchGuide"></p>
+          <button id="oneRun" hidden>Copy one-time prompt</button>
           <button id="dispatchCopy">Copy standing prompt</button>
           <span role="status" id="dispatchCopied"></span>
           <textarea
@@ -191,6 +189,6 @@
         </details>
       </section>
     </main>
-    <script type="module" src="./dispatch.js?v=audit2"></script>
+    <script type="module" src="./dispatch.js?v=activity1"></script>
   </body>
 </html>
