@@ -1,4 +1,4 @@
-import { benchmarkPrompt } from "./benchmark-prompt.js";
+import { benchmarkPrompt } from "./benchmark-prompt.js?v=3";
 import { sky } from "./art.js";
 import { copyText } from "./clipboard.js";
 import { url } from "./config.js";

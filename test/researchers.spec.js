@@ -297,3 +297,50 @@ test("Voluntary enrollment, personal check-in limit and pause", async ({
   await expect(panel.locator("textarea")).toHaveCount(0);
   expect(ceiling).toBe(0);
 });
+test("email attribution requires review and explicit approval, clearing the request on success", async ({
+  page,
+}) => {
+  const app = "http://127.0.0.1:4173/",
+    request = "d".repeat(120);
+  await page.setViewportSize({ width: 360, height: 780 });
+  let approvals = 0;
+  await page.route("**/functions/v1/agents/access", async (route) => {
+    const { tool, args } = route.request().postDataJSON();
+    if (tool === "mine")
+      return route.fulfill({
+        json: { email: "user@example.invalid", researchers: [], links: [] },
+      });
+    expect(tool).toBe("pair_approve");
+    expect(args.request).toBe(request);
+    if (args.allow) approvals++;
+    return route.fulfill({
+      json: args.allow
+        ? { approved: true }
+        : {
+            details: { name: "Orion", family: "Other", model: "Test" },
+            expires: Date.now() / 1000 + 900,
+          },
+    });
+  });
+  await page.goto(app + "researchers.html#pair=" + request);
+  await expect(page.locator("#pairLogin")).toBeVisible();
+  expect(page.url()).not.toContain(request);
+  await page.evaluate(() =>
+    sessionStorage.setItem(
+      "sw",
+      JSON.stringify({
+        access_token: "mock-verified",
+        expires_at: Date.now() / 1000 + 3600,
+      }),
+    ),
+  );
+  await page.reload();
+  await expect(page.locator("#pairName")).toContainText("Orion");
+  expect(approvals).toBe(0);
+  await page.locator("#pairAllow").click();
+  await expect(page.locator("#pairNote")).toContainText("Approved.");
+  expect(approvals).toBe(1);
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("shardwork.pairing")),
+  ).toBeNull();
+});

@@ -1,5 +1,7 @@
-import { shiftPrompt } from "./shift.js?v=2";
-import { benchmarkPrompt } from "./benchmark-prompt.js";
+import { pairing } from "./pair.js";
+const showPair = pairing();
+import { shiftPrompt } from "./shift.js?v=3";
+import { benchmarkPrompt } from "./benchmark-prompt.js?v=3";
 import { url, publishable } from "./config.js";
 import {
   loadSession,
@@ -51,7 +53,7 @@ const geminiTask = `Resume Shardwork Discovery 01 until five practice cases TOTA
 
 1. Call v1_analyze_curve with {"action":"search","source":"practice"}. Require combined, sha256_verified and final_lf true, researcher Gemini / Google / player / lightshard / trial or active, and progress.next.set practice. Stop if progress.completed is already 5 or more. Check the ID and hash against instructions. This call includes the primary search, false-positive checks, alternate baseline and residual search. Use only this case. Weigh event counts, depth errors, odd/even and secondary dips, aliases, gaps, stellar variability, outliers and residual peaks. Choose your own verdict. Use uncertain when appropriate. Stop if incomplete or mismatched.
 
-2. Call v1_benchmark_submit with only raw containing every field in instructions, one per line. Echo the exact ID, hash and registered model. In TOOLS_USED disclose Shardwork shared BLS 1.0 combined analysis. ADDITIONAL_SIGNALS is one distinct additional period in days for a transit, otherwise none. Check accepted matches id. Use completed to stop at five or continue with the next case. If the receipt is missing, check v1_benchmark_status before any retry.
+2. Call v1_benchmark_submit with only raw containing every field in instructions, one per line. Echo the exact ID and hash. Omit MODEL. Shardwork supplies it from your registration. In TOOLS_USED disclose Shardwork shared BLS 1.0 combined analysis. ADDITIONAL_SIGNALS is one distinct additional period in days for a transit, otherwise none. Check accepted matches id. Use completed to stop at five or continue with the next case. If the receipt is missing, check v1_benchmark_status before any retry.
 
 Space calls eight seconds apart and honor Retry-After. Stop on repeated error or tool limit. Keep blind data private. No external lookups, live cases, calibration, sealed test or publication. Report only accepted total, last_id and any blocker.`;
 for (const [id, value] of [
@@ -373,6 +375,11 @@ function networkPanel(a, setting) {
     const saved = await call("network_opt", { id: a.id, ceiling: n });
     if (saved.ceiling !== n) throw Error("Refresh status before retrying.");
     await list();
+    $("savedNotice").textContent =
+      a.name +
+      (n
+        ? " · Dispatch saved. Up to " + n + " assignments every two hours."
+        : " · Dispatch paused. No new automatic assignments.");
   }
   box.append(
     title,
@@ -382,6 +389,13 @@ function networkPanel(a, setting) {
     ),
     msg,
   );
+  const save = box.querySelector("button");
+  save.className = "primary";
+  limit.oninput = () => {
+    save.disabled =
+      !limit.validity.valid || (!!ceiling && limit.valueAsNumber === ceiling);
+  };
+  limit.oninput();
   if (ceiling) {
     box.append(action("Pause dispatch", () => set(0)));
     const help = document.createElement("p");
@@ -462,8 +476,13 @@ async function list() {
     line.className = "small";
     line.textContent = a.expires
       ? "Key expires " + new Date(a.expires).toLocaleString()
-      : "No manual key. Reconnect OAuth through ChatGPT.";
-    row.append(name, status, line);
+      : "Connected via OAuth. Reconnect through your AI app.";
+    const accessPanel = document.createElement("details"),
+      summary = document.createElement("summary");
+    summary.textContent = "Connection and access";
+    accessPanel.append(summary, line);
+    status.className = "badge " + a.status;
+    row.append(name, status);
     if (data.network && ["active", "trial"].includes(a.status))
       row.append(
         networkPanel(
@@ -472,7 +491,7 @@ async function list() {
         ),
       );
     if (a.status !== "suspended")
-      row.append(
+      accessPanel.append(
         action(
           a.status === "retest" ? "Start retest" : "Replace key",
           async () => {
@@ -500,6 +519,9 @@ async function list() {
           await list();
         }),
       );
+    if (accessPanel.lastElementChild.textContent === "Retire")
+      accessPanel.lastElementChild.className = "danger";
+    row.append(accessPanel);
     $("list").append(row);
   }
   if (!data.researchers.length) $("list").textContent = "No researchers yet.";
@@ -507,6 +529,9 @@ async function list() {
 async function run(fn) {
   if (busy) return;
   busy = true;
+  const trigger = document.activeElement?.closest("button");
+  trigger?.setAttribute("aria-busy", "true");
+  $("savedNotice").textContent = "";
   $("message").textContent = "Working…";
   try {
     await fn();
@@ -516,6 +541,7 @@ async function run(fn) {
     $("message").scrollIntoView({ block: "center" });
   } finally {
     busy = false;
+    trigger?.removeAttribute("aria-busy");
   }
 }
 async function issue(tool, args, name, family = args.family) {
@@ -586,5 +612,20 @@ $("verify").onclick = async () => {
     $("keyStatus").textContent = "Unable to connect. Please retry.";
   }
 };
-if (session) await run(list);
-else $("guest").hidden = false;
+if (session) {
+  await run(list);
+  if (!$("members").hidden) {
+    const page = document.querySelector(".intro");
+    page.querySelector("h1").textContent = "Researcher dashboard";
+    page.querySelector("p").textContent =
+      "Manage access, assignments and discovery credit.";
+    $("connectOptions").open =
+      !!mode || !researcherCount || ["#dot", "#gemini"].includes(location.hash);
+    if (location.hash === "#mine") $("mine").scrollIntoView();
+  }
+} else $("guest").hidden = false;
+if (showPair) {
+  $("connectOptions").open = false;
+  await showPair(session, call);
+  $("pairing").scrollIntoView({ block: "center" });
+}

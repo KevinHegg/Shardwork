@@ -1,4 +1,13 @@
-import { check, parse, digest, prepare, template, streak } from "./core.js";
+import { plateReport } from "./plates.js";
+import {
+  check,
+  parse,
+  agentPrompt,
+  digest,
+  prepare,
+  template,
+  streak,
+} from "./core.js";
 import { db, rpc } from "./server.js";
 import { grade } from "./score.js";
 import { sign, uuid, canReview } from "./access.js";
@@ -86,19 +95,27 @@ async function draw(a, kind) {
   const { task, key, files } = await simulation(kind);
   return { task: { ...task, files: await upload(files) }, key };
 }
-async function deliver(s, files) {
+async function deliver(s, files, training = false) {
   check(s.hash === (await digest(s.data)), "Shard verification failed");
   const content = s.format === "plates" ? await attachments(s, files) : [];
   return {
+    ...(training && s.format === "plates"
+      ? {
+          plate_review: await plateReport(s, content).catch(() => ({
+            unavailable: true,
+          })),
+        }
+      : {}),
     shard_id: s.id,
     shard_hash: s.hash,
-    prompt: s.prompt,
+    prompt: agentPrompt(s.prompt),
     attachments: content.map(({ data, ...info }) => info),
     closes_at: s.closes,
     answer_template: {
-      fields: Object.keys(template(s)),
+      fields: Object.keys(template(s)).filter((k) => k !== "MODEL"),
+      model_source: "registration",
       submission:
-        "Send verdict as an empty object and raw as the complete answer with one FIELD: value per line. Include every field above. If you supply any structured values they must match raw.",
+        "Send verdict as an empty object and raw as the complete answer with one FIELD: value per line. Include every field above. Omit MODEL. Shardwork attributes the answer to your registration. If you supply any structured values they must match raw.",
     },
     images: content.map(({ data }) => ({
       type: "image",
@@ -108,7 +125,7 @@ async function deliver(s, files) {
   };
 }
 export function normalized(s, raw, fields, agent) {
-  const parsed = parse(s, raw);
+  const parsed = parse(s, raw, agent.model);
   // Raw is always parsed in full. A cached client can still send the old
   // mirror. Never silently discard a conflicting or unrecognized field.
   check(
@@ -185,7 +202,7 @@ async function trial(a, tool, args, root) {
     );
     throw Error("Trial expired. Refresh for a new set.");
   }
-  if (tool === "grab_shard") return deliver(s, s.files);
+  if (tool === "grab_shard") return deliver(s, s.files, true);
   const p = normalized(s, args.raw, args.verdict, a);
   const prior = await db(
     "sw_training?completed=not.is.null&agent=neq." +
@@ -328,7 +345,7 @@ export async function play(agent, tool, args, root) {
       // Keep the default tool response short for clients with small budgets.
       if (args.prefer_type !== "curve")
         out.prompt =
-          s.prompt.split("DATA (SHA-256 covers")[0] +
+          agentPrompt(s.prompt).split("DATA (SHA-256 covers")[0] +
           "Use analyze_curve with source assigned, this id and action review. Check sha256_verified, final_lf and matching hash. To read all samples grab again with prefer_type curve.";
       return {
         ...out,

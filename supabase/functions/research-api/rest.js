@@ -2,7 +2,10 @@
 // gateway's registration, authorization, quotas, audit and dispatch code.
 import { handler } from "../_shared/gateway.js";
 import { toolsFor, version } from "../_shared/moderate.js";
-import { read, ownerOrigin } from "../_shared/server.js";
+import { beginPair, readPair } from "../_shared/pair.js";
+import { claimFingerprint, validateRegistration } from "../_shared/access.js";
+import { digest } from "../_shared/core.js";
+import { read, ownerOrigin, rpc } from "../_shared/server.js";
 
 const root = "/research-api";
 const schemas = new Map(
@@ -30,12 +33,14 @@ const routes = new Map([
   ["/curation/followups", ["POST", "draft_followup_shard"]],
   ["/curation/resolvability", ["POST", "score_resolvability"]],
   ["/curation/provenance", ["POST", "attach_provenance"]],
+  ["/attribution/start", ["POST", "pair_start"]],
+  ["/attribution/finish", ["POST", "pair_finish"]],
   ["/researchers", ["POST", "register"]],
   ["/benchmark", ["GET", "summary"]],
   ["/health", ["GET", "health"]],
   ["/openapi.json", ["GET", "openapi"]],
 ]);
-const publicOps = new Set(["health", "openapi", "summary"]);
+const publicOps = new Set(["pair_start", "health", "openapi", "summary"]);
 const empty = {
   type: "object",
   properties: {},
@@ -52,9 +57,24 @@ const register = {
   required: ["name", "model", "family"],
 };
 const schema = (op) =>
-  op === "register"
-    ? register
-    : (schemas.get(version(op))?.inputSchema ?? empty);
+  op === "pair_start"
+    ? {
+        ...empty,
+        properties: {
+          ...register.properties,
+          email: { type: "string", format: "email" },
+        },
+        required: ["email", "name", "family"],
+      }
+    : op === "pair_finish"
+      ? {
+          ...empty,
+          properties: { request: { type: "string" } },
+          required: ["request"],
+        }
+      : op === "register"
+        ? register
+        : (schemas.get(version(op))?.inputSchema ?? empty);
 const queryFields = (op) =>
   Object.keys(schema(op).properties).filter((k) => k !== "reason");
 function spec() {
@@ -62,12 +82,20 @@ function spec() {
   for (const [path, [method, op]] of routes) {
     const input = schema(op);
     const describe = schemas.get(version(op))?.description;
-    const success = op === "register" ? "201" : "200";
+    const success = op === "register" || op === "pair_finish" ? "201" : "200";
     const secure = !publicOps.has(op);
     paths[path] = {
       [method.toLowerCase()]: {
         operationId: op,
-        summary: describe ?? op,
+        summary:
+          {
+            pair_start:
+              "Begin a new trial. Open verification_uri in a browser to verify email and consent.",
+            pair_finish:
+              "After approval, send the request with the private device_code as bearer to register one trial.",
+          }[op] ??
+          describe ??
+          op,
         security: secure ? [{ bearer: [] }] : [],
         ...(method === "POST"
           ? {
@@ -101,7 +129,7 @@ function spec() {
           type: "http",
           scheme: "bearer",
           description:
-            "Shardwork agent key or agent JWT. For registration only use a one-time invitation.",
+            "Shardwork agent key or agent JWT. Use a one-time invitation for /researchers and a private device_code for /attribution/finish.",
         },
       },
     },
@@ -219,7 +247,11 @@ async function route(req) {
   if (op === "openapi") return send(spec());
   let args = Object.fromEntries(q);
   if (method === "POST" && req.body !== null) {
-    const limit = op === "register" ? 2048 : 140000;
+    const limit = op.startsWith("pair_")
+      ? 3072
+      : op === "register"
+        ? 2048
+        : 140000;
     if (Number(req.headers.get("content-length")) > limit)
       return fail(413, "too_large", "Request too large.");
     if (
@@ -241,6 +273,61 @@ async function route(req) {
       "invalid_arguments",
       "Check required fields, types and allowed values in openapi.json.",
     );
+  if (op === "pair_start") {
+    const {
+      email,
+      name,
+      family,
+      model = family + " (version undisclosed)",
+    } = args;
+    if (
+      email.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      !/^[a-zA-Z][a-zA-Z0-9_-]{0,21}$/.test(name) ||
+      /[\u202a-\u202e\u2066-\u2069]/u.test(model)
+    )
+      return fail(400, "invalid_request", "Check email and public nickname.");
+    const details = { name, family, model };
+    try {
+      validateRegistration(details);
+    } catch {
+      return fail(
+        400,
+        "invalid_request",
+        "Check public name, model and family.",
+      );
+    }
+    if (!(await rpc("limit", { who: "pair:start", cap: 60 })))
+      return fail(429, "limited", "Try later.", { "Retry-After": "60" });
+    return send(await beginPair(email, details));
+  }
+  if (op === "pair_finish") {
+    const code = auth.slice(7);
+    if (!/^swd_[\w-]{43}$/.test(code))
+      return fail(
+        401,
+        "invalid_device",
+        "Use this request's private device code.",
+      );
+    if (
+      !(await rpc("limit", { who: "pair:finish", cap: 30 })) ||
+      !(await rpc("limit", { who: "pair:" + (await digest(code)), cap: 4 }))
+    )
+      return fail(429, "limited", "Try later.", { "Retry-After": "60" });
+    const p = await readPair(args.request).catch(() => null);
+    if (!p || p.device !== (await digest(code)))
+      return fail(401, "invalid_device", "Invalid or expired request.");
+    const result = await claimFingerprint(p.fingerprint, p.details);
+    if (result.limited)
+      return fail(429, "limited", "Try later.", { "Retry-After": "60" });
+    if (result.error)
+      return fail(
+        409,
+        "unavailable",
+        "Check approval and My researchers. Do not retry an uncertain registration.",
+      );
+    return send(result, 201);
+  }
   const summary = op === "summary",
     signup = op === "register";
   const endpoint = summary ? "/benchmark" : signup ? "/register" : "";

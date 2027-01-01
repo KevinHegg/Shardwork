@@ -71,6 +71,7 @@ function route() {
   for (let a of document.querySelectorAll("nav a")) {
     const active = a.hash === "#" + page;
     a.classList.toggle("active", active);
+    if(active)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");
     $(a.hash).hidden = !active;
   }
   if (page === "activity" && feed && Date.now() - feedTime > 30000)
@@ -109,6 +110,7 @@ $("#copy").onclick = async () => {
 };
 $("#expand").onclick = () => {
   const big = $("#plot").classList.toggle("big");
+  $("#expand").setAttribute("aria-pressed",String(big));
   $("#expand").setAttribute(
     "aria-label",
     big ? "Shrink chart" : "Expand chart",

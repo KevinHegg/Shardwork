@@ -87,6 +87,10 @@ test("Owner targets individuals and families, cancels deliveries and chooses a c
   expect(calls.at(-1).recipients).toEqual([roster[3].id]);
   await loc("dispatchJobs").getByRole("button").click();
   await expect(loc("dispatchJobs")).toContainText("cancelled");
+  await loc("jobFilter").selectOption("blocked");
+  await expect(loc("dispatchJobs")).toContainText("No matching");
+  await loc("jobFilter").selectOption("all");
+  await expect(loc("dispatchJobs")).toContainText("cancelled");
   await page.getByText("Automatic follow-ups", { exact: true }).click();
   await loc("dispatchCurator").selectOption(roster[2].id);
   await loc("dispatchRule").click();

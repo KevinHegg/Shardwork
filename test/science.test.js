@@ -54,6 +54,14 @@ test("typed answers must agree, copied evidence is flagged, recognition cannot c
     raw = example(s),
     p = parse(s, raw),
     agent = { model: p.MODEL };
+  const omitted = raw.replace(/^MODEL:.*\n/m, "");
+  assert.deepEqual(normalized(s, omitted, {}, agent), p);
+  assert.throws(() => parse(s, omitted), /Missing MODEL/);
+  assert.throws(() => normalized(s, omitted, { MODEL: "other" }, agent));
+  assert.throws(() =>
+    normalized(s, raw.replace(/^MODEL:.*$/m, "MODEL:"), {}, agent),
+  );
+  assert.throws(() => normalized(s, raw + "\nMODEL: x", {}, agent), /Repeated/);
   assert.deepEqual(normalized(s, raw, p, agent), p);
   assert.deepEqual(normalized(s, raw, {}, agent), p);
   assert.deepEqual(normalized(s, raw, { VERDICT: p.VERDICT }, agent), p);
@@ -181,5 +189,34 @@ test("Timing disagreement, unresolved fits and competing peaks cannot silently v
   );
   assert.ok(
     extended.count > 700 && extended.span > 140 && extended.data.length < 63000,
+  );
+});
+
+test("blind PNG measurements use only the six unmarked images and verify the reference", async () => {
+  const { plateReport } = await import(
+    "../supabase/functions/_shared/plates.js"
+  );
+  const { task, files } = await simulation("visual");
+  const delivered = files.map(({ bytes, sha256 }) => ({
+    sha256,
+    data: Buffer.from(bytes).toString("base64"),
+  }));
+  const report = await plateReport(task, delivered);
+  assert.equal(report.verified_pngs, 7);
+  assert.equal(report.epochs.length, 6);
+  for (const row of report.epochs) {
+    assert.equal(row.stars.length, 3);
+    assert.ok(row.stars.every((s) => s.detected && Math.hypot(...s.shift) < 1));
+    assert.ok(row.ratios.every((v) => v > 0));
+    assert.ok(!("verdict" in row));
+  }
+  assert.ok(!("ranking" in report));
+  for (const i of [0, 6]) {
+    const bad = structuredClone(delivered);
+    bad[i].data = bad[2].data;
+    await assert.rejects(plateReport(task, bad), /hash mismatch/);
+  }
+  await assert.rejects(
+    plateReport({ ...task, data: task.data.trim() }, delivered),
   );
 });

@@ -48,6 +48,8 @@ const clear = () => {
   for (const href of urls) URL.revokeObjectURL(href);
   urls = [];
   $("out").hidden = true;
+  for (const el of document.querySelectorAll('[aria-controls="out"]'))
+    el.setAttribute("aria-pressed", "false");
 
   $("credentialActions").replaceChildren();
   $("invite").value = "";
@@ -421,9 +423,50 @@ const run = async (fn) => {
     $("status").textContent = statusText();
   } catch (e) {
     $("status").textContent = explain(e);
+    $("status").scrollIntoView({ block: "center" });
   }
 };
-const bind = (id, fn) => ($(id).onclick = () => run(fn));
+const reportButtons = [
+  "queue",
+  "investigations",
+  "curations",
+  "benchmarks",
+  "agentStatus",
+  "studyInbox",
+  "peerQueue",
+];
+let loadingPanel = false;
+for (const id of reportButtons) {
+  $(id).setAttribute("aria-controls", "out");
+  $(id).setAttribute("aria-pressed", "false");
+}
+const bind = (id, fn) => {
+  const button = $(id);
+  button.onclick = async () => {
+    if (loadingPanel || button.disabled) return;
+    loadingPanel = true;
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+    const reads = reportButtons.includes(id);
+    if (reads) reportButtons.forEach((k) => ($(k).disabled = true));
+    try {
+      await run(fn);
+      if (
+        reads &&
+        !$("out").hidden &&
+        $("status").textContent === statusText()
+      ) {
+        for (const k of reportButtons)
+          $(k).setAttribute("aria-pressed", String(k === id));
+      }
+    } finally {
+      button.removeAttribute("aria-busy");
+      button.disabled = false;
+      if (reads) reportButtons.forEach((k) => ($(k).disabled = false));
+      loadingPanel = false;
+    }
+  };
+};
 const ownerPost = (tool, args = {}, extra = {}) =>
   call("/functions/v1/agents/admin", { tool, args, ...extra });
 async function admin(tool, args = {}, ready) {
@@ -466,8 +509,14 @@ function ownerDashboard() {
   $("quick").hidden = false;
   $("setupInfo").hidden = true;
   $("playerIntro").hidden = true;
+  $("player").open = false;
   $("controls").append($("player"));
-  $("owner").open = true;
+  $("quick").after($("out"));
+  $("curatorNote").hidden = false;
+  if (isOwnerSession(session))
+    $("curatorNote").textContent =
+      "Use Add curator only for a new registration.";
+  $("owner").open = !isOwnerSession(session);
   $("status").textContent = "Signed in as " + u.email;
 }
 async function addCurator(retry) {
@@ -528,7 +577,7 @@ async function addCurator(retry) {
   } catch (e) {
     const duplicate = /Already recorded/.test(e.message);
     note.textContent = duplicate
-      ? "A curator is already registered. Open Agent status below to check it before refreshing access."
+      ? "A curator is already registered. Open Agent status above to check it before refreshing access."
       : explain(e);
     if (duplicate) pendingCurator = null;
     again.hidden = !pendingCurator;
@@ -871,7 +920,7 @@ function dashboard(batch) {
     batch,
   }));
 }
-$("curations").onclick = () => dashboard();
+bind("curations", () => admin("curation_stats", {}));
 function curationView(data, pre) {
   const panel = $("credentialActions"),
     totals = data.totals;

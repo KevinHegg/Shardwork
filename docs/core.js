@@ -143,7 +143,17 @@ export async function prepare({ id, format, wing, data, question }) {
   blind(s.prompt);
   return s;
 }
-export function parse(s, raw) {
+// Only authenticated agent entry points pass a registration. Keep the wire
+// answer and its digest unchanged, including for legacy clients.
+export function agentPrompt(prompt) {
+  const boundary = prompt.indexOf("DATA (SHA-256 covers");
+  if (boundary < 0) return prompt;
+  return (
+    prompt.slice(0, boundary).replace(/^MODEL:[^\n]*\n/m, "") +
+    prompt.slice(boundary)
+  );
+}
+export function parse(s, raw, registeredModel) {
   check(
     typeof raw === "string" && raw.length <= 16000,
     "Paste up to 16,000 characters",
@@ -160,6 +170,13 @@ export function parse(s, raw) {
       check(!Object.hasOwn(a, key), "Repeated " + key);
       a[key] = m[2];
     } else if (key) a[key] += " " + line;
+  }
+  if (
+    !Object.hasOwn(a, "MODEL") &&
+    typeof registeredModel === "string" &&
+    registeredModel.trim()
+  ) {
+    a.MODEL = registeredModel;
   }
   const missing = Object.keys(fields).filter((k) => !a[k]);
   check(!missing.length, "Missing " + missing.join(", "));

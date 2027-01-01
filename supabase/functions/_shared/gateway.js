@@ -20,7 +20,7 @@ import {
 import { roles, version, toolsFor, dispatch } from "./moderate.js";
 const who = "whoami.v1";
 const modernVersion = "2026-07-28";
-const serverInfo = { name: "shardwork", version: "1.13.0" };
+const serverInfo = { name: "shardwork", version: "1.14.0" };
 const privateList = { ttlMs: 0, cacheScope: "private" };
 const alias = (t) =>
   t.name === who
@@ -331,7 +331,7 @@ export async function handler(req) {
       role = "scorer";
       actor = "nightly";
     } else if (isSponsor) {
-      if (tool === "oauth_approve")
+      if (tool === "oauth_approve" || tool === "pair_approve")
         check(
           req.headers.get("origin") === origin && path === "access",
           "Origin denied",
@@ -383,6 +383,7 @@ export async function handler(req) {
         "issue_link",
         "cancel_link",
         "oauth_approve",
+        "pair_approve",
       ].includes(tool) &&
       (!(await allow("registration:" + actor, 6)) ||
         !(await allow("registration:total", 30)))

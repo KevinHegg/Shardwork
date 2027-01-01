@@ -249,10 +249,18 @@ test("Discovery 01 private MCP, separate cursors, validation, retry, comparison 
     // Alternate transports, including a stale retry against the other interface.
     const saved =
       a.role === "player"
-        ? (await rest("/benchmark/submissions", token, { raw })).body
+        ? (
+            await rest("/benchmark/submissions", token, {
+              raw: raw.replace(/^MODEL:.*\n/m, ""),
+            })
+          ).body
         : await run("submit", { raw });
     assert.ok(
-      (await rest("/benchmark/submissions", token, { raw })).status >= 400,
+      (
+        await rest("/benchmark/submissions", token, {
+          raw: raw.replace(/^MODEL:.*\n/m, ""),
+        })
+      ).status >= 400,
     );
     assert.equal((await rest("/benchmark/status", token)).body.completed, 1);
     assert.equal(saved.accepted, id);

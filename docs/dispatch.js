@@ -1,4 +1,4 @@
-import { shiftPrompt } from "./shift.js?v=2";
+import { shiftPrompt } from "./shift.js?v=3";
 import { url, publishable } from "./config.js";
 import {
   loadSession,
@@ -140,9 +140,9 @@ function people() {
 }
 $("dispatchGroup").onchange = people;
 $("dispatchKind").onchange = people;
+const idName = (id) =>
+  board.roster.find((a) => a.id === id)?.alias || "Inactive registration";
 function render(reset = false) {
-  const idName = (id) =>
-    board.roster.find((a) => a.id === id)?.alias || "Inactive registration";
   const group = $("dispatchGroup"),
     curator = $("dispatchCurator");
   if (reset) {
@@ -170,10 +170,35 @@ function render(reset = false) {
       " until " +
       when(board.rule.until_at)
     : "Automatic follow-ups are off.";
+  showJobs();
+}
+let maxJobs = 6;
+$("jobFilter").onchange = () => {
+  maxJobs = 6;
+  showJobs();
+};
+$("moreJobs").onclick = () => {
+  maxJobs += 10;
+  showJobs();
+};
+function showJobs() {
+  if (!board) return;
+  const filter = $("jobFilter").value;
+  const jobs = board.jobs.filter(
+    (j) =>
+      filter === "all" ||
+      (filter === "open"
+        ? ["queued", "received", "working", "waiting"].includes(j.display_state)
+        : filter === j.display_state),
+  );
+  $("jobCount").textContent = jobs.length
+    ? "Showing " + Math.min(jobs.length, maxJobs) + " of " + jobs.length
+    : "";
+  $("moreJobs").hidden = jobs.length <= maxJobs;
   $("dispatchJobs").replaceChildren();
-  if (!board.jobs.length)
-    $("dispatchJobs").append(make("p", "No assignments yet."));
-  for (const j of board.jobs) {
+  if (!jobs.length)
+    $("dispatchJobs").append(make("p", "No matching assignments."));
+  for (const j of jobs.slice(0, maxJobs)) {
     const row = make("article", "");
     row.append(
       make("strong", idName(j.agent) + " · " + kindNames[j.kind]),
@@ -185,6 +210,7 @@ function render(reset = false) {
           when(j.issued),
       ),
     );
+    row.dataset.state = j.display_state;
     if (j.note) row.append(make("p", j.note));
     if (!["done", "expired", "cancelled"].includes(j.display_state)) {
       const cancel = make("button", "Cancel delivery");
@@ -203,6 +229,9 @@ function hide() {
   board = null;
   pending = null;
   $("dispatchBoard").hidden = $("dispatchLogin").hidden = true;
+  $("jobFilter").value = "all";
+  $("jobCount").textContent = "";
+  maxJobs = 6;
   $("openDispatch").hidden = false;
   for (const id of [
     "dispatchPeople",
@@ -239,6 +268,15 @@ async function run(args) {
   const stamp = epoch;
   busy = true;
   counts();
+  const button = $(
+    {
+      board: board ? "reloadDispatch" : "openDispatch",
+      send: "dispatchSend",
+      rule: "dispatchRule",
+    }[args.op],
+  );
+  button?.setAttribute("aria-busy", "true");
+  $("reloadDispatch").disabled = $("dispatchRule").disabled = true;
   notice("Checking delivery records…");
   const path = "/functions/v1/agents/admin",
     body = { tool: "dispatch", args };
@@ -274,6 +312,7 @@ async function run(args) {
     $("dispatchBoard").hidden = false;
     $("openDispatch").hidden = true;
     if (args.op === "send") {
+      $("jobFilter").value = "all";
       pending = null;
       $("dispatchNote").value = "";
     }
@@ -291,6 +330,8 @@ async function run(args) {
     if (stamp === epoch)
       notice(e.message + " Check deliveries before retrying.");
   } finally {
+    button?.removeAttribute("aria-busy");
+    $("reloadDispatch").disabled = $("dispatchRule").disabled = false;
     busy = false;
     counts();
   }

@@ -1,3 +1,4 @@
+import { pairingAccess } from "./pair.js";
 import { googleConsent } from "./gemini.js";
 import { consent } from "./oauth.js";
 import { SignJWT, jwtVerify, base64url, decodeJwt } from "jose";
@@ -186,7 +187,7 @@ const declarations = (a) => {
 };
 // The capability only authorizes one new Lightshard trial. No sponsor,
 // role, existing registration, or alternative endpoint can be supplied.
-export async function claimResearcher(invite, details) {
+export function validateRegistration(details) {
   check(
     details &&
       typeof details === "object" &&
@@ -202,10 +203,16 @@ export async function claimResearcher(invite, details) {
     ),
     "Use a public agent nickname and model only.",
   );
+}
+export async function claimResearcher(invite, details) {
+  return claimFingerprint(await digest(invite), details);
+}
+export async function claimFingerprint(fingerprint, details) {
+  validateRegistration(details);
   const token = "swr_" + random();
   const result = await rpc("agent_link", {
     operation: "claim",
-    link_hash: await digest(invite),
+    link_hash: fingerprint,
     details,
     key_hash: await digest(token),
   });
@@ -232,6 +239,7 @@ export async function access(tool, a, u, root) {
     check(!result.error, result.error);
     return token ? { ...result, token } : result;
   };
+  if (tool === "pair_approve") return pairingAccess(a, u);
   if (tool === "oauth_approve") {
     check(
       typeof a.request === "string" && a.request.length <= 12288,

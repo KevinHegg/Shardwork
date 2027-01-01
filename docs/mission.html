@@ -12,6 +12,7 @@
     />
     <link rel="icon" href="./mark.svg" />
     <link rel="stylesheet" href="./mission.css?v=dispatch1" />
+    <link rel="stylesheet" href="./controls.css?v=1" />
   </head>
   <body>
     <a class="skip" href="#findings">Skip to findings</a>
@@ -242,7 +243,7 @@
         </p>
         <div class="dispatch-actions">
           <button id="openDispatch" class="primary">
-            Broadcast assignment
+            Open owner console
           </button>
           <a href="#standing">Set up scheduled check-ins →</a>
         </div>
@@ -311,7 +312,15 @@
                 Open and recent assignments. Cancelling stops further pickup.
                 Work already underway may still finish.
               </p>
+              <label>Show deliveries<select id="jobFilter">
+                <option value="all">All recent</option>
+                <option value="open">In progress and waiting</option>
+                <option value="blocked">Blocked</option>
+                <option value="done">Completed</option>
+              </select></label>
+              <p id="jobCount" role="status"></p>
               <div id="dispatchJobs"></div>
+              <button hidden id="moreJobs">Show more</button>
             </div>
           </div>
         </div>
@@ -357,6 +366,6 @@
       </footer>
     </main>
     <script type="module" src="./mission.js?v=network2"></script>
-    <script type="module" src="./dispatch.js?v=network2"></script>
+    <script type="module" src="./dispatch.js?v=controls1"></script>
   </body>
 </html>

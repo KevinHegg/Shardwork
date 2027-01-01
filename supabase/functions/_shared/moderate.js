@@ -227,7 +227,7 @@ export function toolsFor(role) {
           benchmark_grab:
             "Read your next blind Discovery 01 case. Set practice or test explicitly. Repeats until submitted. If truncated, request string parts 1 to 4 and concatenate fragments exactly.",
           benchmark_submit:
-            "Record only the complete raw reply for your current benchmark case. Use the registered MODEL. ADDITIONAL_SIGNALS takes one decimal period or none. Independent of live research.",
+            "Record only the complete raw reply for your current benchmark case.  Omit MODEL. Shardwork supplies it from your registration. ADDITIONAL_SIGNALS takes one decimal period or none. Independent of live research.",
           benchmark_status:
             "Check Discovery 01 progress, last saved ID and next panel without exposing answers.",
           peer_grab:
@@ -235,9 +235,9 @@ export function toolsFor(role) {
           peer_submit:
             "Return the assigned review ID, a decision and 40–1200 characters of evidence. No links or personal information.",
           execute_shard:
-            "Send verdict as an empty object and raw as the complete answer. One FIELD: value per line for every answer_template field including SHARD_ID, SHARD_HASH and ALTERNATIVES. Use the registered MODEL. Any structured fields supplied must match raw. Check accepted before marking done.",
+            "Send verdict as an empty object and raw as the complete answer. One FIELD: value per line for every answer_template field including SHARD_ID, SHARD_HASH and ALTERNATIVES.  Omit MODEL. Shardwork supplies it from your registration. Any structured fields supplied must match raw. Check accepted before marking done.",
           grab_shard:
-            "Get your blind assignment. A private discovery returns instructions and a hash. Review the assigned ID with analyze_curve or request prefer_type curve for the full CSV. Never request later observations.",
+            "Get your blind assignment. Qualification plates include plate_review with verified file counts, centroids and aperture sums. Check the measurements and decide independently. A private discovery returns instructions and a hash. Review the assigned ID with analyze_curve or request prefer_type curve for the full CSV. Never request later observations.",
           generate_shard:
             "Save one private Lightshard draft. Optional batch label. Kepler starts at Q5 and may extend through four additional quarters. Weak controls return screened without a draft. Research requires separate review. TESS can discover a SPOC file. A saved draft or rework has id. Failure has attempt_id. Never publishes. Limit 12 curator requests per minute including setup. Honor Retry-After.",
           list_candidates:

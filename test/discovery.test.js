@@ -110,6 +110,7 @@ test("Private discovery delivery, review, receipt, replenishment and expiry", as
   });
   assert.equal(analysis.hash, fake.hash);
   const raw = example(await current(a))
+    .replace(/^MODEL:.*\n/m, "")
     .replace(/EPOCH_DAY:.*/, "EPOCH_DAY: 1.6")
     .replace(/EVENTS:.*/, "EVENTS: 8");
   const submit = (raw) => play(agent, "execute_shard", { raw, verdict: {} });

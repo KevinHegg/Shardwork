@@ -1,4 +1,4 @@
-import { check, digest, parse } from "./core.js";
+import { check, digest, parse, agentPrompt } from "./core.js";
 import { rpc, env } from "./server.js";
 
 const release = "discovery-01";
@@ -41,10 +41,10 @@ export async function readPrompt(item, offset) {
       (await digest(rows)) === item.hash,
     "Benchmark case checksum mismatch",
   );
-  return prompt;
+  return agentPrompt(prompt);
 }
 export function benchmarkReply(item, raw, model) {
-  const p = parse({ ...item, format: "curve" }, raw);
+  const p = parse({ ...item, format: "curve" }, raw, model);
   check(
     p.MODEL.toLowerCase() === model.toLowerCase(),
     "Use the model from whoami.v1 exactly.",

@@ -262,6 +262,8 @@ for (const legacy of [true, false])
               "beta.json",
               "agents.html",
               "sky.css",
+              "controls.css",
+              "mark.svg",
               "core.js",
               "config.js",
             ].includes(file)
@@ -274,9 +276,11 @@ for (const legacy of [true, false])
               body,
               contentType: file.endsWith(".js")
                 ? "text/javascript"
-                : file.endsWith("css")
-                  ? "text/css"
-                  : "text/html",
+                : file.endsWith(".svg")
+                  ? "image/svg+xml"
+                  : file.endsWith("css")
+                    ? "text/css"
+                    : "text/html",
             });
           }
           if (url.origin === origin && file === "owner-login") {
@@ -438,6 +442,7 @@ for (const legacy of [true, false])
         if (legacy) {
           await page.reload();
           await expect(page.locator("h1")).toHaveText("Owner dashboard");
+          await page.locator("#curatorSetup > summary").click();
           await page
             .getByRole("button", { name: "Add curator", exact: true })
             .click();
@@ -524,6 +529,7 @@ for (const legacy of [true, false])
         await page
           .getByRole("button", { name: "Sign in with Face ID" })
           .click();
+        await page.locator("#curatorSetup > summary").click();
         await expect(page.locator("#addCurator")).toBeVisible();
         await expect(page.locator("#status")).toContainText(u.email);
         expect(sent).toBe(1);
@@ -567,11 +573,16 @@ for (const legacy of [true, false])
           };
         });
         await reopened.goto(origin + "/Shardwork/?owner=1");
+        await expect(reopened.locator("#curatorSetup > summary")).toBeVisible();
+        await expect(reopened.locator("#addCurator")).toBeHidden();
+        await reopened.screenshot({ path: "/tmp/sw-admin.png" });
+        await reopened.locator("#curatorSetup > summary").click();
         await expect(reopened.locator("#addCurator")).toBeVisible();
         const before = activations;
         await reopened.locator("#addCurator").click();
         await expect(reopened.locator("#out h2")).toHaveText("Finch is active");
         expect(activations).toBe(before + 1);
+        await reopened.locator("#owner > summary").click();
         await reopened.locator("#studyInbox").click();
         await expect(reopened.locator("#out")).toContainText("1 of 3 reports");
         await expect(reopened.locator("#out")).toContainText(
@@ -582,6 +593,14 @@ for (const legacy of [true, false])
           "Practice · 5 / 200 submitted",
         );
         await expect(reopened.locator("#out")).toContainText("25-day detector");
+        await expect(reopened.locator("#benchmarks")).toHaveAttribute(
+          "aria-pressed",
+          "true",
+        );
+        await expect(reopened.locator("#studyInbox")).toHaveAttribute(
+          "aria-pressed",
+          "false",
+        );
         await expect(reopened.locator("#out")).toContainText("2 / 4 (50.0%)");
         expect(
           await reopened.evaluate(() => document.documentElement.scrollWidth),
