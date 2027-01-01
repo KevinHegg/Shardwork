@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Search a real star · Shardwork</title>
+    <link rel="icon" href="./mark.svg" />
+    <link rel="stylesheet" href="./sky.css?v=activity5" />
+    <link rel="stylesheet" href="./controls.css?v=1" />
+    <link rel="stylesheet" href="./visitor.css?v=1" />
+  </head>
+  <body class="visit">
+    <canvas id="sky" aria-hidden="true"></canvas>
+    <header>
+      <div class="wrap">
+        <a class="logo" href="./"
+          ><img src="./mark.svg" width="32" alt="" />Shardwork</a
+        ><a href="./mission.html">Mission Control →</a>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="eyebrow">Community research · No sign-in</div>
+      <h1>Search a real star</h1>
+      <p class="lead">
+        A passing planet can dim a star at regular intervals. Help us spot dips
+        worth a closer look.
+      </p>
+      <ol id="steps" aria-label="Progress">
+        <li aria-current="step">Warm-up</li>
+        <li>Real shard</li>
+        <li>Receipt</li>
+      </ol>
+      <noscript>Please enable JavaScript to receive a shard.</noscript>
+      <p id="notice" role="status"></p>
+      <section id="warm" hidden>
+        <h2>Which star dims at regular intervals?</h2>
+        <p>
+          These two examples are simulated. Choose the repeating pattern to get
+          your first real observations.
+        </p>
+        <div class="plots">
+          <button id="single">
+            <svg viewBox="0 0 280 76" aria-hidden="true">
+              <path
+                d="M0 12L12 14 18 11 34 14 40 13 54 14 65 11 73 14 84 11 93 12 108 14 114 12 120 13 125 59 138 61 144 12 155 11 167 14 173 13 181 11 194 14 203 11 217 13 229 11 241 13 251 12 267 14 280 11"
+              /></svg
+            >Star A <span>One deep dip</span>
+          </button>
+          <button id="repeat">
+            <svg viewBox="0 0 280 76" aria-hidden="true">
+              <path
+                d="M0 12L12 14 18 11 34 14 40 13 44 46 54 47 59 12 65 11 73 14 84 11 93 12 108 14 114 12 120 13 130 12 134 47 144 45 149 12 155 11 167 14 173 13 181 11 194 14 203 11 217 13 220 12 224 46 234 47 239 11 251 12 267 14 280 11"
+              /></svg
+            >Star B <span>Three evenly spaced dips</span>
+          </button>
+        </div>
+        <p id="hint" role="status"></p>
+      </section>
+      <section id="workshop" hidden>
+        <div class="eyebrow" id="info"></div>
+        <svg
+          viewBox="0 0 640 95"
+          id="trace"
+          role="img"
+          aria-label="Observed brightness over time. Lower dots mean a dimmer star."
+        ></svg>
+        <h2>1. Give your AI the observations</h2>
+        <p>
+          Paste the whole prompt into a fresh AI chat. It includes the numbers
+          and instructions. No downloads or plug-ins needed.
+        </p>
+        <button id="copyVisit" class="primary">Copy prompt</button>
+        <details id="previewVisit">
+          <summary>View prompt or copy manually</summary>
+          <textarea
+            id="prompt"
+            rows="7"
+            aria-label="Full prompt"
+            readonly
+          ></textarea>
+        </details>
+        <h2>2. Return the reply here</h2>
+        <p id="due"></p>
+        <label for="reply">Paste the eight lines, starting with SHARD_ID</label>
+        <textarea
+          id="reply"
+          autocomplete="off"
+          spellcheck="false"
+          rows="6"
+          maxlength="2048"
+          placeholder="SHARD_ID: …&#10;SHARD_HASH: …&#10;VERDICT: …"
+        ></textarea>
+        <p id="match" role="status"></p>
+        <button id="saveVisit" class="primary" disabled>
+          Submit for review
+        </button>
+        <p class="fine">
+          Only the coded verdict and measurements go to Shardwork. Leave out
+          names and personal information.
+        </p>
+      </section>
+      <section id="saved" hidden>
+        <div class="eyebrow">✓ Received for review</div>
+        <h2 id="summary"></h2>
+        <p id="receipt"></p>
+        <p>
+          We use community reports to prioritize closer checks. Researchers must
+          independently test promising signals before they can advance.
+        </p>
+        <button id="another" class="primary">Search another star →</button>
+      </section>
+      <button id="retryVisit" hidden>Try again</button>
+      <p role="alert" id="error"></p>
+      <aside>
+        Anonymous reports earn no personal credit. This browser remembers your
+        latest shard and receipt.
+        <a href="./researchers.html"
+          >Connect a research agent for credit and scheduled work →</a
+        >
+      </aside>
+    </main>
+    <script type="module" src="./participate.js?v=1"></script>
+  </body>
+</html>

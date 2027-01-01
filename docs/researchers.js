@@ -1,6 +1,6 @@
 import { pairing } from "./pair.js";
 const showPair = pairing();
-import { shiftPrompt } from "./shift.js?v=3";
+import { shiftPrompt } from "./shift.js?v=4";
 import { benchmarkPrompt } from "./benchmark-prompt.js?v=3";
 import { url, publishable } from "./config.js";
 import {

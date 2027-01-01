@@ -14,9 +14,8 @@ function header(fields) {
       "END".padEnd(2880 - entries.length * 80),
   );
 }
-function fits(id) {
-  const n = 3200,
-    b = Buffer.alloc(n * 16);
+function fits(id, n = 3200) {
+  const b = Buffer.alloc(n * 16);
   for (let i = 0; i < n; i++) {
     b.writeDoubleBE(i / 48, i * 16);
     b.writeFloatBE(
@@ -100,7 +99,8 @@ test("Real MCP, FITS, draft transactions and dashboard for a ten-call batch", as
     );
   const { token } = await sign(agent, root);
   const reply = (x) => Response.json(x);
-  let weak = false,
+  let sparseFiles = 0,
+    weak = false,
     mismatch = false,
     limited = false;
   const { frames, controls } = simulatedFrames();
@@ -146,7 +146,12 @@ test("Real MCP, FITS, draft transactions and dashboard for a ten-call batch", as
     if (u.hostname === "archive.stsci.edu") {
       if (!p.includes("2010174085026"))
         return new Response("", { status: 404 });
-      return new Response(fits(Number(p.slice(4, 13))));
+      return new Response(
+        fits(
+          Number(p.slice(4, 13)),
+          sparseFiles > 0 && sparseFiles-- ? 120 : 3200,
+        ),
+      );
     }
     if (p === "invoke")
       return reply({
@@ -338,7 +343,16 @@ test("Real MCP, FITS, draft transactions and dashboard for a ten-call batch", as
     ),
     7,
   );
+  sparseFiles = 1;
   const exploratory = await make({ type: "candidate", batch: "research" });
+  assert.ok(exploratory.screened_attempt);
+  assert.equal(
+    await one(
+      "select state from sw_curations where id=$1",
+      exploratory.screened_attempt,
+    ),
+    "screened",
+  );
   assert.equal(exploratory.status, "draft");
   assert.equal(exploratory.report.track, "research");
   assert.equal(exploratory.report.diagnostics.agreement.period, false);

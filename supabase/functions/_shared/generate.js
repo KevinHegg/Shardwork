@@ -464,7 +464,8 @@ function failure(e) {
     ? e.message.slice(0, 240)
     : "Generation interrupted. Check curator status.";
 }
-export async function generate(agent, a) {
+export async function generate(agent, a, replacement = false) {
+  const started = Date.now();
   check(
     a.wing === agent.wing && a.wing === "lightshard",
     "This generator requires Lightshard scope",
@@ -581,20 +582,56 @@ export async function generate(agent, a) {
     target = targetKey(star);
     await update({ source, target, parent });
     const id = await rpc("next", { wing_name: a.wing, parent_id: parent });
-    const result =
-      source === "DASCH"
-        ? await plates(id, hint, difficulty, prior?.selected, async (key) => {
-            if (!parent) {
-              const prior = await rpc("used_targets", { objects: [key] });
-              if (prior.length)
-                throw Object.assign(
-                  Error("DASCH target already used or in progress."),
-                  { duplicate: prior[0].id },
-                );
-            }
-            await update({ target: key });
-          })
-        : await curve(id, star, hint, prior, actual);
+    let result;
+    try {
+      result =
+        source === "DASCH"
+          ? await plates(id, hint, difficulty, prior?.selected, async (key) => {
+              if (!parent) {
+                const prior = await rpc("used_targets", { objects: [key] });
+                if (prior.length)
+                  throw Object.assign(
+                    Error("DASCH target already used or in progress."),
+                    { duplicate: prior[0].id },
+                  );
+              }
+              await update({ target: key });
+            })
+          : await curve(id, star, hint, prior, actual);
+    } catch (err) {
+      // A sparse file is a scientific screen, never a service outage. Only
+      // unpinned candidate generation may spend one more selection on it.
+      if (
+        err.message !== "Insufficient clean cadences" ||
+        pinned ||
+        parent ||
+        kind !== "candidate" ||
+        source !== "Kepler" ||
+        hint.quarter !== undefined
+      )
+        throw err;
+      const detail = "Too few clean measurements for a draft.";
+      const changed = await update({ source, state: "screened", detail });
+      if (!changed?.length)
+        return {
+          attempt_id,
+          status: "unknown",
+          action: "Check curator_status.v1 before retrying.",
+        };
+      if (!replacement && stars.length > 1 && Date.now() - started < 15000) {
+        const next = await generate(agent, a, true);
+        return { ...next, screened_attempt: attempt_id };
+      }
+      return {
+        attempt_id,
+        source,
+        batch,
+        difficulty,
+        status: "screened",
+        saved: false,
+        action: detail,
+      };
+    }
     const {
       shard,
       files,

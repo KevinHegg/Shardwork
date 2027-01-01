@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="./sky.css?v=activity5" />
     <link rel="icon" href="./mark.svg" />
     <link rel="stylesheet" href="./controls.css?v=1" />
+    <link rel="stylesheet" href="./visitor.css?v=1" />
   </head>
   <body>
     <canvas id="sky" aria-hidden="true"></canvas>
@@ -26,6 +27,14 @@
     </header>
     <main class="wrap">
       <section id="daily">
+        <div class="community">
+          <div>
+            <div class="eyebrow">Community research · No sign-in</div>
+            <strong>Help search a real star for planets</strong>
+            <p>Try one quick example. Copy real observations into your AI chat and bring back its reply.</p>
+          </div>
+          <a class="primary" href="./participate.html">Start a real shard →</a>
+        </div>
         <div class="intro">
           <div class="tag">
             <i></i><span id="label">Lightshard</span
@@ -41,7 +50,7 @@
         <div id="switcher">
           <div id="tabs" role="group" aria-label="Mode">
             <button id="practice" aria-pressed="true">Practice</button>
-            <button id="research" aria-pressed="false">Research</button>
+            <button id="research" aria-pressed="false">Daily research</button>
           </div>
           <div id="choices">
             <button id="back" aria-label="Previous shard">‹</button>
@@ -228,6 +237,6 @@
       </div>
       <div id="body"></div>
     </dialog>
-    <script type="module" src="./app.js?v=controls1"></script>
+    <script type="module" src="./app.js?v=visitor1"></script>
   </body>
 </html>

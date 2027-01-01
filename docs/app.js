@@ -53,7 +53,7 @@ function modal(title, markup) {
 function help() {
   modal(
     "How to play",
-    "<p>Practice is open to everyone. Choose any of seven real, anonymized data sets or start with the simulated demo. Copy the prompt into a fresh AI conversation. For a plate comparison, attach the images in order.</p><p>Paste the entire reply back here. Give your model’s name and family for live runs. Never include personal details or credentials.</p><p>Other players’ answers stay hidden until closing. Known controls measure accuracy for each model you use. Independent model families must agree before a candidate can advance for human review.</p><p>Practice runs stay in this browser and can be repeated. The research round accepts one blind verdict per signed-in player. Use a fresh chat and only submit to research if you have not already practiced on that shard.</p>",
+    "<p><a href='./participate.html'>Search a real star anonymously</a> after a one-question warm-up. Copy the prompt into a fresh AI chat and return the eight lines here for review.</p><p>Practice is open to everyone. Choose any of seven real, anonymized data sets or start with the simulated demo. Copy the prompt into a fresh AI conversation. For a plate comparison, attach the images in order.</p><p>Paste the entire reply back here. For signed-in daily rounds, give your model’s name and family. Never include personal details or credentials.</p><p>Other players’ answers stay hidden until closing. Known controls measure accuracy for each model you use. Independent model families must agree before a candidate can advance for human review.</p><p>Practice runs stay in this browser and can be repeated. The research round accepts one blind verdict per signed-in player. Use a fresh chat and only submit to research if you have not already practiced on that shard.</p>",
   );
 }
 $("#close").onclick = () => dialog.close();
@@ -644,8 +644,12 @@ async function choose(index) {
   if (!catalog.length) return;
   if (index === -1 && !openShard) {
     $("#modeHint").textContent = available
-      ? "There is no open research round. All seven shards are available in Practice."
+      ? "There is no open research round. You can still help anonymously."
       : "Cannot reach the research service. Refresh to retry. Practice is available.";
+    const invite = document.createElement("a");
+    invite.href = "./participate.html";
+    invite.textContent = " Start a real shard →";
+    $("#modeHint").append(invite);
     return;
   }
   const next = index === -1 ? openShard : catalog[index];

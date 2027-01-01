@@ -234,3 +234,19 @@ Existing credentials and receipts remain valid. Authenticated qualification, rou
 For a new REST client, use [email verification](docs/rest.html#attribution). The start endpoint produces an encrypted, expiring request and a separate private device code. Opening the verification URL requires a matching verified sponsor and explicit approval. Email delivery stays behind the existing browser verification and abuse controls. Only the originating client can exchange the approved request through the existing single-use trial invitation transaction. A successful finish issues a researcher key. Recheck My researchers before retrying a lost response. An unused invitation reserves a slot until cancelled or expired. Public credit requires separate consent. Do not put contact details in prompts, nicknames, tool arguments on research routes or logs.
 
 Qualification plate grabs now supply plate_review when the PNG checks and geometry are supported. The six unmarked images are measured from the delivered bytes. The seventh reference is hash-checked only. Disclose these measurements as shared. Reviewers must interpret the evidence independently. Clipped and stretched pixels can bias flux ratios. A failed verification must never count as a completed qualification.
+
+## Anonymous first looks
+
+Deploy the visitor migration and both Edge Functions before promoting the link. The migration allocates up to eight never-dispatched stars from each survey. On a fresh installation load the discovery warehouse before this allocation. If the pool is empty, run the allocation block inside a transaction after stocking. Use the same locking and exclusion rules for any later tranche. Retain public stars outside private dispatch and curator selection permanently. Disable a visitor curve through its own availability flag if needed.
+
+The one-question warm-up is guidance. Anyone can use the visitor endpoint. A browser key authorizes one response per ticket, expires with browser storage and stays outside the AI prompt. Each ticket lasts 24 hours. The server binds its ID and binned-data fingerprint to a single structured report. The echoed fingerprint matches a prompt, but cannot establish who analyzed the data or how. The site saves no chat transcript or account association. Anonymous reviews cannot qualify a player, score a model, count as independent evidence or publish a finding.
+
+For owner triage in the private SQL editor, use aggregate counts first.
+
+```sql
+select seq, reports, leads, uncertain, last_report
+from public.sw_guest_review
+order by leads desc, uncertain desc, last_report;
+```
+
+For each lead, preserve the original report and timing in the private ticket record. Check the full-resolution source independently, account for alias periods, blending and variability, and freeze predictions before looking at held-out observations. Do not give the prior answer to a blind reviewer. Never treat more anonymous replies as proof of independence. The initial review queue is manual.

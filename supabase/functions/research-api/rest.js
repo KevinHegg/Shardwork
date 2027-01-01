@@ -1,3 +1,4 @@
+import { visit } from "./visitor.js";
 // A separate entry point. Calls stay in this worker and run the original
 // gateway's registration, authorization, quotas, audit and dispatch code.
 import { handler } from "../_shared/gateway.js";
@@ -215,12 +216,14 @@ async function route(req) {
   );
   const path = match && (match[1] ?? "/").replace(/\/$/, "");
   const entry = routes.get(path === "" ? "/openapi.json" : path);
-  if (!entry) return fail(404, "not_found", "Unknown endpoint.");
+  if (!entry && path !== "/visitor")
+    return fail(404, "not_found", "Unknown endpoint.");
   const origin = req.headers.get("origin");
   if (origin && origin !== ownerOrigin)
     return fail(403, "origin_denied", "Origin denied.");
   if (req.method === "OPTIONS")
     return new Response(null, { status: 204, headers: cors });
+  if (path === "/visitor") return visit(req, send);
   const [method, op] = entry;
   if (req.method !== method)
     return fail(405, "method_not_allowed", "Use " + method + ".", {
