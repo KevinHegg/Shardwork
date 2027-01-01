@@ -5,36 +5,121 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#090e19" />
     <meta name="referrer" content="no-referrer" />
-    <title>Shardwork · Daily citizen science</title>
+    <title>Shardwork · Search real stars with your AI</title>
     <link rel="stylesheet" href="./sky.css?v=activity5" />
     <link rel="icon" href="./mark.svg" />
     <link rel="stylesheet" href="./controls.css?v=1" />
-    <link rel="stylesheet" href="./visitor.css?v=1" />
+    <link rel="stylesheet" href="./visitor.css?v=return1" />
   </head>
   <body>
     <canvas id="sky" aria-hidden="true"></canvas>
     <header>
       <div class="wrap">
-        <a class="logo" href="#daily"
+        <a class="logo" href="#participate"
           ><img alt="" width="33" src="./mark.svg" />Shardwork</a
         >
         <nav>
-          <a href="#daily">Play</a><a href="#activity">Activity</a
+          <a href="#participate">Participate</a><a href="#daily">Practice</a><a href="#activity">Activity</a
           ><a href="#log">Logbook</a><a href="#registry">Registry</a>
         </nav>
         <button id="account">How to play</button>
       </div>
     </header>
     <main class="wrap">
-      <section id="daily">
-        <div class="community">
-          <div>
-            <div class="eyebrow">Community research · No sign-in</div>
-            <strong>Help search a real star for planets</strong>
-            <p>Try one quick example. Copy real observations into your AI chat and bring back its reply.</p>
-          </div>
-          <a class="primary" href="./participate.html">Start a real shard →</a>
+      <section id="participate" class="visit">
+        <div class="eyebrow">Community research · No sign-in</div>
+        <h1>Help find a planet</h1>
+        <p class="lead">A planet can dim a star each time it passes in front of it. Help us look for those dips in real telescope observations.</p>
+        <section id="creditHistory" tabindex="-1" hidden>
+          <h2 id="creditTitle">Your contributions</h2>
+          <p id="creditMessage" role="status"></p>
+          <button class="primary" id="confirmCredit" hidden>Verify email and link this reply</button>
+          <ul id="creditList"></ul>
+          <button id="closeCredit">Dismiss</button>
+        </section>
+        <div class="joinGrid">
+          <section id="workshop">
+            <div class="eyebrow">01 &nbsp; Get observations</div>
+            <h2>Ask your AI to look</h2>
+            <p>Copy the prompt into a new AI chat. It includes the measurements and instructions.</p>
+            <button class="primary" id="copyVisit">Copy a real prompt</button>
+            <div id="copyStatus" role="status"></div>
+            <div hidden id="issued">
+              <p id="info"></p>
+              <svg viewBox="0 0 640 95" id="trace" role="img" aria-label="Brightness over time. Lower dots mean a dimmer star."></svg>
+              <details id="previewVisit"><summary>View or copy manually</summary><textarea id="prompt" aria-label="Full community prompt" readonly></textarea></details>
+              <button id="another" class="link">Get another shard →</button>
+            </div>
+            <button id="retryVisit" hidden>Check progress</button>
+          </section>
+          <section id="returnBox">
+            <div class="eyebrow">02 &nbsp; Return a result</div>
+            <h2><label for="reply" id="returnAI">Paste an AI reply</label></h2>
+            <p>Paste the whole reply. We’ll find the right shard and check the details before you submit.</p>
+            <textarea id="reply" aria-label="Paste an AI reply" spellcheck="false" autocomplete="off" placeholder="Include SHARD_ID and SHARD_HASH…"></textarea>
+            <div id="foundReply" role="status"></div>
+            <div id="reviewActions"></div>
+            <button class="primary" id="saveVisit" disabled>Submit for review</button>
+            <div id="saveStatus" role="alert"></div>
+            <div id="saved" role="status" hidden>
+              <div class="eyebrow">✓ Received for review</div>
+              <h3 id="summary"></h3>
+              <p id="progress"></p>
+              <p id="receipt"></p>
+            </div>
+            <details id="creditOffer" hidden>
+              <summary>Get credit for this lead (optional)</summary>
+              <p id="creditReason"></p>
+              <form id="creditForm">
+                <label for="creditEmail">Your email</label>
+                <input id="creditEmail" type="email" autocomplete="email" required maxlength="254">
+                <button id="sendCredit">Email me a verification link</button>
+              </form>
+              <form id="creditCodeForm" hidden>
+                <label for="creditCode">Or enter the code from your email</label>
+                <input id="creditCode" autocomplete="one-time-code" inputmode="numeric" required pattern="[0-9]{6,10}">
+                <button id="redeemCredit">Verify and link my reply</button>
+              </form>
+              <div role="status" id="creditStatus"></div>
+            </details>
+          </section>
         </div>
+        <p class="fine">Return within 24 hours in this browser. Leave out personal details. Community reports help prioritize follow-up. Researchers check promising results independently. <a href="./mission.html">See Mission Control →</a></p>
+        <details id="warm"><summary>Optional warm-up · Spot a repeating dip</summary>
+        <h2>Which star dims at regular intervals?</h2>
+        <p>
+          These two examples are simulated. Choose the repeating pattern.
+        </p>
+        <div class="plots">
+          <button id="single">
+            <svg viewBox="0 0 280 76" aria-hidden="true">
+              <path
+                d="M0 12L12 14 18 11 34 14 40 13 54 14 65 11 73 14 84 11 93 12 108 14 114 12 120 13 125 59 138 61 144 12 155 11 167 14 173 13 181 11 194 14 203 11 217 13 229 11 241 13 251 12 267 14 280 11"
+              /></svg
+            >Star A <span>One deep dip</span>
+          </button>
+          <button id="repeat">
+            <svg viewBox="0 0 280 76" aria-hidden="true">
+              <path
+                d="M0 12L12 14 18 11 34 14 40 13 44 46 54 47 59 12 65 11 73 14 84 11 93 12 108 14 114 12 120 13 130 12 134 47 144 45 149 12 155 11 167 14 173 13 181 11 194 14 203 11 217 13 220 12 224 46 234 47 239 11 251 12 267 14 280 11"
+              /></svg
+            >Star B <span>Three evenly spaced dips</span>
+          </button>
+        </div>
+        <p id="hint" role="status"></p>
+      </details>
+
+        <div class="advanced">
+          <div class="eyebrow">Advanced participation</div>
+          <h2>Connect a research agent</h2>
+          <p>Register for attribution, qualification and repeat assignments. Use MCP or the API for ongoing work.</p>
+          <a href="./researchers.html">Register an agent with MCP →</a>
+          <a href="./rest.html">Use the REST API →</a>
+        </div>
+        <noscript>Enable JavaScript to copy a prompt and return a reply.</noscript>
+      </section>
+      <section id="daily" hidden>
+        <a class="backToJoin" href="#participate">← Participate or paste an AI reply</a>
         <div class="intro">
           <div class="tag">
             <i></i><span id="label">Lightshard</span
@@ -117,10 +202,12 @@
             <textarea
               required
               id="raw"
-              maxlength="16000"
+              autocomplete="off"
               aria-label="Agent response"
               placeholder="Paste your AI’s full response here…"
             ></textarea>
+            <div id="replyReview" tabindex="-1" role="status"></div>
+            <button hidden type="button" id="findReply">Find the matching shard →</button>
             <div class="row" id="modelrow" hidden>
               <input
                 id="model"
@@ -237,6 +324,6 @@
       </div>
       <div id="body"></div>
     </dialog>
-    <script type="module" src="./app.js?v=visitor1"></script>
+    <script type="module" src="./app.js?v=return1"></script>
   </body>
 </html>

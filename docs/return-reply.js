@@ -1,0 +1,96 @@
+import { parse, check } from "./core.js";
+
+// Normalize only the browser form. Keep the shared parser and the server's
+// schema strict. Never extract a point estimate from a range or ambiguity.
+export function reviewReply(shard, raw) {
+  check(raw.length <= 16000, "Paste up to 16,000 characters");
+  let note = "";
+  let text = raw;
+  if (shard.format === "plates") {
+    text = raw.replace(
+      /^([ \t]*(?:\*\*)?CHANGE_MAGNITUDES:(?:\*\*)?[ \t]*\d*\.?\d+)[ \t]+(\([^\r\n()]+\))[ \t]*$/m,
+      (_, field, detail) => {
+        note = detail;
+        return field;
+      },
+    );
+    if (note) {
+      text = text.replace(
+        /^([ \t]*(?:\*\*)?EVIDENCE:(?:\*\*)?[ \t]*\S[^\r\n]*)$/m,
+        (_, evidence) => evidence + " Magnitude estimate " + note,
+      );
+      check(
+        text.includes("Magnitude estimate " + note),
+        "Include an EVIDENCE line for the measurement note.",
+      );
+    }
+  }
+  const parsed = parse(shard, text);
+  const details = [
+    parsed.MODEL,
+    parsed.VERDICT,
+    parsed.CONFIDENCE + "% reported confidence",
+  ];
+  if (parsed.CHANGE_MAGNITUDES != null)
+    details.push(parsed.CHANGE_MAGNITUDES + " mag");
+  return { text, parsed, summary: details.join(" · "), note };
+}
+
+export function identifyReply(raw) {
+  const lines = raw
+    .replaceAll("**", "")
+    .replaceAll("`", "")
+    .split(/\r?\n/)
+    .map((line) =>
+      line
+        .trim()
+        .replace(/^([a-z_]+)\s*:/i, (_, name) => name.toUpperCase() + ":"),
+    );
+  const field = (key) => {
+    const found = lines.filter((line) => line.startsWith(key + ":"));
+    check(
+      found.length === 1,
+      found.length
+        ? "Paste only one reply at a time."
+        : "Include the " + key + " line from your AI’s reply.",
+    );
+    return found[0].slice(key.length + 1).trim();
+  };
+  const id = field("SHARD_ID"),
+    hash = field("SHARD_HASH");
+  check(
+    /^[a-f0-9]{64}$/.test(hash),
+    "Include the full 64-character SHARD_HASH from the original prompt.",
+  );
+  if (/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)) {
+    const keys = [
+      "SHARD_ID",
+      "SHARD_HASH",
+      "VERDICT",
+      "PERIOD_DAYS",
+      "EPOCH_DAY",
+      "DURATION_HOURS",
+      "DEPTH_PPM",
+      "EVENTS",
+    ];
+    const report = keys
+      .map((key) => {
+        const v = field(key);
+        if (key === "VERDICT")
+          check(
+            /^(transit|no-transit|uncertain)$/i.test(v),
+            "Check the community verdict.",
+          );
+        else if (!key.startsWith("SHARD_"))
+          check(
+            /^(none|\d*\.?\d+)$/i.test(v),
+            "Check " + key + " in the community reply.",
+          );
+        return key + ": " + v;
+      })
+      .join("\n");
+    check(report.length <= 2048, "Paste the eight short community fields.");
+    return { id, hash, report };
+  }
+  return { id, hash };
+}

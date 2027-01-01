@@ -34,7 +34,11 @@ for (const width of [390, 1200])
         }
         return route.fulfill({ json: ticket });
       });
+      await page.route("**/intake", (route) =>
+        route.fulfill({ json: { entries: [], history: [], shard: null } }),
+      );
       await page.goto("http://127.0.0.1:4173/participate.html");
+      await page.click("#warm summary");
       await page.click("#single");
       await expect(page.locator("#hint")).toContainText("One dip");
       expect(ticket).toBeUndefined();

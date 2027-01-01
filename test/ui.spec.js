@@ -135,7 +135,7 @@ test("all public shards, independent runs and model comparison", async ({
       headers: { "Access-Control-Allow-Origin": "*" },
     });
   });
-  await page.goto("http://127.0.0.1:4173/");
+  await page.goto("http://127.0.0.1:4173/#daily");
   await expect(page.locator("#label")).toContainText("000");
   await expect(page.locator("#picker option")).toHaveCount(8);
   await page.screenshot({ path: "/tmp/pilot.png", fullPage: true });

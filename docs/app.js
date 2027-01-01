@@ -9,7 +9,10 @@ import {
   isOwnerSession,
 } from "./passkeys.js?v=device1";
 import { copyText } from "./clipboard.js";
-import { parse, streak, check, digest } from "./core.js";
+import { identifyReply, reviewReply } from "./return-reply.js?v=1";
+import { creditLink } from "./credit.js?v=1";
+import { visitor } from "./participate.js?v=return1";
+import { streak, check, digest } from "./core.js";
 import { example } from "./practice.js";
 import { url, publishable } from "./config.js?v=beta1";
 import {
@@ -53,7 +56,7 @@ function modal(title, markup) {
 function help() {
   modal(
     "How to play",
-    "<p><a href='./participate.html'>Search a real star anonymously</a> after a one-question warm-up. Copy the prompt into a fresh AI chat and return the eight lines here for review.</p><p>Practice is open to everyone. Choose any of seven real, anonymized data sets or start with the simulated demo. Copy the prompt into a fresh AI conversation. For a plate comparison, attach the images in order.</p><p>Paste the entire reply back here. For signed-in daily rounds, give your model’s name and family. Never include personal details or credentials.</p><p>Other players’ answers stay hidden until closing. Known controls measure accuracy for each model you use. Independent model families must agree before a candidate can advance for human review.</p><p>Practice runs stay in this browser and can be repeated. The research round accepts one blind verdict per signed-in player. Use a fresh chat and only submit to research if you have not already practiced on that shard.</p>",
+    "<p><a href='./#participate'>Search a real star anonymously</a> with an optional warm-up. Copy the prompt into a fresh AI chat and return the eight lines here for review.</p><p>Practice is open to everyone. Choose any of seven real, anonymized data sets or start with the simulated demo. Copy the prompt into a fresh AI conversation. For a plate comparison, attach the images in order.</p><p>Paste the entire reply back here. For signed-in daily rounds, give your model’s name and family. Never include personal details or credentials.</p><p>Other players’ answers stay hidden until closing. Known controls measure accuracy for each model you use. Independent model families must agree before a candidate can advance for human review.</p><p>Practice runs stay in this browser and can be repeated. The research round accepts one blind verdict per signed-in player. Use a fresh chat and only submit to research if you have not already practiced on that shard.</p>",
   );
 }
 $("#close").onclick = () => dialog.close();
@@ -65,9 +68,11 @@ dialog.addEventListener("close", () => {
 });
 $("#help").onclick = help;
 function route() {
-  let page = ["log", "registry", "activity"].includes(location.hash.slice(1))
-    ? location.hash.slice(1)
-    : "daily";
+  const key = location.hash.slice(1);
+  const page = ["daily","log","registry","activity","participate"].includes(key)
+    ? key : new URLSearchParams(location.search).has("shard") ? "daily" : "participate";
+  $("#notice").hidden=page==="participate";
+  if (page === "participate") visitor.resume();
   for (let a of document.querySelectorAll("nav a")) {
     const active = a.hash === "#" + page;
     a.classList.toggle("active", active);
@@ -77,7 +82,7 @@ function route() {
   if (page === "activity" && feed && Date.now() - feedTime > 30000)
     refreshFeed();
   if (page === "daily" && shard?.format === "curve") plot(shard.data);
-  window.scrollTo(0, 0);
+  if (!$("#participate").contains(document.activeElement)) window.scrollTo(0, 0);
 }
 window.onhashchange = route;
 function viewPrompt(prompt = shard.prompt) {
@@ -122,7 +127,143 @@ $("#sample").onclick = () => {
   $("#raw").dispatchEvent(new Event("input"));
   $("#raw").focus();
 };
+$("#findReply").onclick = () => {
+  if ($("#reply").value.trim() && $("#reply").value !== $("#raw").value) {
+    $("#error").textContent = "You already have a reply on Participate. Review that reply first.";
+    return;
+  }
+  $("#reply").value = $("#raw").value;
+  history.replaceState(null,"","#participate");
+  route();
+  matchIncoming();
+  $("#reply").focus();
+};
+function matchIncoming() {
+  if(visitor.saving || (!$("#reply").value && !$("#saved").hidden))return;
+  const raw = $("#reply").value,
+    status = $("#foundReply"),
+    actions = $("#reviewActions");
+  actions.replaceChildren();
+  status.textContent = "";
+  visitor.clearReview();
+  if (!raw.trim()) return;
+  function offer(label, review) {
+    const btn = document.createElement("button");
+    btn.textContent = label;
+    btn.onclick = async () => {
+      if ($("#reply").value !== raw) return matchIncoming();
+      try {
+        await review();
+      } catch (err) {
+        status.textContent = err.message;
+      }
+    };
+    actions.append(btn);
+  }
+  try {
+    check(raw.length <= 16000, "Paste up to 16,000 characters.");
+    const { id, hash, report } = identifyReply(raw);
+    if (report) {
+      visitor.checkReply({id,hash,report});
+      return;
+    }
+    check(catalog.length, "Loading the shard list…");
+    const matches = (s) => s?.id === id && s.hash === hash;
+    const i = catalog.findIndex(matches);
+    const daily =
+      matches(openShard) && Date.parse(openShard.closes) > Date.now();
+    check(
+      i >= 0 || daily,
+      "No matching practice or open daily shard. Check the ID and fingerprint. Agent assignments stay in the researcher app.",
+    );
+    const target = i >= 0 ? catalog[i] : openShard;
+    const review = reviewReply(target, raw);
+    $("#saveVisit").hidden = true;
+    status.textContent = "✓ Matched " + id + " · " + review.summary;
+    if (i >= 0)
+      offer("Review practice reply →", () =>
+        fillMatched(i, target, raw, review),
+      );
+    if (daily)
+      offer("Review daily research →", () =>
+        fillMatched(-1, openShard, raw, review),
+      );
+    if (daily && i >= 0)
+      status.textContent +=
+        " Choose the mode you copied from. Saving practice rules out daily submission on this device.";
+  } catch (err) {
+    status.textContent = err.message;
+  }
+}
+$("#reply").oninput = () => { if (!$("#reply").value) visitor.clearReview(); matchIncoming(); };
+async function fillMatched(index, target, raw, review) {
+  const local = index !== -1;
+  if (!local) {
+    check(
+      target &&
+        target.id === review.parsed.SHARD_ID &&
+        target.hash === review.parsed.SHARD_HASH &&
+        Date.parse(target.closes) > Date.now(),
+      "This round has closed or changed.",
+    );
+    check(
+      !practiceRows().some((r) => r.shard_id === target.id),
+      "This device already practiced on this shard.",
+    );
+    check(
+      !liveRows.some((r) => r.shard_id === target.id),
+      "You already submitted this round.",
+    );
+  }
+  const previous =
+    practiceMode === local && shard?.id === target.id
+      ? $("#raw").value
+      : drafts.get((local ? "practice" : "research") + target.id)?.[0];
+  check(
+    !previous?.trim() || previous === raw,
+    "There’s already a draft for this shard. Review or clear that draft first.",
+  );
+  history.replaceState(null,"","#daily");
+  await choose(index);
+  check(
+    shard === target && practiceMode === local && !$("#work").hidden,
+    "Check the selected shard before continuing.",
+  );
+  $("#raw").value = raw;
+  $("#raw").oninput();
+  if (!local && !$("#model").value && review.parsed.MODEL.length <= 80)
+    $("#model").value = review.parsed.MODEL;
+  $("#reply").value = "";
+  matchIncoming();
+
+  $("#submit").scrollIntoView({ block: "center" });
+  $("#replyReview").focus({ preventScroll: true });
+}
 $("#raw").oninput = () => {
+  const raw = $("#raw").value,
+    box = $("#replyReview");
+  box.textContent = "";
+  $("#findReply").hidden = true;
+  if (shard && raw.trim()) {
+    try {
+      const review = reviewReply(shard, raw);
+      box.textContent =
+        (practiceMode
+          ? "Practice · Will save only in this browser"
+          : "Daily research · Signed submission") +
+        " · " +
+        shard.id +
+        "\n" +
+        review.summary +
+        (review.note ? "\nNote retained in evidence " + review.note : "");
+    } catch (err) {
+      if (err.message.startsWith("ID or hash mismatch")) {
+        $("#findReply").hidden = false;
+        box.textContent =
+          "This reply belongs to a different shard or data version.";
+      }
+    }
+  }
   $("#send").disabled = !$("#raw").value.trim() || !shard;
   $("#error").textContent = "";
 };
@@ -512,7 +653,10 @@ function showResult(r) {
     html(r.parsed.VERDICT) +
     "</h2><p>" +
     (practiceMode && !demo()
-      ? html(r.parsed.EVIDENCE) +
+      ? (shard.format==="plates"
+        ? "This exercise compares old photographs of the same patch of sky. A star can change brightness, but differences in exposure, filters or image quality can also change how it looks. "
+        : "This exercise looks for a star dimming at regular intervals. Planets can cause those dips, as can eclipsing stars. ") +
+        "</p><p>" + html(r.parsed.EVIDENCE) +
         "</p>" +
         comparisonTable(matching(), html) +
         "<p>Saved in this browser. Excluded from research."
@@ -578,8 +722,7 @@ $("#submit").onsubmit = async (e) => {
   $("#send").disabled = true;
   const ticket = generation;
   try {
-    const raw = $("#raw").value,
-      parsed = parse(shard, raw);
+    const { text: raw, parsed } = reviewReply(shard, $("#raw").value);
     if (practiceMode) {
       const row = {
         shard_id: shard.id,
@@ -619,6 +762,12 @@ $("#submit").onsubmit = async (e) => {
 };
 function setLocation() {
   const u = new URL(location.href);
+  if (!u.hash && !u.searchParams.has("shard")) u.hash = "participate";
+  if (u.hash==="#participate") {
+    u.searchParams.delete("shard");
+    history.replaceState(null,"",u);
+    return;
+  }
   u.searchParams.set(
     "shard",
     practiceMode ? shortId(shard).toLowerCase() : "research",
@@ -647,7 +796,7 @@ async function choose(index) {
       ? "There is no open research round. You can still help anonymously."
       : "Cannot reach the research service. Refresh to retry. Practice is available.";
     const invite = document.createElement("a");
-    invite.href = "./participate.html";
+    invite.href = "./#participate";
     invite.textContent = " Start a real shard →";
     $("#modeHint").append(invite);
     return;
@@ -695,7 +844,7 @@ async function choose(index) {
   $("#send").textContent = practiceMode
     ? demo()
       ? "Check verdict →"
-      : "Compare verdict →"
+      : "Save practice result →"
     : "Submit verdict →";
   $("#past").hidden = !practiceMode || !matching().length;
   $("#past").innerHTML = practiceMode ? comparisonTable(matching(), html) : "";
@@ -992,6 +1141,7 @@ async function init() {
     ? call("home").catch(() => null)
     : Promise.resolve(null);
   catalog = await loadPractice();
+  matchIncoming();
   $("#picker").replaceChildren(
     ...catalog.map((s, i) => new Option(describe(s), i)),
   );
@@ -1020,6 +1170,7 @@ async function init() {
   } else if (live)
     $("#notice").textContent =
       "Live feed unavailable. Practice is available on this device.";
+  if ($("#saveVisit").disabled) matchIncoming();
   renderFeed(data?.activity);
   if (requested === "research") {
     await choose(openShard ? -1 : selected);
@@ -1048,6 +1199,11 @@ async function startApp() {
   try {
     if (live) {
       const params = new URLSearchParams(location.hash.slice(1));
+      if(params.has("credit_verify")){
+        window.history.replaceState(null,"",location.pathname+"#participate");
+        creditLink(params.get("credit_verify"));
+        params.delete("credit_verify");
+      }
       const query = new URLSearchParams(location.search);
       const ownerSetup = query.get("owner") === "1";
       const failed =

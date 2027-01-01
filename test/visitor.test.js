@@ -16,7 +16,7 @@ test("Guest review is resumable, bound, single-use and isolated from blind work"
   const one = async (q, ...p) =>
     Object.values((await db.query(q, p)).rows[0])[0];
   await db.exec(
-    "create role authenticated;create role anon;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql as $$select null::uuid$$;",
+    "create role authenticated;create role anon;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,is_anonymous boolean);create function auth.uid() returns uuid language sql as $$select current_setting('test.uid',true)::uuid$$;",
   );
   for (const f of readdirSync("supabase/migrations")
     .filter((n) => n.endsWith(".sql"))
@@ -132,6 +132,78 @@ test("Guest review is resumable, bound, single-use and isolated from blind work"
     "update sw_guest_tickets set expires=now()-interval '1 hour' where saved_at is null",
   );
   assert.equal((await call("resume")).status, "expired");
+  // All previous tickets expired except the saved one. Several open tickets
+  // in one session can be returned in reverse order, without reissuing on refresh.
+  const a = await call("start", { previous: next.id });
+  const b = await call("start", { previous: a.id });
+  assert.notEqual(a.number, b.number);
+  assert.deepEqual(await call("resume", { previous: a.id }), a);
+  const send = (ticket, owner = session) =>
+    call("submit", {
+      session: owner,
+      previous: ticket.id,
+      raw: raw.replace(s.id, ticket.id).replace(s.hash, ticket.hash),
+    });
+  const noTransit = await call("submit", {
+    previous: b.id,
+    raw: [
+      "SHARD_ID: " + b.id,
+      "SHARD_HASH: " + b.hash,
+      "VERDICT: no-transit",
+      "PERIOD_DAYS: none",
+      "EPOCH_DAY: none",
+      "DURATION_HOURS: none",
+      "DEPTH_PPM: none",
+      "EVENTS: none",
+    ].join("\n"),
+  });
+  assert.equal(noTransit.status, "saved");
+  assert.ok(noTransit.receipt);
+  assert.equal((await send(a)).status, "saved");
+  await db.exec("reset role");
+  await db.query("update sw_guest_curves set available=(public_number=$1)", [
+    a.number,
+  ]);
+  await db.exec("set role service_role");
+  const other = (n) => String(n).repeat(64);
+  const pending = await call("start", { session: other(4) });
+  for (const n of [1, 2]) {
+    const t = await call("start", { session: other(n) });
+    assert.equal(t.number, a.number);
+    const result = await send(t, other(n));
+    assert.equal(result.received, n + 1);
+    assert.equal(result.goal, 3);
+  }
+  assert.equal((await call("start", { session: other(3) })).http, 409);
+  assert.equal((await send(pending, other(4))).received, 4);
+  assert.equal(await one("select count(*) from sw_discovery_receipts"), 0);
+  const uid = crypto.randomUUID(),
+    second = crypto.randomUUID();
+  await db.exec("reset role");
+  await db.query(
+    "insert into auth.users values ($1,'a@example.invalid',null,false),($2,'b@example.invalid',now(),false)",
+    [uid, second],
+  );
+  await db.query("select set_config('test.uid',$1,false)", [uid]);
+  const attach = (proof, code) =>
+    one("select sw_guest_credit_claim($1,$2)", proof, code);
+  await db.exec("set role anon");
+  await assert.rejects(attach(session, receipt.receipt));
+  await db.exec("set role authenticated");
+  await assert.rejects(attach(session, receipt.receipt));
+  await db.exec(
+    "reset role;update auth.users set email_confirmed_at=now();set role authenticated",
+  );
+  await assert.rejects(attach(session, noTransit.receipt));
+  await assert.rejects(attach(other(5), receipt.receipt));
+  await assert.rejects(one("select count(*) from sw_guest_credit"));
+  const linked = await attach(session, receipt.receipt);
+  assert.equal(linked.linked, receipt.receipt);
+  assert.equal(linked.contributions.length, 1);
+  assert.deepEqual(await attach(session, receipt.receipt), linked);
+  await db.query("select set_config('test.uid',$1,false)", [second]);
+  await assert.rejects(attach(session, receipt.receipt));
+  await db.exec("reset role;set role service_role");
   limit = false;
   assert.equal((await call("start")).http, 429);
   for (const [name, family] of [
