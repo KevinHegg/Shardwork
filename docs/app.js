@@ -1,3 +1,4 @@
+import { loadNews, publicCredits } from "./news.js?v=community2";
 import { captcha } from "./turnstile.js?v=2";
 import {
   authorization,
@@ -9,9 +10,9 @@ import {
   isOwnerSession,
 } from "./passkeys.js?v=device1";
 import { copyText } from "./clipboard.js";
-import { identifyReply, reviewReply } from "./return-reply.js?v=guide1";
-import { creditLink } from "./credit.js?v=catalog1";
-import { visitor } from "./participate.js?v=guide1";
+import { identifyReply, reviewReply } from "./return-reply.js?v=community2";
+import { creditLink } from "./credit.js?v=community2";
+import { visitor } from "./participate.js?v=community2";
 import { streak, check, digest } from "./core.js";
 import { example } from "./practice.js";
 import { url, publishable } from "./config.js?v=beta1";
@@ -69,12 +70,13 @@ dialog.addEventListener("close", () => {
 $("#help").onclick = help;
 function route() {
   const key = location.hash === "#registry" ? "candidates" : location.hash.slice(1);
-  const page = ["daily","log","candidates","activity","participate"].includes(key)
+  const page = ["daily","log","candidates","news","activity","participate"].includes(key)
     ? key : new URLSearchParams(location.search).has("shard") ? "daily" : "participate";
   $("#daily").hidden=page!=="daily";
   $("#dailyDraft").hidden=practiceMode;
-  $("#notice").hidden=page==="participate" || page==="candidates";
+  $("#notice").hidden=page==="participate" || page==="candidates" || page==="news";
   if (page === "participate") visitor.resume();
+  if (page === "participate" || page === "news") loadNews();
   for (let a of document.querySelectorAll("nav a")) {
     const active = a.hash === "#" + page;
     a.classList.toggle("active", active);
@@ -164,6 +166,13 @@ function matchIncoming() {
     actions.append(btn);
   }
   try {
+    check(raw.length <= 140000, "Paste up to 50 short replies at once.");
+    const blocks = raw.replaceAll("**","").replaceAll("`","").split(/(?=^[ \t]*SHARD_ID\s*:)/im).filter(x=>/^[ \t]*SHARD_ID\s*:/im.test(x));
+    if (blocks.length > 1) {
+      check(blocks.length <= 50, "Paste up to 50 replies at once.");
+      visitor.checkSet(blocks, identifyReply);
+      return;
+    }
     check(raw.length <= 16000, "Paste up to 16,000 characters.");
     const { id, hash, report, kind, modelInfo } = identifyReply(raw);
     if (report) {
@@ -628,6 +637,7 @@ function logbook() {
     (available
       ? "<article>No candidate reports have been approved yet.</article>"
       : "<article>Candidate reports are unavailable right now. Refresh to try again.</article>");
+  if (entries.length) publicCredits(entries.filter(x=>x.approved_at && x.title));
 }
 function comparison(r) {
   if (r.shard_id === "practice-01")

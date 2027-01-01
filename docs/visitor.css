@@ -225,7 +225,9 @@
   justify-content: space-between;
   gap: 6px;
 }
-.visit .replyHeader h2 { margin: 0; }
+.visit .replyHeader h2 {
+  margin: 0;
+}
 .visit #clearReply {
   min-height: 44px;
   padding: 8px 15px;
@@ -398,9 +400,288 @@
   padding-bottom: 18px;
 }
 #candidates .intro p {
-  text-shadow: 0 1px 4px #050b14, 0 0 12px #050b14;
+  text-shadow:
+    0 1px 4px #050b14,
+    0 0 12px #050b14;
   color: #e4edf7;
 }
 #candidates article p {
   max-width: 68ch;
+}
+
+#openMine {
+  color: var(--mint);
+  font-size: 15px;
+  margin-bottom: 8px;
+}
+#visitKind {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#visitKind button {
+  line-height: 1.2;
+}
+#goalPicker {
+  border: none;
+  padding: 0;
+  margin: 12px 0 20px;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+#goalPicker legend {
+  font-size: 15px;
+  color: #e1ebf8;
+  padding: 0;
+  margin-bottom: 10px;
+}
+#goalPicker button {
+  padding: 9px 2px;
+  min-height: 44px;
+  border-radius: 12px;
+}
+#goalPicker button[aria-pressed="true"] {
+  background: var(--mint);
+  color: #082320;
+  font-weight: 700;
+  border-color: var(--mint);
+}
+#batchInfo {
+  padding-bottom: 16px;
+}
+#batchCount {
+  font-size: 14px;
+  color: var(--mint);
+}
+#batchInfo progress {
+  width: 100%;
+  height: 7px;
+  accent-color: var(--mint);
+}
+#nextPack,
+#resetBatch {
+  width: 100%;
+  margin: 10px 0 2px;
+}
+#progress {
+  white-space: pre-line;
+}
+#creditSelection {
+  margin-bottom: 16px;
+}
+.visit .checkRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+  min-height: 40px;
+  color: #e1ebf8;
+}
+.visit .checkRow input {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: var(--mint);
+}
+#creditList {
+  max-height: 45vh;
+  overflow: auto;
+}
+#creditList li {
+  padding: 9px 0;
+  border-bottom: 1px solid #ffffff22;
+}
+#creditPrefs {
+  padding-top: 12px;
+}
+#prefStatus {
+  display: block;
+  color: var(--mint);
+  margin: 10px 0;
+}
+#foundReply details,
+#batchOutcomes details {
+  margin: 0;
+}
+#foundReply details summary,
+#batchOutcomes summary {
+  padding: 11px 0;
+}
+#statsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-top: 18px;
+}
+#statsGrid a {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  border-left: 2px solid #48797c;
+  padding: 4px 14px;
+}
+#statsGrid strong {
+  font:
+    normal clamp(25px, 3vw, 36px) / 1.05 Georgia,
+    serif;
+}
+#statsGrid span {
+  font-size: 14px;
+  color: #deebf9;
+  font-weight: 500;
+}
+#news .intro {
+  padding-bottom: 24px;
+}
+#news .intro p {
+  color: #eef4fd;
+  text-shadow: 0 1px 5px #060b19;
+}
+#newsStatus {
+  font-size: 14px;
+  color: #bbcbdb;
+  margin: 16px 0 24px;
+}
+#news a {
+  color: var(--mint);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+#newsLists {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+#newsLists article {
+  margin-bottom: 0;
+}
+#newsLists p,
+#dayPlanet p {
+  color: #c7d6e6;
+  max-width: 48ch;
+}
+.skyItem {
+  padding-top: 14px;
+  border-top: 1px solid #354357;
+}
+.skyItem p {
+  font-size: 15px;
+  margin-top: 4px;
+}
+#dayPlanet:not(:empty) {
+  display: flex;
+  align-items: center;
+  gap: clamp(22px, 6vw, 72px);
+  padding: clamp(25px, 5vw, 54px);
+  background:
+    radial-gradient(circle at 12% 44%, #24466199, transparent 45%),
+    linear-gradient(115deg, #0e1b30f7, #0c2531);
+  border-radius: 22px;
+  border: 1px solid #355764;
+  overflow: hidden;
+}
+#dayPlanet h2 {
+  font:
+    normal clamp(32px, 4vw, 53px) / 1.1 Georgia,
+    serif;
+  margin: 10px 0;
+}
+#dayPlanet p {
+  margin-bottom: 14px;
+}
+.globe {
+  width: clamp(150px, 21vw, 240px);
+  aspect-ratio: 1;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 30% 24%, #fff9dc7a, transparent 34%),
+    radial-gradient(
+      circle at 23% 17%,
+      transparent 30%,
+      #070b2788 56%,
+      #030715 74%
+    ),
+    repeating-radial-gradient(
+      ellipse 140% 55% at 50% -14%,
+      #63b8c4,
+      #7acbd6 6%,
+      #dbe6d8 11%,
+      #6a99b6 21%,
+      #53799a 26%,
+      #daa984 33%,
+      #5a96ad 39%
+    );
+  box-shadow:
+    inset 3px 2px 6px #fff7da99,
+    0 0 50px #93cafa2b;
+  transform: rotate(-22deg);
+  filter: hue-rotate(var(--hue));
+}
+@media (max-width: 950px) {
+  nav {
+    gap: 12px;
+  }
+}
+@media (max-width: 760px) {
+  nav {
+    gap: 2px;
+  }
+  nav a {
+    font-size: clamp(11px, 3.15vw, 14px);
+    letter-spacing: -0.02em;
+  }
+  #newsLists {
+    grid-template-columns: 1fr;
+  }
+  #statsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #statsGrid a {
+    padding: 5px 8px;
+  }
+  #statsGrid span {
+    font-size: 13px;
+  }
+  #dayPlanet:not(:empty) {
+    flex-direction: column;
+    align-items: start;
+  }
+  .globe {
+    width: 130px;
+    align-self: center;
+  }
+}
+#updatesLink {
+  display: block;
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+  background: #113c40;
+  padding: 14px;
+  border: 1px solid var(--mint);
+  border-radius: 12px;
+}
+#workshop #issued #trace[hidden] {
+  display: none !important;
+}
+#batchCount {
+  margin-top: 6px;
+}
+
+#pendingButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 16px;
+  max-height: 260px;
+  overflow: auto;
+}
+#pendingButtons button {
+  font-size: 14px;
+  padding: 10px;
+}
+#pendingCopies {
+  margin: 8px 0;
 }

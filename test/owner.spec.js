@@ -256,6 +256,8 @@ for (const legacy of [true, false])
               "passkeys.js",
               "index.html",
               "app.js",
+              "news.js",
+              "sky-news.json",
               "return-reply.js",
               "participate.js",
               "credit.js",

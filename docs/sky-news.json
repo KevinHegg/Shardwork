@@ -1,0 +1,802 @@
+{
+ "month": {
+  "data": [],
+  "updated": "2027-01-01T15:41:40.981054+00:00"
+ },
+ "picks": {
+  "data": [
+   {
+    "pl_name": "GJ 436 b",
+    "pl_rade": 4.17,
+    "sy_dist": 9.75321,
+    "disc_year": 2004,
+    "pl_orbper": 2.64388312,
+    "discoverymethod": "Radial Velocity"
+   },
+   {
+    "pl_name": "TOI-5789 c",
+    "pl_rade": 2.86,
+    "sy_dist": 20.4581,
+    "disc_year": 2026,
+    "pl_orbper": 12.927748,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "WASP-80 b",
+    "pl_rade": 11.197791,
+    "sy_dist": 49.7876,
+    "disc_year": 2012,
+    "pl_orbper": 3.06785234,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "HIP 65 A b",
+    "pl_rade": 22.75427,
+    "sy_dist": 61.7856,
+    "disc_year": 2020,
+    "pl_orbper": 0.9809734,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "WASP-43 b",
+    "pl_rade": 10.424,
+    "sy_dist": 86.7467,
+    "disc_year": 2011,
+    "pl_orbper": 0.813475,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "HIP 8152 c",
+    "pl_rade": 2.48,
+    "sy_dist": 101.694,
+    "disc_year": 2023,
+    "pl_orbper": 19.6055,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "WASP-34 b",
+    "pl_rade": 11.209,
+    "sy_dist": 132.096,
+    "disc_year": 2010,
+    "pl_orbper": 4.31768,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "KELT-20 b",
+    "pl_rade": 19.514869,
+    "sy_dist": 136.426,
+    "disc_year": 2017,
+    "pl_orbper": 3.4741085,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "K2-33 b",
+    "pl_rade": 5.04,
+    "sy_dist": 139.268,
+    "disc_year": 2016,
+    "pl_orbper": 5.424865,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "HAT-P-12 b",
+    "pl_rade": 10.749,
+    "sy_dist": 142.751,
+    "disc_year": 2009,
+    "pl_orbper": 3.2130598,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "TOI-4492 b",
+    "pl_rade": 11.78063872,
+    "sy_dist": 143.184,
+    "disc_year": 2026,
+    "pl_orbper": 4.4331824,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "TOI-2449 b",
+    "pl_rade": 11.24,
+    "sy_dist": 156.786,
+    "disc_year": 2025,
+    "pl_orbper": 106.14468,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "HAT-P-1 b",
+    "pl_rade": 14.784671,
+    "sy_dist": 158.979,
+    "disc_year": 2006,
+    "pl_orbper": 4.46529976,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "TIC 142589416 b",
+    "pl_rade": 2.67899519,
+    "sy_dist": 168.933,
+    "disc_year": 2026,
+    "pl_orbper": 2.09518466313,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "HATS-6 b",
+    "pl_rade": 11.186582,
+    "sy_dist": 169.318,
+    "disc_year": 2015,
+    "pl_orbper": 3.3252725,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "WASP-52 b",
+    "pl_rade": 14.24,
+    "sy_dist": 174.818,
+    "disc_year": 2012,
+    "pl_orbper": 1.7497798,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "TOI-2989 b",
+    "pl_rade": 12.55405838,
+    "sy_dist": 195.795,
+    "disc_year": 2025,
+    "pl_orbper": 3.122832,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "KELT-4 A b",
+    "pl_rade": 19.044091,
+    "sy_dist": 218.05,
+    "disc_year": 2016,
+    "pl_orbper": 2.9895932,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "Kepler-454 b",
+    "pl_rade": 2.37,
+    "sy_dist": 230.869,
+    "disc_year": 2015,
+    "pl_orbper": 10.5737534,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "HAT-P-13 b",
+    "pl_rade": 14.258,
+    "sy_dist": 246.81,
+    "disc_year": 2009,
+    "pl_orbper": 2.91625,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "Kepler-54 d",
+    "pl_rade": 1.53,
+    "sy_dist": 271.701,
+    "disc_year": 2014,
+    "pl_orbper": 20.995694,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "TOI-1294 b",
+    "pl_rade": 10.12369881,
+    "sy_dist": 332.648,
+    "disc_year": 2024,
+    "pl_orbper": 3.915292,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "WASP-96 b",
+    "pl_rade": 13.45,
+    "sy_dist": 352.464,
+    "disc_year": 2014,
+    "pl_orbper": 3.4252602,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "WASP-103 b",
+    "pl_rade": 17.127,
+    "sy_dist": 375.647,
+    "disc_year": 2014,
+    "pl_orbper": 0.925542,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "KOI-94 c",
+    "pl_rade": 4.32,
+    "sy_dist": 477.052,
+    "disc_year": 2013,
+    "pl_orbper": 10.423648,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "KOI-94 e",
+    "pl_rade": 6.56,
+    "sy_dist": 477.052,
+    "disc_year": 2013,
+    "pl_orbper": 54.32031,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "KOI-94 b",
+    "pl_rade": 1.71,
+    "sy_dist": 477.052,
+    "disc_year": 2013,
+    "pl_orbper": 3.743208,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "KOI-94 d",
+    "pl_rade": 11.27,
+    "sy_dist": 477.052,
+    "disc_year": 2013,
+    "pl_orbper": 22.342989,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "Kepler-1050 c",
+    "pl_rade": 1.48,
+    "sy_dist": 490.488,
+    "disc_year": 2016,
+    "pl_orbper": 21.1284569,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "WASP-165 b",
+    "pl_rade": 14.12334,
+    "sy_dist": 602.236,
+    "disc_year": 2018,
+    "pl_orbper": 3.465509,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "CoRoT-22 b",
+    "pl_rade": 4.88,
+    "sy_dist": 627.158,
+    "disc_year": 2014,
+    "pl_orbper": 9.75598,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "Kepler-247 d",
+    "pl_rade": 4.5,
+    "sy_dist": 663.711,
+    "disc_year": 2014,
+    "pl_orbper": 20.4737,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "Kepler-464 b",
+    "pl_rade": 3.3,
+    "sy_dist": 667.604,
+    "disc_year": 2016,
+    "pl_orbper": 7.256965224,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "Kepler-516 b",
+    "pl_rade": 5.74,
+    "sy_dist": 687.094,
+    "disc_year": 2016,
+    "pl_orbper": 24.85462415,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "Kepler-297 c",
+    "pl_rade": 6.54,
+    "sy_dist": 692.14,
+    "disc_year": 2014,
+    "pl_orbper": 74.920137,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "Kepler-342 e",
+    "pl_rade": 0.88,
+    "sy_dist": 781.611,
+    "disc_year": 2016,
+    "pl_orbper": 1.644224613,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "Kepler-51 c",
+    "pl_rade": 9.0,
+    "sy_dist": 783.831,
+    "disc_year": 2012,
+    "pl_orbper": 85.312,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "Kepler-51 b",
+    "pl_rade": 7.1,
+    "sy_dist": 783.831,
+    "disc_year": 2012,
+    "pl_orbper": 45.154,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "Kepler-51 d",
+    "pl_rade": 9.7,
+    "sy_dist": 783.831,
+    "disc_year": 2014,
+    "pl_orbper": 130.194,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "Kepler-476 b",
+    "pl_rade": 3.08,
+    "sy_dist": 813.535,
+    "disc_year": 2016,
+    "pl_orbper": 14.00640607,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "Kepler-341 e",
+    "pl_rade": 1.99,
+    "sy_dist": 1047.03,
+    "disc_year": 2014,
+    "pl_orbper": 42.473269,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "Kepler-299 e",
+    "pl_rade": 1.87,
+    "sy_dist": 1052.24,
+    "disc_year": 2014,
+    "pl_orbper": 38.285489,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "Kepler-1685 b",
+    "pl_rade": 2.57673985,
+    "sy_dist": 1141.89,
+    "disc_year": 2020,
+    "pl_orbper": 20.4905,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "Kepler-1906 b",
+    "pl_rade": 2.77615754,
+    "sy_dist": 1360.63,
+    "disc_year": 2021,
+    "pl_orbper": 7.362689972,
+    "discoverymethod": "Transit"
+   },
+   {
+    "pl_name": "Kepler-275 b",
+    "pl_rade": 2.34,
+    "sy_dist": 2034.25,
+    "disc_year": 2014,
+    "pl_orbper": 10.300682,
+    "discoverymethod": "Transit"
+   }
+  ],
+  "updated": "2027-01-01T15:41:40.981054+00:00"
+ },
+ "firsts": {
+  "data": [
+   {
+    "pl_name": "sig1 CrB b",
+    "added": "2026-12-17"
+   },
+   {
+    "pl_name": "HD 120056 b",
+    "added": "2026-12-17"
+   },
+   {
+    "pl_name": "HD 26736 b",
+    "added": "2026-12-17"
+   },
+   {
+    "pl_name": "HD 200297 b",
+    "added": "2026-12-17"
+   },
+   {
+    "pl_name": "HD 85801 b",
+    "added": "2026-12-17"
+   },
+   {
+    "pl_name": "HD 131724 b",
+    "added": "2026-12-17"
+   },
+   {
+    "pl_name": "TOI-1699 A c",
+    "added": "2026-12-17"
+   },
+   {
+    "pl_name": "HD 89703 b",
+    "added": "2026-12-17"
+   },
+   {
+    "pl_name": "PDS 70 e",
+    "added": "2026-12-10"
+   },
+   {
+    "pl_name": "Gaia-14 AB b",
+    "added": "2026-12-10"
+   },
+   {
+    "pl_name": "HD 112987 b",
+    "added": "2026-12-03"
+   },
+   {
+    "pl_name": "TOI-5968 b",
+    "added": "2026-12-03"
+   },
+   {
+    "pl_name": "HIP 88962 b",
+    "added": "2026-12-03"
+   },
+   {
+    "pl_name": "TOI-4499 b",
+    "added": "2026-12-03"
+   },
+   {
+    "pl_name": "TOI-5493 b",
+    "added": "2026-12-03"
+   },
+   {
+    "pl_name": "OGLE-2013-BLG-1125L b",
+    "added": "2026-11-19"
+   },
+   {
+    "pl_name": "RX J0534.0-0221 b",
+    "added": "2026-11-19"
+   },
+   {
+    "pl_name": "OGLE-2015-BLG-1395L b",
+    "added": "2026-11-19"
+   },
+   {
+    "pl_name": "HIP 105707 b",
+    "added": "2026-11-12"
+   },
+   {
+    "pl_name": "TIC 220432308 b",
+    "added": "2026-11-12"
+   }
+  ],
+  "updated": "2027-01-01T15:41:40.981054+00:00"
+ },
+ "pending": {
+  "data": [
+   {
+    "total": 4787
+   }
+  ],
+  "updated": "2027-01-01T15:41:40.981054+00:00"
+ },
+ "planets": {
+  "data": [
+   {
+    "pl_name": "TOI-1699 A b",
+    "pl_rade": 3.096,
+    "pl_orbper": 4.5470531,
+    "sy_dist": 205.283,
+    "discoverymethod": "Transit",
+    "releasedate": "2026-12-17",
+    "disc_year": 2026
+   },
+   {
+    "pl_name": "TOI-1699 A c",
+    "pl_rade": null,
+    "pl_orbper": 108.75,
+    "sy_dist": 205.283,
+    "discoverymethod": "Radial Velocity",
+    "releasedate": "2026-12-17",
+    "disc_year": 2026
+   },
+   {
+    "pl_name": "TOI-2079 b",
+    "pl_rade": 1.32,
+    "pl_orbper": 1.49232359,
+    "sy_dist": 37.066,
+    "discoverymethod": "Transit",
+    "releasedate": "2026-12-17",
+    "disc_year": 2026
+   },
+   {
+    "pl_name": "TOI-2079 c",
+    "pl_rade": 1.671,
+    "pl_orbper": 9.3174523,
+    "sy_dist": 37.066,
+    "discoverymethod": "Transit",
+    "releasedate": "2026-12-17",
+    "disc_year": 2026
+   },
+   {
+    "pl_name": "HD 120056 b",
+    "pl_rade": null,
+    "pl_orbper": 324.5,
+    "sy_dist": 95.5659,
+    "discoverymethod": "Astrometry",
+    "releasedate": "2026-12-17",
+    "disc_year": 2026
+   },
+   {
+    "pl_name": "HD 131724 b",
+    "pl_rade": null,
+    "pl_orbper": 539.0,
+    "sy_dist": 185.797,
+    "discoverymethod": "Astrometry",
+    "releasedate": "2026-12-17",
+    "disc_year": 2026
+   },
+   {
+    "pl_name": "HD 89703 b",
+    "pl_rade": null,
+    "pl_orbper": 457.0,
+    "sy_dist": 137.703,
+    "discoverymethod": "Astrometry",
+    "releasedate": "2026-12-17",
+    "disc_year": 2026
+   },
+   {
+    "pl_name": "HD 85801 b",
+    "pl_rade": null,
+    "pl_orbper": 1612.0,
+    "sy_dist": 419.363,
+    "discoverymethod": "Astrometry",
+    "releasedate": "2026-12-17",
+    "disc_year": 2026
+   },
+   {
+    "pl_name": "sig1 CrB b",
+    "pl_rade": null,
+    "pl_orbper": 952.0,
+    "sy_dist": 22.6365,
+    "discoverymethod": "Astrometry",
+    "releasedate": "2026-12-17",
+    "disc_year": 2026
+   },
+   {
+    "pl_name": "HD 26736 b",
+    "pl_rade": null,
+    "pl_orbper": 1446.0,
+    "sy_dist": 45.7519,
+    "discoverymethod": "Astrometry",
+    "releasedate": "2026-12-17",
+    "disc_year": 2026
+   },
+   {
+    "pl_name": "HD 200297 b",
+    "pl_rade": null,
+    "pl_orbper": 1651.0,
+    "sy_dist": 51.0936,
+    "discoverymethod": "Astrometry",
+    "releasedate": "2026-12-17",
+    "disc_year": 2026
+   },
+   {
+    "pl_name": "Gaia-14 AB b",
+    "pl_rade": null,
+    "pl_orbper": 1344.0,
+    "sy_dist": 87.9799,
+    "discoverymethod": "Astrometry",
+    "releasedate": "2026-12-10",
+    "disc_year": 2026
+   },
+   {
+    "pl_name": "PDS 70 e",
+    "pl_rade": null,
+    "pl_orbper": 865.0,
+    "sy_dist": 113.064,
+    "discoverymethod": "Astrometry",
+    "releasedate": "2026-12-10",
+    "disc_year": 2026
+   },
+   {
+    "pl_name": "TOI-6981 b",
+    "pl_rade": 2.51,
+    "pl_orbper": 60.778853,
+    "sy_dist": 25.4675,
+    "discoverymethod": "Transit",
+    "releasedate": "2026-12-03",
+    "disc_year": 2026
+   },
+   {
+    "pl_name": "HIP 88962 b",
+    "pl_rade": null,
+    "pl_orbper": 7055.0,
+    "sy_dist": 27.2796,
+    "discoverymethod": "Radial Velocity",
+    "releasedate": "2026-12-03",
+    "disc_year": 2026
+   },
+   {
+    "pl_name": "HD 112987 b",
+    "pl_rade": null,
+    "pl_orbper": 554.96,
+    "sy_dist": 222.328,
+    "discoverymethod": "Radial Velocity",
+    "releasedate": "2026-12-03",
+    "disc_year": 2026
+   },
+   {
+    "pl_name": "TOI-4499 b",
+    "pl_rade": 2.14,
+    "pl_orbper": 5.53888,
+    "sy_dist": 175.743,
+    "discoverymethod": "Transit",
+    "releasedate": "2026-12-03",
+    "disc_year": 2026
+   },
+   {
+    "pl_name": "TOI-5493 b",
+    "pl_rade": 2.36,
+    "pl_orbper": 14.56485,
+    "sy_dist": 225.454,
+    "discoverymethod": "Transit",
+    "releasedate": "2026-12-03",
+    "disc_year": 2026
+   },
+   {
+    "pl_name": "TOI-5968 b",
+    "pl_rade": 2.69,
+    "pl_orbper": 9.21504,
+    "sy_dist": 122.831,
+    "discoverymethod": "Transit",
+    "releasedate": "2026-12-03",
+    "disc_year": 2026
+   },
+   {
+    "pl_name": "OGLE-2015-BLG-1395L b",
+    "pl_rade": null,
+    "pl_orbper": null,
+    "sy_dist": 2500.0,
+    "discoverymethod": "Microlensing",
+    "releasedate": "2026-11-19",
+    "disc_year": 2026
+   }
+  ],
+  "updated": "2027-01-01T15:41:40.981054+00:00"
+ },
+ "confirmed": {
+  "data": [
+   {
+    "total": 6488
+   }
+  ],
+  "updated": "2027-01-01T15:41:40.981054+00:00"
+ },
+ "candidates": {
+  "data": [
+   {
+    "toi": "7936.01",
+    "tid": 139474683,
+    "pl_orbper": 3.20443,
+    "pl_rade": 24.5816372,
+    "toi_created": "2026-11-06 19:39:42"
+   },
+   {
+    "toi": "3240.02",
+    "tid": 241514551,
+    "pl_orbper": 8.121917,
+    "pl_rade": 6.1379609,
+    "toi_created": "2026-11-06 19:37:53"
+   },
+   {
+    "toi": "7932.01",
+    "tid": 230966894,
+    "pl_orbper": 2.6527411,
+    "pl_rade": 12.6215499,
+    "toi_created": "2026-11-06 19:21:37"
+   },
+   {
+    "toi": "7933.01",
+    "tid": 350215049,
+    "pl_orbper": 18.2155893,
+    "pl_rade": 10.851116,
+    "toi_created": "2026-11-06 19:21:37"
+   },
+   {
+    "toi": "7934.01",
+    "tid": 176193144,
+    "pl_orbper": 2.7065759,
+    "pl_rade": 14.5189855,
+    "toi_created": "2026-11-06 19:21:37"
+   },
+   {
+    "toi": "7935.01",
+    "tid": 206584800,
+    "pl_orbper": 1.0971648,
+    "pl_rade": 15.3151864,
+    "toi_created": "2026-11-06 19:21:37"
+   },
+   {
+    "toi": "1449.03",
+    "tid": 356158613,
+    "pl_orbper": 4.8673567,
+    "pl_rade": 1.355155,
+    "toi_created": "2026-11-06 19:09:07"
+   },
+   {
+    "toi": "1537.02",
+    "tid": 173612049,
+    "pl_orbper": 19.4757893,
+    "pl_rade": 3.9772325,
+    "toi_created": "2026-11-06 19:09:07"
+   },
+   {
+    "toi": "1692.03",
+    "tid": 288636342,
+    "pl_orbper": 171.8644605,
+    "pl_rade": 3.7663686,
+    "toi_created": "2026-11-06 19:09:07"
+   },
+   {
+    "toi": "2039.02",
+    "tid": 237071229,
+    "pl_orbper": 4.8138432,
+    "pl_rade": 3.0512549,
+    "toi_created": "2026-11-06 19:09:07"
+   },
+   {
+    "toi": "2112.03",
+    "tid": 427320001,
+    "pl_orbper": 28.3716184,
+    "pl_rade": 4.0706304,
+    "toi_created": "2026-11-06 19:09:07"
+   },
+   {
+    "toi": "3713.02",
+    "tid": 171160885,
+    "pl_orbper": null,
+    "pl_rade": 11.9584773,
+    "toi_created": "2026-11-06 19:09:07"
+   },
+   {
+    "toi": "4572.02",
+    "tid": 154940895,
+    "pl_orbper": 8.6830684,
+    "pl_rade": 1.4125651,
+    "toi_created": "2026-11-06 19:09:07"
+   },
+   {
+    "toi": "4573.02",
+    "tid": 362103298,
+    "pl_orbper": 219.5093508,
+    "pl_rade": 1.8507486,
+    "toi_created": "2026-11-06 19:09:07"
+   },
+   {
+    "toi": "5552.02",
+    "tid": 3224605,
+    "pl_orbper": 11.8670219,
+    "pl_rade": 3.1828788,
+    "toi_created": "2026-11-06 19:09:07"
+   },
+   {
+    "toi": "6257.02",
+    "tid": 237204346,
+    "pl_orbper": 3.0464586,
+    "pl_rade": 2.1598546,
+    "toi_created": "2026-11-06 19:09:07"
+   },
+   {
+    "toi": "7928.01",
+    "tid": 264626874,
+    "pl_orbper": 6.2599786,
+    "pl_rade": 13.6806944,
+    "toi_created": "2026-11-06 03:44:19"
+   },
+   {
+    "toi": "7929.01",
+    "tid": 176518126,
+    "pl_orbper": 703.438866,
+    "pl_rade": 7.9026833,
+    "toi_created": "2026-11-06 03:44:19"
+   },
+   {
+    "toi": "7930.01",
+    "tid": 4206066,
+    "pl_orbper": 11.1327267,
+    "pl_rade": 2.0350139,
+    "toi_created": "2026-11-06 03:44:19"
+   },
+   {
+    "toi": "7930.02",
+    "tid": 4206066,
+    "pl_orbper": 3.1827878,
+    "pl_rade": 1.3037797,
+    "toi_created": "2026-11-06 03:44:19"
+   }
+  ],
+  "updated": "2027-01-01T15:41:40.981054+00:00"
+ }
+}

@@ -196,7 +196,7 @@ for (const mode of ["link", "code", "other email"])
           email: mode === "other email" ? "wrong@example.invalid" : email,
           email_confirmed_at: "2027-01-01",
         });
-      if (path.endsWith("/sw_guest_credit_claim")) {
+      if (path.endsWith("/sw_my_discoveries")) {
         expect(req.headers().authorization).toBe("Bearer fake-session");
         claims.push(body);
         return reply({
@@ -268,7 +268,7 @@ for (const mode of ["link", "code", "other email"])
       "Email verified · Shard 012",
     );
     await expect(page.locator("#creditList li")).toHaveCount(2);
-    expect(claims).toEqual([{ received: receipt, proof: visits[0].session }]);
+    expect(claims).toEqual([{ received: [receipt], proof: visits[0].session }]);
     expect(verified).toEqual([
       mode === "code"
         ? { email, token: "12345678", type: "email" }
@@ -427,7 +427,7 @@ test("Public plate cutouts travel between two browsers without sharing storage o
     expect(calls.at(-1).kind).toBe("plates");
     await expect(dest.locator("#receipt")).toContainText("photo-1");
     await expect(dest.locator("#progress")).toContainText("a temporary event");
-    await expect(dest.locator("#creditOffer")).toBeHidden();
+    await expect(dest.locator("#creditOffer")).toBeVisible();
     for (const t of [page, dest])
       expect(await t.evaluate(() => document.body.scrollWidth)).toBe(360);
   } finally {

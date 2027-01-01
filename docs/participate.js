@@ -2,7 +2,7 @@ import { digest } from "./core.js";
 import { assetURL } from "./beta.js";
 import { url, publishable } from "./config.js?v=beta1";
 import { copyText } from "./clipboard.js";
-import { offerCredit, shardLabel, storage } from "./credit.js?v=catalog1";
+import { offerCredit, shardLabel, storage } from "./credit.js?v=community2";
 const $ = (id) => document.getElementById(id);
 let session,
   current,
@@ -135,28 +135,31 @@ async function request(
       }[r.error] || "Check the prompt and try again.",
     );
   if (r.status === "open" && (op === "start" || op === "resume")) {
-    if (mode === "plates") {
-      const manifest = (await (await fetch("./beta.json")).json()).find(
-        (x) => x.format === "plates" && x.hash === r.hash,
-      );
-      if (!manifest || (await digest(manifest.data)) !== r.hash)
-        throw Error("Image manifest failed verification.");
-      r.photos = manifest.data
-        .trim()
-        .split("\n")
-        .map((line) => line.split(" "));
-      if (
-        r.photos.length !== r.samples ||
-        r.photos.some(
-          ([label, h], i) =>
-            label !== String.fromCharCode(65 + i) || !/^[a-f0-9]{64}$/.test(h),
-        )
-      )
-        throw Error("Invalid image set.");
-    } else if (!r.data || (await digest(r.data)) !== r.hash)
-      throw Error("This data failed verification. Please reload.");
+    await verifyTicket(r, mode);
   }
   return r;
+}
+async function verifyTicket(r, mode) {
+  if (mode === "plates") {
+    const manifest = (await (await fetch("./beta.json")).json()).find(
+      (x) => x.format === "plates" && x.hash === r.hash,
+    );
+    if (!manifest || (await digest(manifest.data)) !== r.hash)
+      throw Error("Image manifest failed verification.");
+    r.photos = manifest.data
+      .trim()
+      .split("\n")
+      .map((line) => line.split(" "));
+    if (
+      r.photos.length !== r.samples ||
+      r.photos.some(
+        ([label, h], i) =>
+          label !== String.fromCharCode(65 + i) || !/^[a-f0-9]{64}$/.test(h),
+      )
+    )
+      throw Error("Invalid image set.");
+  } else if (!r.data || (await digest(r.data)) !== r.hash)
+    throw Error("This data failed verification. Please reload.");
 }
 let blobs = [];
 function photos(r) {
@@ -165,7 +168,7 @@ function photos(r) {
   for (const src of blobs) URL.revokeObjectURL(src);
   blobs = [];
   $("plateStrip").hidden = !r.photos;
-  $("trace").hidden = !!r.photos;
+  $("trace").toggleAttribute("hidden", !!r.photos || !!plan);
   if (!r.photos) return;
   for (const [letter, h] of r.photos) {
     const slot = document.createElement("div");
@@ -201,6 +204,442 @@ function photos(r) {
     });
   }
 }
+const packKey = "sw-pack-v1";
+let plan,
+  packing = false;
+try {
+  const p = JSON.parse(localStorage.getItem(packKey));
+  if (
+    p?.until > Date.now() &&
+    [1, 5, 10, 25, 50].includes(p.goal) &&
+    ["mix", "curve", "plates"].includes(p.kind) &&
+    Array.isArray(p.open)
+  )
+    plan = p;
+} catch {}
+
+function storeSet() {
+  try {
+    if (plan) localStorage.setItem(packKey, JSON.stringify(plan));
+    else localStorage.removeItem(packKey);
+  } catch {}
+}
+function setGoal(goal, mode) {
+  plan =
+    goal === 1 && mode !== "mix"
+      ? null
+      : {
+          goal,
+          kind: mode,
+          issued: 0,
+          open: [],
+          saved: [],
+          group: [],
+          until: Date.now() + 86400000,
+        };
+  storeSet();
+  setKind(mode);
+  drawPlan();
+  if (!plan) resume();
+}
+function groupPrompt(tickets) {
+  if (tickets.length === 1) return promptFor(tickets[0]);
+  return (
+    "Analyze these " +
+    tickets.length +
+    " independent Shardwork sets separately. Return one short plain-text block per completed set starting with its own SHARD_ID and SHARD_HASH. Separate blocks with a blank line. Keep each verdict and optional model information in its own block. Omit unfinished sets. Never transfer a measurement between sets.\n\n" +
+    tickets
+      .map((t, i) => "--- Set " + (i + 1) + " ---\n" + promptFor(t))
+      .join("\n\n")
+  );
+}
+function drawPlan() {
+  const goal = plan?.goal || 1;
+  for (const b of $("goalPicker").querySelectorAll("button"))
+    b.setAttribute("aria-pressed", String(+b.textContent === goal));
+  $("batchInfo").hidden = !plan;
+  $("resetBatch").hidden = !plan?.issued;
+  $("pendingCopies").hidden = true;
+  $("pendingButtons").replaceChildren();
+  $("nextPack").hidden = true;
+  $("another").hidden = !!plan;
+  $("copyVisit").hidden = false;
+  if (!plan) return;
+  const active = plan.open.filter((x) => Date.parse(x.expires) > Date.now());
+  const pending = active.filter((x) => plan.group.includes(x.id));
+  const chunk = pending.length ? pending : active.slice(0, 5);
+  $("pendingCopies").hidden = active.length < 2;
+  for (const t of active) {
+    const single = document.createElement("button");
+    single.textContent = shardLabel(t);
+    single.onclick = async () => {
+      if (packing || saving) return;
+      const prompt = promptFor(t);
+      try {
+        await copyText(prompt);
+        $("copyStatus").textContent = "Copied " + shardLabel(t) + " alone.";
+        single.textContent = "✓ " + shardLabel(t);
+      } catch {
+        $("prompt").value = prompt;
+        $("previewVisit").open = true;
+        $("prompt").select();
+        $("copyStatus").textContent =
+          "Copy the selected prompt for " + shardLabel(t) + ".";
+      }
+    };
+    $("pendingButtons").append(single);
+  }
+  const left = goal - plan.issued;
+  const size = Math.min(5, left);
+  $("batchMeter").max = goal;
+  $("batchMeter").value = plan.saved.length;
+  $("batchCount").textContent =
+    plan.saved.length +
+    " of " +
+    goal +
+    " saved · " +
+    active.length +
+    " awaiting replies";
+  $("batchHint").textContent =
+    (kind === "plates" ? "Image sets are limited. " : "") +
+    (goal > 1
+      ? "Copy up to five at a time. Return any completed replies together. Each group expires in 24 hours."
+      : "We’ll choose an available observation for you.");
+  $("issued").hidden = !chunk.length;
+  $("info").textContent = chunk.map(shardLabel).join(" · ");
+  $("prompt").value = chunk.length ? groupPrompt(chunk) : "";
+  $("previewVisit").open = false;
+  $("trace").replaceChildren();
+  $("trace").setAttribute("hidden", "");
+  const imageSets = chunk.filter((t) => t.photos);
+  photos(
+    imageSets.length
+      ? {
+          photos: imageSets.flatMap((t) =>
+            t.photos.map(([label, h]) => [shardLabel(t) + " · " + label, h]),
+          ),
+        }
+      : {},
+  );
+
+  $("copyVisit").hidden = !chunk.length && !left;
+  $("copyVisit").textContent = chunk.length
+    ? "Copy again · " + chunk.length + " pending"
+    : "Copy " + size + (size === 1 ? " prompt" : " shards");
+  $("nextPack").hidden = !chunk.length || !left;
+  $("nextPack").textContent = "Copy next " + size + " →";
+  if (!left && !active.length)
+    $("batchHint").textContent =
+      plan.saved.length === goal
+        ? "Set complete. Your contributions are saved."
+        : "This set has ended. Saved replies still count.";
+}
+async function pack(op, items, token) {
+  const resp = await fetch(url + "/rest/v1/rpc/sw_pack", {
+    method: "POST",
+    credentials: "omit",
+    signal: AbortSignal.timeout(25000),
+    headers: { "Content-Type": "application/json", apikey: publishable },
+    body: JSON.stringify({ session: identity(true), op, items, token }),
+  });
+  if (!resp.ok)
+    throw Error(
+      "Couldn’t verify this group. Review the same replies again to check receipts.",
+    );
+  const out = await resp.json();
+  if (!Array.isArray(out.results))
+    throw Error("Cannot verify this group. Check the reply format.");
+  return out;
+}
+async function preparePack(next) {
+  const pending = plan.open.filter((x) => Date.parse(x.expires) > Date.now());
+  if (!next && pending.length) {
+    const recent = pending.filter((x) => plan.group.includes(x.id));
+    return recent.length ? recent : pending.slice(0, 5);
+  }
+  const n = Math.min(5, plan.goal - plan.issued);
+  if (!n) throw Error("All requested prompts have been issued.");
+  plan.token ??= crypto.randomUUID();
+  storeSet();
+  const { results, stop } = await pack(
+    "start",
+    Array(n).fill({ kind }),
+    plan.token,
+  );
+  const ready = [];
+  for (const t of results) {
+    if (t.status !== "open") continue;
+    await verifyTicket(t, t.kind || "curve");
+    ready.push(t);
+  }
+  plan.token = null;
+  plan.group = ready.map((x) => x.id);
+  plan.issued += ready.length;
+  plan.open.push(...ready);
+  plan.until = Date.now() + 86400000;
+  storeSet();
+  drawPlan();
+  if (!ready.length)
+    throw Error(
+      stop === "limit"
+        ? "Limit reached. Keep your current prompts and try later."
+        : "No more matching observations right now. Try another type or come back later.",
+    );
+  return ready;
+}
+async function copyGroup(next) {
+  if (packing || saving) return;
+  packing = true;
+  issuing(true);
+  $("copyStatus").textContent = "Preparing your group…";
+  try {
+    const ready = preparePack(next);
+    const write =
+      window.ClipboardItem && navigator.clipboard?.write
+        ? navigator.clipboard
+            .write([
+              new ClipboardItem({
+                "text/plain": ready.then(
+                  (g) => new Blob([groupPrompt(g)], { type: "text/plain" }),
+                ),
+              }),
+            ])
+            .then(
+              () => true,
+              () => false,
+            )
+        : false;
+    const group = await ready;
+    const text = groupPrompt(group);
+    $("prompt").value = text;
+    if (!(await write)) {
+      try {
+        await copyText(text);
+      } catch {
+        $("previewVisit").open = true;
+        $("prompt").select();
+        $("copyStatus").textContent = "Copy the selected prompt manually.";
+        return;
+      }
+    }
+    $("copyStatus").textContent =
+      "Copied " +
+      group.length +
+      " shard" +
+      (group.length === 1 ? "" : "s") +
+      ". Paste into a fresh AI chat. Return completed replies together." +
+      (group.length < 5 && plan.issued < plan.goal
+        ? " Only a partial group was available."
+        : "");
+  } catch (e) {
+    $("copyStatus").textContent = e.message;
+  } finally {
+    packing = false;
+    issuing(false);
+  }
+}
+function track(results) {
+  if (!plan) return;
+  for (const r of results) {
+    if (!r.receipt || !plan.open.some((x) => x.id === r.id)) continue;
+    plan.open = plan.open.filter((x) => x.id !== r.id);
+    if (!plan.saved.includes(r.id)) plan.saved.push(r.id);
+  }
+  storeSet();
+  drawPlan();
+}
+for (const b of $("goalPicker").querySelectorAll("button"))
+  b.onclick = () => {
+    if (+b.textContent !== (plan?.goal || 1)) setGoal(+b.textContent, kind);
+  };
+$("resetBatch").onclick = () => setGoal(plan.goal, kind);
+$("nextPack").onclick = () => copyGroup(true);
+function itemError(r) {
+  return (
+    {
+      mismatch: "Check the ID and hash",
+      used: "Already saved in another browser",
+      expired: "Expired prompt",
+      span: "Timing doesn’t fit the observations",
+      duplicate: "Already contributed",
+      invalid: "Check the answer fields",
+      limit: "Request limit reached",
+      model: "Check model information",
+    }[r?.error || r?.status] || "Couldn’t verify this reply"
+  );
+}
+function detailRow(parent, label, message) {
+  const entry = document.createElement("details"),
+    head = document.createElement("summary"),
+    body = document.createElement("p");
+  head.textContent = label;
+  body.textContent = message;
+  entry.append(head, body);
+  parent.append(entry);
+}
+async function checkSet(blocks, parse) {
+  const v = revision;
+  const status = $("foundReply"),
+    btn = $("saveVisit");
+  status.textContent = "Checking each reply…";
+  await new Promise((done) => setTimeout(done, 250));
+  if (v !== revision) return;
+  const parsed = [],
+    seen = new Map(),
+    conflict = new Set(),
+    problems = [],
+    ready = [],
+    saved = [];
+  blocks.forEach((b, i) => {
+    try {
+      const x = parse(b);
+      if (!x.report)
+        throw Error("Return practice and daily replies separately.");
+      if (seen.has(x.id)) {
+        if (seen.get(x.id) !== JSON.stringify(x)) conflict.add(x.id);
+        throw Error(
+          conflict.has(x.id)
+            ? "Conflicting replies for one ID. Both excluded."
+            : "Repeated ID. Included once.",
+        );
+      }
+      seen.set(x.id, JSON.stringify(x));
+      parsed.push(x);
+    } catch (e) {
+      problems.push("Reply " + (i + 1) + " · " + e.message);
+    }
+  });
+  for (let i = parsed.length - 1; i >= 0; i--)
+    if (conflict.has(parsed[i].id)) parsed.splice(i, 1);
+  const outcomes = [];
+  try {
+    for (let i = 0; i < parsed.length; i += 10) {
+      const group = parsed.slice(i, i + 10);
+      const { results } = await pack(
+        "match",
+        group.map(({ id, hash, kind }) => ({ id, hash, kind })),
+      );
+      if (v !== revision) return;
+      group.forEach((x, k) => {
+        const r = results[k];
+        try {
+          if (r?.id !== x.id || !["open", "saved"].includes(r.status))
+            throw Error(itemError(r));
+          if (r.status === "saved" && r.receipt) {
+            saved.push(r);
+            return;
+          }
+          if (
+            r.hash !== x.hash ||
+            (r.kind || "curve") !== x.kind ||
+            Date.parse(r.expires) <= Date.now()
+          )
+            throw Error("Check the original prompt.");
+          const description = explain(r, x.report);
+          ready.push(x);
+          outcomes.push({ r, ...description });
+        } catch (e) {
+          problems.push(x.id.slice(0, 8) + " · " + e.message);
+        }
+      });
+    }
+  } catch (e) {
+    if (v === revision) status.textContent = e.message;
+    return;
+  }
+  if (v !== revision) return;
+  status.textContent = [
+    ready.length + " ready to submit",
+    saved.length + " already saved",
+    ...problems,
+  ].join("\n");
+  for (const x of outcomes)
+    detailRow(
+      status,
+      shardLabel(x.r) + " · " + x.title,
+      x.details.flat().join(" "),
+    );
+  if (saved.length) track(saved);
+  const showSaved = (newCount) => {
+    if (!saved.length) return;
+    $("saved").hidden = false;
+    $("summary").textContent =
+      newCount + " new · " + saved.length + " saved in this reply";
+    const counts = {};
+    $("batchOutcomes").replaceChildren();
+    for (const r of saved) {
+      const catalog = catalogMessage(r.catalog);
+      const title =
+        catalog?.title ||
+        (r.kind === "plates" ? plateResults[r.verdict]?.title : null) ||
+        {
+          transit: "Possible dips to check",
+          "no-transit": "No clear repeating dips",
+          uncertain: "Uncertain",
+        }[r.verdict] ||
+        "Other";
+      counts[title] = (counts[title] || 0) + 1;
+      detailRow(
+        $("batchOutcomes"),
+        shardLabel(r) + " · " + title,
+        (catalog?.body ||
+          plateResults[r.verdict]?.meaning ||
+          "This report helps researchers decide what to check next.") +
+          " Receipt " +
+          r.receipt,
+      );
+    }
+    $("progress").textContent = Object.entries(counts)
+      .map(([name, n]) => name + " · " + n)
+      .join("\n");
+    $("receipt").textContent =
+      "Open a result for its receipt. These are observations for review.";
+    offerCredit(saved, session);
+  };
+  if (!ready.length) {
+    showSaved(0);
+    return;
+  }
+  btn.textContent = "Submit " + ready.length + " for review";
+  btn.disabled = false;
+  btn.onclick = async () => {
+    if (saving || v !== revision || packing) return;
+    saving =
+      btn.disabled =
+      $("reply").readOnly =
+      $("clearReply").disabled =
+        true;
+    issuing(true);
+    let count = 0;
+    try {
+      for (let i = 0; i < ready.length; i += 10) {
+        const group = ready.slice(i, i + 10);
+        const { results } = await pack("submit", group);
+        group.forEach((x, k) => {
+          const r = results[k];
+          if (r?.id === x.id && r.status === "saved" && r.receipt) {
+            saved.push(r);
+            count++;
+          } else problems.push(x.id.slice(0, 8) + " · " + itemError(r));
+        });
+      }
+    } catch (e) {
+      problems.push(
+        "Some receipts could not be verified. Paste the same reply again to check each one.",
+      );
+    } finally {
+      track(saved);
+      showSaved(count);
+      status.textContent = problems.join("\n");
+      if (!problems.length) $("reply").value = "";
+      btn.hidden = true;
+      saving = $("reply").readOnly = $("clearReply").disabled = false;
+      issuing(false);
+      if (saved.length) $("saved").scrollIntoView({ block: "nearest" });
+    }
+  };
+}
+
 function setKind(mode) {
   kind = mode;
   try {
@@ -208,10 +647,13 @@ function setKind(mode) {
   } catch {}
   $("curves").setAttribute("aria-pressed", String(mode === "curve"));
   $("plates").setAttribute("aria-pressed", String(mode === "plates"));
+  $("surprise").setAttribute("aria-pressed", String(mode === "mix"));
   $("kindHelp").textContent =
-    mode === "curve"
-      ? "Search telescope measurements for repeating dips. Copy the prompt into a new AI chat."
-      : "Compare historic sky cutouts for changes in a star’s brightness. Your AI can open the image links or use the files below.";
+    mode === "mix"
+      ? "We’ll pick from both types as available. Your AI may need to open photo links."
+      : mode === "curve"
+        ? "Search telescope measurements for repeating dips. Copy the prompt into a new AI chat."
+        : "Compare historic sky cutouts for changes in a star’s brightness. Your AI can open the image links or use the files below.";
   $("retryVisit").hidden = true;
   $("copyStatus").textContent = "";
   showTicket({ status: "new" });
@@ -220,15 +662,17 @@ function setKind(mode) {
 for (const [id, mode] of [
   ["curves", "curve"],
   ["plates", "plates"],
+  ["surprise", "mix"],
 ])
   $(id).onclick = () => {
     if (kind !== mode) {
-      setKind(mode);
-      resume();
+      setGoal(plan?.goal || 1, mode);
     }
   };
-setKind(kind);
+setKind(plan?.kind || kind);
+drawPlan();
 function showTicket(r) {
+  $("trace").removeAttribute("hidden");
   current = r;
   const active = r.status === "open";
   $("issued").hidden = !active;
@@ -262,6 +706,10 @@ function showTicket(r) {
       "Your last prompt expired. Copy a new one to continue.";
 }
 function issuing(working) {
+  for (const el of document.querySelectorAll(
+    "#goalPicker button,#surprise,#nextPack,#resetBatch",
+  ))
+    el.disabled = working;
   $("curves").disabled =
     $("plates").disabled =
     $("copyVisit").disabled =
@@ -269,15 +717,17 @@ function issuing(working) {
       working;
 }
 function resume() {
-  if (resumed || !identity()) return;
+  if (plan || resumed || !identity()) return;
   resumed = true;
   const generation = revision;
   issuing(true);
   request("resume")
     .then((r) => {
+      if (plan) return;
       showTicket(r);
       if (
         generation === revision &&
+        !$("creditOffer").open &&
         r.status === "saved" &&
         !$("reply").value &&
         !saving
@@ -352,7 +802,7 @@ async function copy(next) {
     issuing(false);
   }
 }
-$("copyVisit").onclick = () => copy(false);
+$("copyVisit").onclick = () => (plan ? copyGroup(false) : copy(false));
 $("another").textContent = "Copy a different prompt →";
 $("another").onclick = () => copy(true);
 $("single").onclick = () => {
@@ -365,6 +815,8 @@ $("repeat").onclick = () => {
 };
 function clearReview() {
   revision++;
+  $("batchOutcomes").replaceChildren();
+  $("saveVisit").textContent = "Submit for review";
   $("saveVisit").disabled = true;
   $("saveVisit").hidden = false;
   $("saveVisit").onclick = null;
@@ -376,23 +828,28 @@ function clearReview() {
 const plateResults = {
   "transient-outburst": {
     title: "Possible temporary brightening",
-    meaning: "Your AI suspects an outburst, a sudden increase in light. Astronomers call a temporary event a transient. More photos could show whether the star faded again.",
+    meaning:
+      "Your AI suspects an outburst, a sudden increase in light. Astronomers call a temporary event a transient. More photos could show whether the star faded again.",
   },
   variable: {
     title: "Possible change in brightness",
-    meaning: "Your AI thinks the star changed brightness relative to nearby stars. Other photos can help show whether the change repeats.",
+    meaning:
+      "Your AI thinks the star changed brightness relative to nearby stars. Other photos can help show whether the change repeats.",
   },
   artifact: {
     title: "Possible image defect",
-    meaning: "Your AI suspects an artifact. A scratch or a blurry image can make a star appear brighter or fainter.",
+    meaning:
+      "Your AI suspects an artifact. A scratch or a blurry image can make a star appear brighter or fainter.",
   },
   "no-change": {
     title: "No clear change in brightness",
-    meaning: "Your AI found no clear change compared with nearby stars. The star could still have changed between photos.",
+    meaning:
+      "Your AI found no clear change compared with nearby stars. The star could still have changed between photos.",
   },
   uncertain: {
     title: "Hard to tell",
-    meaning: "Your AI couldn’t tell whether the star really changed brightness. A clearer photo or a second look could help.",
+    meaning:
+      "Your AI couldn’t tell whether the star really changed brightness. A clearer photo or a second look could help.",
   },
 };
 
@@ -421,7 +878,9 @@ function explain(r, report) {
       );
     const { title, meaning } = plateResults[v];
     const details = [
-      verified === "yes" ? meaning : "Your AI couldn’t identify the same star in every image, so it couldn’t compare brightness reliably.",
+      verified === "yes"
+        ? meaning
+        : "Your AI couldn’t identify the same star in every image, so it couldn’t compare brightness reliably.",
     ];
     if (rank !== "none") {
       const order = rank.toUpperCase().split(">");
@@ -444,8 +903,18 @@ function explain(r, report) {
         "Use none for all five measurements unless reporting a transit.",
       );
     return verdict === "uncertain"
-      ? { title: "Hard to tell", details: ["Your AI couldn’t tell whether the star dims regularly. More measurements could help."] }
-      : { title: "No clear repeating dips", details: ["Your AI found no clear pattern in this stretch of data. A small planet or one with a long orbit can be easy to miss."] };
+      ? {
+          title: "Hard to tell",
+          details: [
+            "Your AI couldn’t tell whether the star dims regularly. More measurements could help.",
+          ],
+        }
+      : {
+          title: "No clear repeating dips",
+          details: [
+            "Your AI found no clear pattern in this stretch of data. A small planet or one with a long orbit can be easy to miss.",
+          ],
+        };
   }
   const [period, epoch, hours, depth, events] = values.map(Number);
   if (
@@ -464,7 +933,10 @@ function explain(r, report) {
     throw Error(
       "Check the five measurements. A possible transit needs at least three observed dips, a period up to 25 days and timing that fits this shard.",
     );
-  const percent = Number((depth / 10000).toPrecision(5)).toLocaleString("en-US", { maximumFractionDigits: 16 });
+  const percent = Number((depth / 10000).toPrecision(5)).toLocaleString(
+    "en-US",
+    { maximumFractionDigits: 16 },
+  );
   return {
     title: "Possible repeating dips",
     details: [
@@ -583,7 +1055,11 @@ function catalogMessage(c) {
 function receipt(r) {
   if (r.status !== "saved" || !r.receipt)
     throw Error("No saved receipt found.");
-  if (current?.id === r.id || (!current?.id && kind === (r.kind || "curve"))) {
+  track([r]);
+  if (
+    !plan &&
+    (current?.id === r.id || (!current?.id && kind === (r.kind || "curve")))
+  ) {
     showTicket(r);
     $("copyStatus").textContent = "";
   }
@@ -606,7 +1082,8 @@ function receipt(r) {
     (known
       ? known.body
       : r.kind === "plates"
-        ? (plateResults[r.verdict]?.meaning ?? "Researchers can now compare your report with other observations.")
+        ? (plateResults[r.verdict]?.meaning ??
+          "Researchers can now compare your report with other observations.")
         : {
             transit:
               "Your AI found repeating dips. We have no matching catalog entry on file for this result. Our coverage is incomplete. This is an unverified lead until researchers check later observations and rule out other causes.",
@@ -717,6 +1194,7 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo }) {
 export const visitor = {
   resume,
   checkReply,
+  checkSet,
   clearReview,
   get saving() {
     return saving;
