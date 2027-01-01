@@ -8,7 +8,7 @@ import {
   shardLabel,
   identity,
   submitCredited,
-} from "./credit.js?v=prompt6";
+} from "./credit.js?v=prompt7";
 const $ = (id) => document.getElementById(id);
 let stock,
   stockRequest = 0;
@@ -237,7 +237,15 @@ let open = [],
   size = 1,
   token,
   packing = false;
-const sizes = [...$("sizePicker").querySelectorAll("button")];
+// Pages can serve an older HTML document with updated modules during a rollout.
+// Normalize its five visit-goal buttons before binding the prompt controls.
+const picker = $("sizePicker") || $("goalPicker");
+const sizes = [...picker.querySelectorAll("button")];
+if (picker.id === "goalPicker") {
+  picker.id = "sizePicker";
+  picker.querySelector("legend").textContent = "Shards in one prompt";
+  sizes.forEach((button, i) => (button.textContent = String(i + 1)));
+}
 function selectSize(n) {
   size = n;
   token = null;
@@ -697,7 +705,8 @@ async function refreshStock() {
       credentials: "omit",
       headers: { "Content-Type": "application/json", apikey: publishable },
       body: JSON.stringify({ proof: identity() || null }),
-      signal: AbortSignal.timeout(9000),
+      // The copy request checks actual stock. This hint never gates startup.
+      signal: AbortSignal.timeout(3000),
     });
     if (!res.ok) return;
     const value = await res.json();

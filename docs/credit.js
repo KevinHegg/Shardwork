@@ -902,4 +902,7 @@ function watchUpdates(history) {
   }, 300000);
 }
 
+// Refresh the anonymous copy on cached pages before applying signed-in state.
+$("creditIdentity").textContent = "Participating anonymously?";
+$("openMine").textContent = "Enable attribution for your research";
 setupVisit();

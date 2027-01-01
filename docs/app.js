@@ -11,8 +11,8 @@ import {
 } from "./passkeys.js?v=device1";
 import { copyText } from "./clipboard.js";
 import { identifyReply, reviewReply } from "./return-reply.js?v=community2";
-import { creditLink } from "./credit.js?v=prompt6";
-import { visitor } from "./participate.js?v=prompt6";
+import { creditLink } from "./credit.js?v=prompt7";
+import { visitor } from "./participate.js?v=prompt7";
 import { streak, check, digest } from "./core.js";
 import { example } from "./practice.js";
 import { url, publishable } from "./config.js?v=beta1";

@@ -616,3 +616,90 @@ test("One mobile selection copies exactly one prompt of the chosen size and rese
   expect(issued).toHaveLength(15);
   expect(errors).toEqual([]);
 });
+
+test("A cached visit-goal page upgrades in place, even with the stock request pending", async ({
+  page,
+}) => {
+  const { issued, errors } = await mock(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route(base, async (route) => {
+    const source = await (await route.fetch()).text();
+    const legacy = source
+      .replace('id="sizePicker"', 'id="goalPicker"')
+      .replace("Shards in one prompt", "Your goal for this visit")
+      .replace(
+        /(<fieldset id="goalPicker">[\s\S]*?<\/legend>)[\s\S]*?(<\/fieldset>)/,
+        "$1" +
+          [1, 5, 10, 25, 50].map((n) => "<button>" + n + "</button>").join("") +
+          "$2",
+      )
+      .replace(
+        'id="stock" role="status" hidden>',
+        'id="stock" role="status">Checking available shards…',
+      )
+      .replace("Participating anonymously?", "Participating anonymously")
+      .replace("Enable attribution for your research", "Enable research credit")
+      .replace("Copy 1 shard", "Copy a real prompt");
+    await route.fulfill({ contentType: "text/html", body: legacy });
+  });
+  let release;
+  const stall = new Promise((resolve) => {
+    release = resolve;
+  });
+  let checks = 0;
+  await page.route("**/rpc/sw_visit_stock", async (r) => {
+    checks++;
+    await stall;
+    await r.fulfill({ json: { curve: 0, plates: 0, mix: 0 } }).catch(() => {});
+  });
+  try {
+    await page.goto(base);
+    await expect(page.locator("#creditIdentity")).toHaveText(
+      "Participating anonymously?",
+    );
+    await expect(page.locator("#openMine")).toHaveText(
+      "Enable attribution for your research",
+    );
+    await expect(page.locator("#stock")).toBeHidden();
+    await expect(page.locator("#sizePicker button")).toHaveText([
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+    ]);
+    await expect(page.locator("#copyVisit")).toBeEnabled();
+    expect(checks).toBe(1);
+    await page.click("#copyVisit");
+    await expect(page.locator("#copyStatus")).toContainText("Copied 1 shard.");
+    expect(issued).toHaveLength(1);
+  } finally {
+    release();
+  }
+  await expect(page.locator("#copyVisit")).toBeEnabled();
+  expect(errors).toEqual([]);
+});
+
+test("Anonymous attribution fits narrow screens with an existing visit", async ({
+  page,
+}) => {
+  await mock(page);
+  await page.addInitScript(() =>
+    sessionStorage.setItem("sw-visitor-v1", "d".repeat(64)),
+  );
+  await page.goto(base);
+  await expect(page.locator("#endCredit")).toBeVisible();
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page
+      .locator("#creditBar")
+      .screenshot({ path: "/tmp/swattr" + width + ".png" });
+    expect(
+      await page
+        .locator("#creditBar")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+  }
+  await page.click("#openMine");
+  await expect(page.locator("#creditEmail")).toBeVisible();
+});

@@ -793,6 +793,16 @@
   #creditBar {
     padding: 12px;
   }
+  #creditBar:not(.verified) .creditActions {
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: stretch;
+  }
+  #creditBar:not(.verified) #openMine {
+    text-wrap: balance;
+    line-height: 1.25;
+  }
   #creditBar.verified .creditActions {
     width: 100%;
     gap: 6px;
