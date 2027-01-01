@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { digest } from "../docs/core.js";
 import feed from "../docs/sky-news.json" with { type: "json" };
 const base = "http://127.0.0.1:4173/";
-async function mock(page) {
+async function mock(page, entries = []) {
   const issued = [],
     submitted = [],
     claims = [],
@@ -30,7 +30,7 @@ async function mock(page) {
           headers: { "Access-Control-Allow-Origin": "*" },
         });
     if (url.pathname.endsWith("/intake"))
-      return reply({ history: [], entries: [], shard: null });
+      return reply({ history: [], entries, shard: null });
     if (url.pathname.endsWith("sw_news"))
       return reply({
         feeds: feed,
@@ -173,8 +173,34 @@ test("News, counters, daily illustration, links and narrow layout", async ({
   const { issued, errors } = await mock(page);
   await page.goto(base + "#news");
   await expect(page.locator("#dayPlanet h2")).toBeVisible();
-  await expect(page.locator("#newsLists article")).toHaveCount(4);
+  await expect(
+    page.locator("#newsLists article, #newsMore article"),
+  ).toHaveCount(4);
   await expect(page.locator("#statsGrid a")).toHaveCount(6);
+  await expect(page.locator("#newsCandidates")).toContainText(
+    "No candidates published yet",
+  );
+  await expect(page.locator("#newsCandidates summary")).toHaveCount(0);
+  await expect(page.locator("#newsLists h2")).toHaveText([
+    "Possible new worlds",
+    "New worlds in the catalog",
+  ]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator("#newsLists .skyItem").first()).toBeInViewport();
+  for (const panel of await page
+    .locator("#newsLists article, #newsMore article")
+    .all()) {
+    const toggle = panel.locator("summary");
+    const n = await panel.locator(".skyItem").count();
+    await expect(panel.locator(".skyItem:visible")).toHaveCount(1);
+    await expect(toggle).toHaveText("Show " + (n - 1) + " more");
+    await toggle.click();
+    await expect(toggle).toHaveText("Show less");
+    await expect(panel.locator(".skyItem:visible")).toHaveCount(n);
+    await toggle.press("Enter");
+    await expect(panel.locator(".skyItem:visible")).toHaveCount(1);
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
   for (const width of [320, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 890 });
     await page.screenshot({ path: "/tmp/sky" + width + ".png" });
@@ -222,4 +248,31 @@ test("A full 50-result paste saves each ticket once and can be reclaimed after r
   await expect(page.locator("#summary")).toContainText("0 new");
   expect(submitted).toHaveLength(50);
   expect(errors).toEqual([]);
+});
+
+test("News leads with the newest approved Shardwork candidate only", async ({
+  page,
+}) => {
+  await mock(page, [
+    { approved_at: "2026-12-01", title: "Older report" },
+    { approved_at: null, title: "Draft" },
+    {
+      approved_at: "2027-01-01",
+      title: "Latest report",
+      summary: "A dimming star.",
+    },
+  ]);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(base + "#news");
+  const box = page.locator("#newsCandidates");
+  await expect(box.locator("h3:visible")).toHaveText(["Latest report"]);
+  await expect(box.locator("h3").first()).toBeInViewport();
+  await expect(box).not.toContainText("Draft");
+  await box.locator("summary").click();
+  await expect(box.locator("h3:visible")).toHaveText([
+    "Latest report",
+    "Older report",
+  ]);
+  await box.locator('a[href="#candidates"]').click();
+  await expect(page.locator("#entries")).toContainText("A dimming star.");
 });

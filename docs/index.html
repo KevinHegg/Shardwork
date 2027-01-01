@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="./sky.css?v=activity5" />
     <link rel="icon" href="./mark.svg" />
     <link rel="stylesheet" href="./controls.css?v=1" />
-    <link rel="stylesheet" href="./visitor.css?v=community2" />
+    <link rel="stylesheet" href="./visitor.css?v=news3" />
   </head>
   <body>
     <canvas id="sky" aria-hidden="true"></canvas>
@@ -402,13 +402,16 @@
       </section>
       <section id="news" hidden>
         <div class="intro">
-          <div class="tag">Beyond our solar system</div>
           <h1>Planet news</h1>
-          <p>Meet distant worlds and see how astronomers check the evidence. A candidate still needs confirmation.</p>
         </div>
-        <div id="dayPlanet"></div>
-        <div id="newsStatus" role="status">Loading the latest catalog reports…</div>
+        <article id="newsCandidates">
+          <h2>Shardwork candidates</h2>
+          <div id="candidatePreview" aria-live="polite">Checking for published reports…</div>
+        </article>
         <div id="newsLists"></div>
+        <div id="newsStatus" role="status">Loading the latest catalog reports…</div>
+        <div id="dayPlanet"></div>
+        <div id="newsMore"></div>
       </section>
       <section id="candidates" hidden>
         <div class="intro">
@@ -440,6 +443,6 @@
       </div>
       <div id="body"></div>
     </dialog>
-    <script type="module" src="./app.js?v=community2"></script>
+    <script type="module" src="./app.js?v=news3"></script>
   </body>
 </html>

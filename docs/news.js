@@ -103,16 +103,72 @@ function planetOfDay(pool) {
   );
   $("dayPlanet").replaceChildren(art, box);
 }
-function panel(heading, description, items, footer) {
+function preview(section, items, label) {
+  if (!items.length) {
+    section.append(tag("p", "No entries available right now."));
+    return;
+  }
+  const [first, ...rest] = items;
+  section.append(first);
+  if (!rest.length) return;
+  const more = tag("details");
+  const toggle = tag("summary");
+  const count = rest.length;
+  const update = () => {
+    toggle.textContent = more.open ? "Show less" : `Show ${count} more`;
+    toggle.setAttribute("aria-label", toggle.textContent + " · " + label);
+  };
+  more.addEventListener("toggle", update);
+  update();
+  more.append(toggle, ...rest);
+  section.append(more);
+}
+export function candidateNews(rows, available) {
+  const box = $("candidatePreview");
+  const expanded = box.querySelector("details")?.open;
+  box.replaceChildren();
+  if (!rows.length) {
+    box.append(
+      tag(
+        "p",
+        available
+          ? "No candidates published yet. We’re checking for dips that repeat in other observations."
+          : "Candidate reports are temporarily unavailable.",
+      ),
+      link("Track our search →", "./mission.html#findings"),
+    );
+    return;
+  }
+  const items = [...rows]
+    .sort((a, b) => Date.parse(b.approved_at) - Date.parse(a.approved_at))
+    .map((r) => {
+      const item = tag("div", null, "skyItem");
+      item.append(
+        tag("span", "Published " + dateStr(r.approved_at), "tag"),
+        tag("h3", r.title),
+      );
+      if (r.summary) item.append(tag("p", r.summary));
+      return item;
+    });
+  preview(box, items, "Shardwork candidates");
+  if (expanded && box.querySelector("details"))
+    box.querySelector("details").open = true;
+  box.append(link("See candidate reports and evidence →", "#candidates"));
+}
+function panel(container, heading, description, items, footer) {
   const section = tag("article");
   section.append(tag("h2", heading), tag("p", description));
-  for (const [title, url, body] of items) {
-    const div = tag("div", null, "skyItem");
-    div.append(link(title, url), tag("p", body));
-    section.append(div);
-  }
+  preview(
+    section,
+    items.map(([title, url, body]) => {
+      const div = tag("div", null, "skyItem");
+      div.append(link(title, url), tag("p", body));
+      return div;
+    }),
+    heading,
+  );
   if (footer) section.append(footer);
-  $("newsLists").append(section);
+  $(container).append(section);
 }
 function render(local, f, offline) {
   const data = (k) => (Array.isArray(f[k]?.data) ? f[k].data : []);
@@ -144,29 +200,18 @@ function render(local, f, offline) {
   const status =
     (offline || stale ? "Saved NASA snapshot" : "NASA Exoplanet Archive") +
     " · " +
-    dateStr(f.confirmed?.updated) +
+    dateStr(f.confirmed?.updated);
+  $("counterDate").textContent =
+    status +
     ". Counts use catalog dates in UTC. A dash means data is unavailable.";
-  $("counterDate").textContent = status;
-  $("newsStatus").textContent = status;
+  $("newsStatus").textContent = status + " UTC";
   planetOfDay(data("picks"));
   $("newsLists").replaceChildren();
-  const first = data("firsts").slice(0, 6);
+  $("newsMore").replaceChildren();
   panel(
-    "New worlds in the catalog",
-    "Each date marks the first published set of measurements for a confirmed planet in the archive. Discovery may have come earlier.",
-    first.map((x) => {
-      const w = data("planets").find((y) => y.pl_name === x.pl_name);
-      return [
-        x.pl_name + " →",
-        planetURL(x.pl_name),
-        [dateStr(x.added), w && facts(w)].filter(Boolean).join(" · "),
-      ];
-    }),
-    link("All archive announcements →", listURL),
-  );
-  panel(
+    "newsLists",
     "Possible new worlds",
-    "NASA’s TESS space telescope looks for dips in starlight. These objects still carry the planet candidate label. Their sizes are estimates.",
+    "NASA’s TESS telescope spotted dips in starlight. These possible planets still need confirmation.",
     data("candidates")
       .slice(0, 5)
       .map((x) => [
@@ -176,6 +221,21 @@ function render(local, f, offline) {
         dateStr(x.toi_created) + " · " + facts(x),
       ]),
     link("Browse TESS objects of interest →", toiURL),
+  );
+  const first = data("firsts").slice(0, 6);
+  panel(
+    "newsLists",
+    "New worlds in the catalog",
+    "Dates show when NASA added each confirmed planet to its archive.",
+    first.map((x) => {
+      const w = data("planets").find((y) => y.pl_name === x.pl_name);
+      return [
+        x.pl_name + " →",
+        planetURL(x.pl_name),
+        [dateStr(x.added), w && facts(w)].filter(Boolean).join(" · "),
+      ];
+    }),
+    link("All archive announcements →", listURL),
   );
   const stories = data("stories")
     .filter((x) => /^https:\/\/science\.nasa\.gov\//.test(x.url))
@@ -205,8 +265,8 @@ function render(local, f, offline) {
       "Researchers used archival observations to study a world less than a million years old.",
     ],
   );
-  panel("Discovery stories", "Selected reading from NASA Science.", stories);
   panel(
+    "newsMore",
     "Inside Shardwork",
     "See what visitors and connected researchers are doing. These counts leave out practice.",
     [
@@ -239,6 +299,12 @@ function render(local, f, offline) {
         "Open your private contribution history on Participate.",
       ],
     ],
+  );
+  panel(
+    "newsMore",
+    "Discovery stories",
+    "Selected reading from NASA Science.",
+    stories,
   );
 }
 let last = 0;

@@ -1,4 +1,4 @@
-import { loadNews, publicCredits } from "./news.js?v=community2";
+import { loadNews, publicCredits, candidateNews } from "./news.js?v=news3";
 import { captcha } from "./turnstile.js?v=2";
 import {
   authorization,
@@ -604,9 +604,10 @@ function logbook() {
       )
       .join("") || "<article>Your first verdict will appear here.</article>";
   $("#history").insertAdjacentHTML("afterbegin", boards);
+  const published = entries.filter((r) => r.approved_at && r.title);
+  candidateNews(published, available);
   $("#entries").innerHTML =
-    entries
-      .filter((r) => r.approved_at && r.title)
+    published
       .map(
         (r) =>
           '<article class="entry"><div class="eyebrow">' +
@@ -637,7 +638,7 @@ function logbook() {
     (available
       ? "<article>No candidate reports have been approved yet.</article>"
       : "<article>Candidate reports are unavailable right now. Refresh to try again.</article>");
-  if (entries.length) publicCredits(entries.filter(x=>x.approved_at && x.title));
+  if (published.length) publicCredits(published);
 }
 function comparison(r) {
   if (r.shard_id === "practice-01")
