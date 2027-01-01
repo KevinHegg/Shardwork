@@ -11,8 +11,8 @@ import {
 } from "./passkeys.js?v=device1";
 import { copyText } from "./clipboard.js";
 import { identifyReply, reviewReply } from "./return-reply.js?v=community2";
-import { creditLink } from "./credit.js?v=credit4";
-import { visitor } from "./participate.js?v=field5";
+import { creditLink } from "./credit.js?v=prompt6";
+import { visitor } from "./participate.js?v=prompt6";
 import { streak, check, digest } from "./core.js";
 import { example } from "./practice.js";
 import { url, publishable } from "./config.js?v=beta1";
@@ -75,7 +75,6 @@ function route() {
   $("#daily").hidden=page!=="daily";
   $("#dailyDraft").hidden=practiceMode;
   $("#notice").hidden=page==="participate" || page==="candidates" || page==="news";
-  if (page === "participate") visitor.resume();
   if (page === "participate" || page === "news") loadNews();
   for (let a of document.querySelectorAll("nav a")) {
     const active = a.hash === "#" + page;

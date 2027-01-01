@@ -2,13 +2,14 @@ import { digest } from "../docs/core.js";
 import { test, expect } from "@playwright/test";
 for (const width of [390, 1200])
   test(
-    "Visitor warm-up, prompt match, save and resume " + width,
+    "Visitor warm-up, prompt match, return after refresh without restoring prompt " +
+      width,
     async ({ page, context }) => {
       await page.setViewportSize({ width, height: 860 });
       await context.grantPermissions(["clipboard-read", "clipboard-write"]);
       let ticket,
         submitted = 0;
-      await page.route("**/rest/v1/rpc/sw_community", async (route) => {
+      await page.route("**/rest/v1/rpc/sw_{community,pack}", async (route) => {
         const body = route.request().postDataJSON();
         if (body.op === "start")
           ticket = {
@@ -34,7 +35,9 @@ for (const width of [390, 1200])
             receipt: "test-receipt",
           };
         }
-        return route.fulfill({ json: ticket });
+        return route.fulfill({
+          json: body.op === "start" ? { results: [ticket] } : ticket,
+        });
       });
       await page.route("**/intake", (route) =>
         route.fulfill({ json: { entries: [], history: [], shard: null } }),
@@ -47,14 +50,14 @@ for (const width of [390, 1200])
       await page.screenshot({ path: "/tmp/warm" + width + ".png" });
       await page.click("#repeat");
       await page.click("#copyVisit");
-      await expect(page.locator("#copyVisit")).toContainText("Copied");
+      await expect(page.locator("#copyStatus")).toContainText("Copied");
       const text = await page.evaluate(() => navigator.clipboard.readText());
       expect(text).toContain(ticket.data.trim());
       expect(text).not.toContain(
         await page.evaluate(() => sessionStorage.getItem("sw-visitor-v1")),
       );
       await page.reload();
-      await expect(page.locator("#prompt")).toHaveValue(text);
+      await expect(page.locator("#prompt")).toHaveValue("");
       await page.fill("#reply", "SHARD_ID: wrong\nSHARD_HASH: " + ticket.hash);
       await expect(page.locator("#saveVisit")).toBeDisabled();
       await page.fill(
@@ -76,7 +79,7 @@ for (const width of [390, 1200])
       await expect(page.locator("#saved")).toBeHidden();
       await expect(page.locator("#saveVisit")).toBeDisabled();
       await page.reload();
-      await expect(page.locator("#receipt")).toContainText("test-receipt");
+      await expect(page.locator("#saved")).toBeHidden();
       await page.fill("#reply", "SHARD_ID: wrong");
       await page.click("#clearReply");
       await expect(page.locator("#reply")).toHaveValue("");

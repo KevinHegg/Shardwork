@@ -7,20 +7,15 @@ import {
   offerCredit,
   shardLabel,
   identity,
-  visitStore,
   submitCredited,
-} from "./credit.js?v=credit4";
+} from "./credit.js?v=prompt6";
 const $ = (id) => document.getElementById(id);
 let stock,
   stockRequest = 0;
 let current,
-  resumed,
   revision = 0,
   saving = false;
 let kind = "curve";
-try {
-  if (localStorage.getItem("sw-public-kind") === "plates") kind = "plates";
-} catch {}
 const fields = {
   provider: "visitProvider",
   model: "visitModel",
@@ -155,9 +150,6 @@ async function request(
         span: "The events don’t fit the observation window. Ask your AI to check its measurements.",
       }[r.error] || "Check the prompt and try again.",
     );
-  if (r.status === "open" && (op === "start" || op === "resume")) {
-    await verifyTicket(r, mode);
-  }
   return r;
 }
 async function verifyTicket(r, mode) {
@@ -203,7 +195,7 @@ function photos(r) {
   for (const src of blobs) URL.revokeObjectURL(src);
   blobs = [];
   $("plateStrip").hidden = !r.photos;
-  $("trace").toggleAttribute("hidden", !!r.photos || !!plan);
+  $("trace").toggleAttribute("hidden", !!r.photos || open.length !== 1);
   if (!r.photos) return;
   for (const [letter, h, strip = r.strip] of r.photos) {
     const slot = document.createElement("div");
@@ -240,46 +232,17 @@ function photos(r) {
     });
   }
 }
-const packKey = "sw-pack-v1";
-let plan,
+// One prompt per copy. Ticket validity is independent of this page's lifetime.
+let open = [],
+  size = 1,
+  token,
   packing = false;
-try {
-  const p = JSON.parse(visitStore().getItem(packKey));
-  if (
-    p?.until > Date.now() &&
-    Number.isInteger(p.goal) &&
-    p.goal > 0 &&
-    p.goal <= 50 &&
-    ["mix", "curve", "plates"].includes(p.kind) &&
-    Array.isArray(p.open)
-  )
-    plan = p;
-} catch {}
-
-function storeSet() {
-  try {
-    if (plan) visitStore().setItem(packKey, JSON.stringify(plan));
-    else visitStore().removeItem(packKey);
-  } catch {}
-}
-function setGoal(goal, mode) {
-  plan =
-    goal === 1 && mode !== "mix"
-      ? null
-      : {
-          goal,
-          kind: mode,
-          issued: 0,
-          open: [],
-          saved: [],
-          group: [],
-          until: Date.now() + 86400000,
-        };
-  storeSet();
-  setKind(mode);
-  drawPlan();
-  stockButtons();
-  if (!plan) resume();
+const sizes = [...$("sizePicker").querySelectorAll("button")];
+function selectSize(n) {
+  size = n;
+  token = null;
+  $("copyStatus").textContent = "";
+  renderPrompt([]);
 }
 function groupPrompt(tickets) {
   if (tickets.length === 1) return promptFor(tickets[0]);
@@ -292,23 +255,13 @@ function groupPrompt(tickets) {
       .join("\n\n")
   );
 }
-function drawPlan() {
-  const goal = plan?.goal || 1;
-  for (const b of $("goalPicker").querySelectorAll("button"))
-    b.setAttribute("aria-pressed", String(+b.textContent === goal));
-  $("batchInfo").hidden = !plan;
-  $("resetBatch").hidden = !plan?.issued;
-  $("pendingCopies").hidden = true;
-  $("pendingButtons").replaceChildren();
-  $("nextPack").hidden = true;
-  $("another").hidden = !!plan;
-  $("copyVisit").hidden = false;
-  $("copyVisit").classList.remove("recopy");
-  if (!plan) return;
-  const active = plan.open.filter((x) => Date.parse(x.expires) > Date.now());
-  const pending = active.filter((x) => plan.group.includes(x.id));
-  const chunk = pending.length ? pending : active.slice(0, 5);
+function renderPrompt(active) {
+  open = active;
+  current = active.length === 1 ? active[0] : null;
+  if (active.length) size = active.length;
   $("pendingCopies").hidden = active.length < 2;
+  $("pendingCopies").open = false;
+  $("pendingButtons").replaceChildren();
   for (const t of active) {
     const single = document.createElement("button");
     single.textContent = shardLabel(t);
@@ -329,57 +282,25 @@ function drawPlan() {
     };
     $("pendingButtons").append(single);
   }
-  const left = Math.max(0, Math.min(goal - plan.issued, stock?.[kind] ?? 50));
-  const size = Math.min(5, left);
-  $("batchMeter").max = goal;
-  $("batchMeter").value = plan.saved.length;
-  $("batchCount").textContent =
-    plan.saved.length +
-    " of " +
-    goal +
-    " saved · " +
-    active.length +
-    " awaiting replies";
-  $("batchHint").textContent =
-    goal > 1
-      ? "Copy up to five per chat. Each group is valid for 24 hours. Paste replies together or separately."
-      : "We’ll choose an available observation for you.";
-  $("issued").hidden = !chunk.length;
-  $("info").textContent = chunk.map(shardLabel).join(" · ");
-  $("prompt").value = chunk.length ? groupPrompt(chunk) : "";
+  $("issued").hidden = !active.length;
+  $("info").textContent = active.map(shardLabel).join(" · ");
+  $("prompt").value = active.length ? groupPrompt(active) : "";
   $("previewVisit").open = false;
   $("trace").replaceChildren();
-  $("trace").setAttribute("hidden", "");
-  const imageSets = chunk.filter((t) => t.photos);
-  photos(
-    imageSets.length
-      ? {
-          photos: imageSets.flatMap((t) =>
-            t.photos.map(([label, h]) => [
-              shardLabel(t) + " · " + label,
-              h,
-              t.strip,
-            ]),
-          ),
-        }
-      : {},
-  );
-
-  $("copyVisit").hidden = !chunk.length && !left;
-  $("copyVisit").textContent = chunk.length
-    ? "Copy again · " + chunk.length + " pending"
-    : "Copy " + size + (size === 1 ? " prompt" : " shards");
-  $("nextPack").hidden = !chunk.length || !left;
-  $("copyVisit").classList.toggle("recopy", !!chunk.length && !!left);
-  $("nextPack").textContent = "Copy next " + size + " →";
-  if (!left && active.length)
-    $("batchHint").textContent =
-      "Return the pending replies below. Copy again gives you the same observations.";
-  if (!left && !active.length)
-    $("batchHint").textContent =
-      plan.saved.length === goal
-        ? "Set complete. Your contributions are saved."
-        : "This set has ended. Saved replies still count.";
+  if (current) {
+    photos(current);
+    if (!current.photos) plot(current.data);
+  } else {
+    const images = active.flatMap((t) =>
+      (t.photos || []).map(([label, h]) => [
+        shardLabel(t) + " · " + label,
+        h,
+        t.strip,
+      ]),
+    );
+    photos(images.length ? { photos: images } : {});
+  }
+  stockButtons();
 }
 async function pack(op, items, token) {
   if (op === "submit") {
@@ -393,6 +314,8 @@ async function pack(op, items, token) {
     headers: { "Content-Type": "application/json", apikey: publishable },
     body: JSON.stringify({ session: identity(true), op, items, token }),
   });
+  if (op === "start" && !resp.ok)
+    throw Error("Couldn’t load this prompt. Tap Copy to try again.");
   if (!resp.ok)
     throw Error(
       "Couldn’t verify this group. Review the same replies again to check receipts.",
@@ -402,35 +325,31 @@ async function pack(op, items, token) {
     throw Error("Cannot verify this group. Check the reply format.");
   return out;
 }
-async function preparePack(next) {
-  const pending = plan.open.filter((x) => Date.parse(x.expires) > Date.now());
-  if (!next && pending.length) {
-    const recent = pending.filter((x) => plan.group.includes(x.id));
-    return recent.length ? recent : pending.slice(0, 5);
+async function preparePack() {
+  if (open.length) {
+    const valid = open.filter((t) => Date.parse(t.expires) > Date.now());
+    if (valid.length !== open.length) {
+      renderPrompt(valid);
+      throw Error("A prompt expired. Check the selection and copy again.");
+    }
+    return open;
   }
-  const n = Math.min(5, plan.goal - plan.issued, stock?.[kind] ?? 50);
-  if (!n) throw Error("All requested prompts have been issued.");
-  plan.token ??= crypto.randomUUID();
-  storeSet();
+  token ??= crypto.randomUUID();
   const { results, stop } = await pack(
     "start",
-    Array(n).fill({ kind }),
-    plan.token,
+    Array(size).fill({ kind }),
+    token,
   );
+  if (results.length > size) throw Error("Unexpected number of shards.");
   const ready = [];
   for (const t of results) {
     if (t.status !== "open") continue;
     await verifyTicket(t, t.kind || "curve");
     ready.push(t);
   }
-  plan.token = null;
+  token = null;
   spend(ready);
-  plan.group = ready.map((x) => x.id);
-  plan.issued += ready.length;
-  plan.open.push(...ready);
-  plan.until = Date.now() + 86400000;
-  storeSet();
-  drawPlan();
+  renderPrompt(ready);
   if (!ready.length)
     throw Error(
       stop === "limit"
@@ -439,13 +358,15 @@ async function preparePack(next) {
     );
   return ready;
 }
-async function copyGroup(next) {
+async function copyGroup() {
   if (packing || saving) return;
   packing = true;
   issuing(true);
-  $("copyStatus").textContent = "Preparing your group…";
+  $("copyStatus").textContent = "Preparing your prompt…";
   try {
-    const ready = preparePack(next);
+    const requested = size;
+    const ready = preparePack();
+    // Begin the clipboard write during the click for Safari.
     const write =
       window.ClipboardItem && navigator.clipboard?.write
         ? navigator.clipboard
@@ -475,14 +396,13 @@ async function copyGroup(next) {
       }
     }
     $("copyStatus").textContent =
+      (group.length < requested
+        ? "Only " + group.length + " available. "
+        : "") +
       "Copied " +
       group.length +
-      " shard" +
-      (group.length === 1 ? "" : "s") +
-      ". Paste into a fresh AI chat. Return completed replies together." +
-      (group.length < 5 && plan.issued < plan.goal
-        ? " Only a partial group was available."
-        : "");
+      (group.length === 1 ? " shard." : " shards.") +
+      " Paste into a new AI chat.";
   } catch (e) {
     $("copyStatus").textContent = e.message;
   } finally {
@@ -491,21 +411,16 @@ async function copyGroup(next) {
   }
 }
 function track(results) {
-  if (!plan) return;
-  for (const r of results) {
-    if (!r.receipt || !plan.open.some((x) => x.id === r.id)) continue;
-    plan.open = plan.open.filter((x) => x.id !== r.id);
-    if (!plan.saved.includes(r.id)) plan.saved.push(r.id);
-  }
-  storeSet();
-  drawPlan();
+  const saved = new Set(results.filter((r) => r.receipt).map((r) => r.id));
+  const remaining = open.filter((t) => !saved.has(t.id));
+  if (remaining.length === open.length) return;
+  $("copyStatus").textContent = "";
+  renderPrompt(remaining);
 }
-for (const b of $("goalPicker").querySelectorAll("button"))
+for (const b of sizes)
   b.onclick = () => {
-    if (+b.textContent !== (plan?.goal || 1)) setGoal(+b.textContent, kind);
+    if (+b.textContent !== size) selectSize(+b.textContent);
   };
-$("resetBatch").onclick = () => setGoal(plan.goal, kind);
-$("nextPack").onclick = () => copyGroup(true);
 function itemError(r) {
   return (
     {
@@ -711,22 +626,16 @@ async function checkSet(blocks, parse, raw) {
 
 function setKind(mode) {
   kind = mode;
-  try {
-    localStorage.setItem("sw-public-kind", mode);
-  } catch {}
   $("curves").setAttribute("aria-pressed", String(mode === "curve"));
   $("plates").setAttribute("aria-pressed", String(mode === "plates"));
   $("surprise").setAttribute("aria-pressed", String(mode === "mix"));
   $("kindHelp").textContent =
     mode === "mix"
-      ? "We’ll pick from both types as available. Your AI may need to open photo links."
+      ? "We’ll choose for you. Your AI may need to open image links."
       : mode === "curve"
-        ? "Search telescope measurements for repeating dips. Copy the prompt into a new AI chat."
-        : "Compare photos for changes in a star’s brightness. A strip shows A, B and C from left to right. Your AI can open the image links or use the files below.";
-  $("retryVisit").hidden = true;
-  $("copyStatus").textContent = "";
-  showTicket({ status: "new" });
-  resumed = false;
+        ? "Look for repeating dips in a star’s brightness."
+        : "Compare photos of the same star. Your AI can open the links or use the images below.";
+  selectSize(size);
 }
 for (const [id, mode] of [
   ["curves", "curve"],
@@ -734,42 +643,42 @@ for (const [id, mode] of [
   ["surprise", "mix"],
 ])
   $(id).onclick = () => {
-    if (kind !== mode) {
-      setGoal(
-        Math.max(1, Math.min(plan?.goal || 1, stock?.[mode] ?? 50)),
-        mode,
-      );
-    }
+    if (kind !== mode) setKind(mode);
   };
-setKind(plan?.kind || kind);
-drawPlan();
+setKind(kind);
 function stockButtons() {
-  const n = stock?.[kind];
+  const limit = Math.min(5, stock?.[kind] ?? 5);
+  const busy = packing || saving;
+  if (!open.length && !busy && !token)
+    size = Math.min(size, Math.max(1, limit));
+  $("stock").hidden = limit === 5 || !!open.length;
   $("stock").textContent =
-    n == null
-      ? "Availability checked when you copy. Up to five per chat."
-      : n +
-        " new " +
-        (n === 1 ? "shard" : "shards") +
-        " available to you now. " +
-        (n
-          ? "Up to five per chat."
-          : "Try another type or return pending replies.");
-  const buttons = [...$("goalPicker").querySelectorAll("button")];
-  buttons.forEach((b, i) => {
-    const normal = [1, 5, 10, 25, 50][i];
-    const limit = n == null ? 50 : Math.min(50, n + (plan?.issued || 0));
-    const prev = [0, 1, 5, 10, 25][i];
-    b.textContent = limit > prev && limit < normal ? limit : normal;
-    b.disabled = +b.textContent > limit;
+    limit === 0
+      ? "No shards available. Try another type."
+      : limit < 5
+        ? "Only " +
+          limit +
+          (limit === 1 ? " shard" : " shards") +
+          " available right now."
+        : "";
+  for (const b of sizes) {
+    const n = +b.textContent;
+    const selected = n === size;
+    b.disabled = busy || (n > limit && !(selected && (open.length || token)));
     b.setAttribute(
       "aria-pressed",
-      String(+b.textContent === (plan?.goal || 1) && !b.disabled),
+      String(selected && (limit > 0 || !!open.length || !!token)),
     );
-  });
-  $("another").disabled = n === 0;
-  $("copyVisit").disabled =
-    n === 0 && !(plan?.open.length || current?.status === "open");
+  }
+  $("another").hidden = !limit;
+  $("another").textContent = "Start a new prompt →";
+  $("copyVisit").disabled = busy || (!limit && !open.length && !token);
+  $("copyVisit").textContent = open.length
+    ? "Copy again · " +
+      (open.length === 1 ? shardLabel(open[0]) : open.length + " shards")
+    : limit || token
+      ? "Copy " + size + (size === 1 ? " shard" : " shards")
+      : "No shards available";
 }
 function spend(tickets) {
   if (stock)
@@ -800,15 +709,6 @@ async function refreshStock() {
     )
       return;
     stock = value;
-    if (
-      plan &&
-      plan.goal > plan.issued + stock[kind] &&
-      plan.issued + stock[kind] > 0
-    ) {
-      plan.goal = plan.issued + stock[kind];
-      storeSet();
-    }
-    if (plan && !packing) drawPlan();
   } catch {
   } finally {
     if (!packing && !saving && !$("surprise").disabled) stockButtons();
@@ -818,142 +718,13 @@ refreshStock();
 window.addEventListener("pageshow", (e) => {
   if (e.persisted) refreshStock();
 });
-function showTicket(r) {
-  $("trace").removeAttribute("hidden");
-  current = r;
-  const active = r.status === "open";
-  $("issued").hidden = !active;
-  $("copyVisit").textContent = active
-    ? "Copy prompt · " + shardLabel(r)
-    : r.id
-      ? "Copy next prompt"
-      : kind === "plates"
-        ? "Copy image prompt"
-        : "Copy a real prompt";
-  $("previewVisit").open = false;
-  $("prompt").value = active ? promptFor(r) : "";
-  $("trace").replaceChildren();
-  photos(r);
-  if (active) {
-    $("info").textContent =
-      shardLabel(r) +
-      " · " +
-      r.samples +
-      (r.photos
-        ? " sky images · Return by "
-        : " measurements over " + Math.round(r.span) + " days. Return by ") +
-      new Date(r.expires).toLocaleString(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
-      }) +
-      ".";
-    if (!r.photos) plot(r.data);
-  } else if (r.status === "expired")
-    $("copyStatus").textContent =
-      "Your last prompt expired. Copy a new one to continue.";
-}
 function issuing(working) {
-  for (const el of document.querySelectorAll(
-    "#goalPicker button,#surprise,#nextPack,#resetBatch",
-  ))
-    el.disabled = working;
-  $("curves").disabled =
-    $("plates").disabled =
-    $("copyVisit").disabled =
-    $("another").disabled =
-      working;
-  if (!working) stockButtons();
+  for (const id of ["surprise", "curves", "plates", "another"])
+    $(id).disabled = working;
+  stockButtons();
 }
-function resume() {
-  if (plan || resumed || !identity()) return;
-  resumed = true;
-  const generation = revision;
-  issuing(true);
-  request("resume")
-    .then((r) => {
-      if (plan) return;
-      showTicket(r);
-      if (
-        generation === revision &&
-        !$("creditOffer").open &&
-        r.status === "saved" &&
-        !$("reply").value &&
-        !saving
-      )
-        receipt(r);
-    })
-    .catch(() => {
-      $("copyStatus").textContent = "Couldn’t check the last prompt.";
-      $("retryVisit").hidden = false;
-      $("retryVisit").onclick = () => {
-        resumed = false;
-        $("retryVisit").hidden = true;
-        $("copyStatus").textContent = "";
-        resume();
-      };
-    })
-    .finally(() => issuing(false));
-}
-async function copy(next) {
-  resumed = true;
-  issuing(true);
-  $("retryVisit").hidden = true;
-  $("copyStatus").textContent = "Preparing observations…";
-  const ready =
-    !next &&
-    current?.status === "open" &&
-    Date.parse(current.expires) > Date.now()
-      ? Promise.resolve(current)
-      : request("start", current?.id);
-  try {
-    // Safari needs the write call during the click, before the network returns.
-    const write =
-      window.ClipboardItem && navigator.clipboard?.write
-        ? navigator.clipboard
-            .write([
-              new ClipboardItem({
-                "text/plain": ready.then((r) => {
-                  if (r.status !== "open") throw Error("No open prompt");
-                  return new Blob([promptFor(r)], { type: "text/plain" });
-                }),
-              }),
-            ])
-            .then(
-              () => true,
-              () => false,
-            )
-        : false;
-    const ticket = await ready;
-    if (ticket.id !== current?.id && ticket.status === "open") spend([ticket]);
-    showTicket(ticket);
-    if (ticket.status !== "open") {
-      $("copyStatus").textContent =
-        "This prompt is closed. Choose the next prompt.";
-      return;
-    }
-    if (!(await write)) {
-      try {
-        await copyText($("prompt").value);
-      } catch {
-        $("previewVisit").open = true;
-        $("prompt").select();
-        $("copyStatus").textContent =
-          "Select Copy on your device, then paste into your AI chat.";
-        return;
-      }
-    }
-    $("copyVisit").textContent = "✓ Copied · " + shardLabel(ticket);
-    $("copyStatus").textContent =
-      "Paste into your AI chat, then bring its reply back here.";
-  } catch (e) {
-    $("copyStatus").textContent = e.message;
-  } finally {
-    issuing(false);
-  }
-}
-$("copyVisit").onclick = () => (plan ? copyGroup(false) : copy(false));
-$("another").textContent = "Copy a different prompt →";
-$("another").onclick = () => copy(true);
+$("copyVisit").onclick = copyGroup;
+$("another").onclick = () => selectSize(size);
 $("single").onclick = () => {
   $("hint").textContent =
     "One dip can have many causes. Look for dips separated by the same amount of time.";
@@ -1207,13 +978,6 @@ function receipt(r) {
     throw Error("No saved receipt found.");
   track([r]);
   $("reviewNotes").replaceChildren();
-  if (
-    !plan &&
-    (current?.id === r.id || (!current?.id && kind === (r.kind || "curve")))
-  ) {
-    showTicket(r);
-    $("copyStatus").textContent = "";
-  }
   $("modelInfo").hidden = true;
   $("saved").hidden = false;
   $("clearReply").disabled = false;
@@ -1303,7 +1067,7 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo, raw }) {
     );
     $("saveVisit").disabled = false;
     $("saveVisit").onclick = async () => {
-      if (saving || generation !== revision) return;
+      if (saving || packing || generation !== revision) return;
       let info, note;
       try {
         info = modelData();
@@ -1315,6 +1079,7 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo, raw }) {
       for (const field of Object.values(fields)) $(field).readOnly = true;
       $("clearReply").disabled = true;
       saving = $("reply").readOnly = $("saveVisit").disabled = true;
+      issuing(true);
       $("saveStatus").textContent = "Saving your reply…";
       try {
         const result = await request(
@@ -1349,6 +1114,7 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo, raw }) {
       } finally {
         for (const field of Object.values(fields)) $(field).readOnly = false;
         saving = $("reply").readOnly = false;
+        issuing(false);
         $("clearReply").disabled = false;
       }
     };
@@ -1357,7 +1123,6 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo, raw }) {
   }
 }
 export const visitor = {
-  resume,
   checkReply,
   checkSet,
   clearReview,

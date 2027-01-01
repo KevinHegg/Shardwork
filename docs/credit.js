@@ -9,7 +9,6 @@ const $ = (id) => document.getElementById(id),
 let offered;
 const recentKey = "sw-credit-receipts-v2";
 const key = "sw-credit-device-v1",
-  packKey = "sw-pack-v1",
   idleKey = "sw-visit-last",
   exitKey = "sw-visit-ended",
   idle = 1800000,
@@ -38,7 +37,11 @@ function syncVerified(proof) {
     location.reload();
   };
 }
-const visitKeys = [storage, recentKey, packKey, key, idleKey];
+// Remove obsolete saved plans without affecting verified credit or receipts.
+for (const store of ["localStorage","sessionStorage"]) {
+  try { window[store].removeItem("sw-pack-v1"); } catch {}
+}
+const visitKeys = [storage, recentKey, key, idleKey];
 function read(store, k) {
   try {
     return JSON.parse(store.getItem(k));
@@ -226,7 +229,6 @@ function leave(reason, remote = false) {
   if (!remote && reason !== "expired") {
     const n = recent().length;
     const unfinished =
-      read(visitStore(), packKey)?.open?.length ||
       (!$("prompt").hidden && $("prompt").value.trim());
     if (
       (n || unfinished || $("reply").value.trim()) &&

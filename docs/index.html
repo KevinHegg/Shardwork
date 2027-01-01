@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="./sky.css?v=activity5" />
     <link rel="icon" href="./mark.svg" />
     <link rel="stylesheet" href="./controls.css?v=1" />
-    <link rel="stylesheet" href="./visitor.css?v=field5" />
+    <link rel="stylesheet" href="./visitor.css?v=prompt6" />
   </head>
   <body>
     <canvas id="sky" aria-hidden="true"></canvas>
@@ -70,19 +70,13 @@
               <button id="plates" aria-pressed="false">Sky images</button>
               <button id="surprise" aria-pressed="false">Surprise me</button>
             </fieldset>
-            <p id="kindHelp">Search telescope measurements for repeating dips. Copy the prompt into a new AI chat.</p>
-            <fieldset id="goalPicker">
-              <legend>Your goal for this visit</legend>
-              <button aria-pressed="true">1</button><button aria-pressed="false">5</button><button aria-pressed="false">10</button><button aria-pressed="false">25</button><button aria-pressed="false">50</button>
+            <p id="kindHelp">Look for repeating dips in a star’s brightness.</p>
+            <fieldset id="sizePicker">
+              <legend>Shards in one prompt</legend>
+              <button aria-pressed="true">1</button><button aria-pressed="false">2</button><button aria-pressed="false">3</button><button aria-pressed="false">4</button><button aria-pressed="false">5</button>
             </fieldset>
-            <p class="fine" id="stock" role="status">Checking available shards…</p>
-            <div id="batchInfo" hidden>
-              <p id="batchHint" class="fine"></p>
-              <progress id="batchMeter" value="0" max="5"></progress>
-              <div id="batchCount"></div>
-            </div>
-            <button class="primary" id="copyVisit">Copy a real prompt</button>
-            <button id="nextPack" class="primary" hidden>Copy next group →</button>
+            <p class="fine" id="stock" role="status" hidden></p>
+            <button class="primary" id="copyVisit">Copy 1 shard</button>
             <div id="copyStatus" role="status"></div>
             <div hidden id="issued">
               <p id="info"></p>
@@ -95,12 +89,10 @@
               <button id="another" class="link">Get another shard →</button>
             </div>
             <details id="pendingCopies" hidden>
-              <summary>Copy one pending shard</summary>
-              <p class="fine">Use a shorter prompt if your chat can’t handle a group. Each button copies an existing assignment.</p>
+              <summary>Copy a single shard instead</summary>
+              <p class="fine">Use a shorter prompt if your AI needs one.</p>
               <div id="pendingButtons"></div>
             </details>
-            <button id="resetBatch" class="link" hidden>Start a new set</button>
-            <button id="retryVisit" hidden>Check progress</button>
           </section>
           <section id="returnBox">
             <div class="eyebrow">02 &nbsp; Return a result</div>
@@ -192,7 +184,7 @@
             </details>
           </section>
         </div>
-        <p class="fine">Return the reply within 24 hours on any Shardwork site connected to this project. Each shard accepts one reply per ticket. You can return part of a set now and the rest later. Claim credit before closing this tab or leaving it idle for 30 minutes. Leave out personal details. Community reports help prioritize follow-up. Researchers check promising results independently. <a href="./mission.html">See Mission Control →</a></p>
+        <p class="fine">Return the reply within 24 hours on any Shardwork site connected to this project. Each shard accepts one reply per ticket. Paste replies together or separately. Claim credit before closing this tab or leaving it idle for 30 minutes. Leave out personal details. Community reports help prioritize follow-up. Researchers check promising results independently. <a href="./mission.html">See Mission Control →</a></p>
         <section id="counters" aria-label="Shardwork progress and worldwide planet counts">
           <h2>What has Shardwork found?</h2>
           <div id="statsGrid"></div><p class="fine" id="counterDate"></p>
@@ -458,6 +450,6 @@
       </div>
       <div id="body"></div>
     </dialog>
-    <script type="module" src="./app.js?v=field5"></script>
+    <script type="module" src="./app.js?v=prompt6"></script>
   </body>
 </html>

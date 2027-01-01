@@ -168,6 +168,10 @@ for (const mode of ["link", "code", "other email"])
         });
       if (path.endsWith("/intake"))
         return reply({ entries: [], history: [], shard: null });
+      if (path.endsWith("/sw_pack")) {
+        visits.push(body);
+        return reply({ results: [ticket] });
+      }
       if (path.endsWith("/sw_community")) {
         visits.push(body);
         if (body.op === "submit")
@@ -359,12 +363,10 @@ test("Public plate cutouts travel between two browsers without sharing storage o
     for (const t of [page, dest]) {
       await t.setViewportSize({ width: 360, height: 800 });
       await home(t);
-      await t.route("**/rpc/sw_community", (route) => {
+      await t.route("**/rpc/sw_{community,pack}", (route) => {
         const b = route.request().postDataJSON();
         calls.push(b);
-        return route.fulfill({
-          json:
-            b.op === "submit"
+        const result = b.op === "submit"
               ? {
                   id,
                   number: "P005",
@@ -381,8 +383,8 @@ test("Public plate cutouts travel between two browsers without sharing storage o
                   hash,
                   samples: 6,
                   expires: new Date(Date.now() + 100000).toISOString(),
-                },
-        });
+                };
+        return route.fulfill({json: b.op === "start" ? { results: [result] } : result});
       });
     }
     await page.click("#plates");

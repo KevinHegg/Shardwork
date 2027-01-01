@@ -154,13 +154,13 @@ const report = (x) =>
     "DEPTH_PPM: none",
     "EVENTS: none",
   ].join("\n");
-test("A 50-shard visit issues only on copy and supports partial returns, duplicates and one verified claim", async ({
+test("A five-shard prompt issues only on copy and supports partial returns, duplicates and one verified claim", async ({
   page,
 }) => {
   const { issued, submitted, claims, errors } = await mock(page);
   await page.setViewportSize({ width: 375, height: 810 });
   await page.goto(base);
-  await page.getByRole("button", { name: "50", exact: true }).click();
+  await page.getByRole("button", { name: "5", exact: true }).click();
   expect(issued).toHaveLength(0);
   await page.click("#copyVisit");
   await expect(page.locator("#copyStatus")).toContainText("Copied 5");
@@ -168,11 +168,21 @@ test("A 50-shard visit issues only on copy and supports partial returns, duplica
   expect(
     (await page.locator("#prompt").inputValue()).match(/SHARD_ID:/g),
   ).toHaveLength(5);
-  await page.screenshot({ path: "/tmp/batchgoal.png" });
-  await page.reload();
-  await expect(page.locator("#batchCount")).toContainText("5 awaiting");
-  await page.click("#nextPack");
-  await expect(page.locator("#batchCount")).toContainText("10 awaiting");
+  await page.click("#copyVisit");
+  await expect(page.locator("#copyStatus")).toContainText("Copied 5");
+  expect(issued).toHaveLength(5);
+  await expect(page.locator("#sizePicker button")).toHaveText([
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+  ]);
+  expect(
+    await page.evaluate(() =>
+      [sessionStorage, localStorage].some((s) => s.getItem("sw-pack-v1")),
+    ),
+  ).toBe(false);
   const blocks = issued.slice(0, 3).map(report);
   await page.fill(
     "#reply",
@@ -182,7 +192,7 @@ test("A 50-shard visit issues only on copy and supports partial returns, duplica
   await expect(page.locator("#foundReply")).toContainText("Repeated ID");
   expect(submitted).toHaveLength(0);
   await page.click("#saveVisit");
-  await expect(page.locator("#batchCount")).toContainText("3 of 50 saved");
+  await expect(page.locator("#copyVisit")).toHaveText("Copy again · 2 shards");
   await expect(page.locator("#summary")).toContainText("3 new");
   await page.click("#clearReply");
   await page.fill("#reply", blocks.join("\n"));
@@ -270,12 +280,11 @@ test("A full 50-result paste saves each ticket once and can be reclaimed after r
 }) => {
   const { issued, submitted, errors } = await mock(page);
   await page.goto(base);
-  await page.getByRole("button", { name: "50", exact: true }).click();
+  await page.getByRole("button", { name: "5", exact: true }).click();
   for (let n = 1; n <= 10; n++) {
-    await page.click(n === 1 ? "#copyVisit" : "#nextPack");
-    await expect(page.locator("#batchCount")).toContainText(
-      n * 5 + " awaiting",
-    );
+    if (n > 1) await page.click("#another");
+    await page.click("#copyVisit");
+    await expect(page.locator("#copyStatus")).toContainText("Copied 5");
   }
   expect(issued).toHaveLength(50);
   await page.click("#pendingCopies summary");
@@ -292,12 +301,12 @@ test("A full 50-result paste saves each ticket once and can be reclaimed after r
   await expect(page.locator("#saveVisit")).toHaveText("Submit 50 for review");
   await page.click("#saveVisit");
   await expect(page.locator("#summary")).toContainText("50 new");
-  await expect(page.locator("#batchCount")).toContainText("50 of 50 saved");
+  await expect(page.locator("#issued")).toBeHidden();
   await expect(page.locator("#creditSelection summary")).toContainText(
     "50 of 50 selected",
   );
   await page.reload();
-  await expect(page.locator("#batchCount")).toContainText("50 of 50 saved");
+  await expect(page.locator("#issued")).toBeHidden();
   await page.fill("#reply", reply);
   await expect(page.locator("#summary")).toContainText("0 new");
   expect(submitted).toHaveLength(50);
@@ -468,9 +477,9 @@ test("Mobile limits reflect available images, with separate private notes and at
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(base + "#participate");
   await page.click("#plates");
-  await expect(page.locator("#stock")).toContainText("2 new shards");
+  await expect(page.locator("#stock")).toContainText("2 shards");
   await expect(
-    page.getByRole("button", { name: "50", exact: true }),
+    page.getByRole("button", { name: "5", exact: true }),
   ).toBeDisabled();
   await page.getByRole("button", { name: "2", exact: true }).click();
   expect(issued.length).toBe(0);
@@ -535,19 +544,23 @@ test("A three-panel discovery strip has a verifiable manifest and a single worki
   page,
 }) => {
   await mock(page);
-  await page.route("**/rpc/sw_community", async (r) => {
+  await page.route("**/rpc/sw_pack", async (r) => {
     const idx = await (
       await page.request.get(base + "cutouts/index.json")
     ).json();
     return r.fulfill({
       json: {
-        id: crypto.randomUUID(),
-        number: "P101",
-        kind: "plates",
-        status: "open",
-        samples: 3,
-        hash: await digest("ABC " + idx.P101 + "\n"),
-        expires: new Date(Date.now() + 100000).toISOString(),
+        results: [
+          {
+            id: crypto.randomUUID(),
+            number: "P101",
+            kind: "plates",
+            status: "open",
+            samples: 3,
+            hash: await digest("ABC " + idx.P101 + "\n"),
+            expires: new Date(Date.now() + 100000).toISOString(),
+          },
+        ],
       },
     });
   });
@@ -561,4 +574,45 @@ test("A three-panel discovery strip has a verifiable manifest and a single worki
     /ABC http:\/\/127.0.0.1:4173\/cutouts\/[0-9a-f]{64}\.png/,
   );
   expect(text).toContain("left to right");
+});
+
+test("One mobile selection copies exactly one prompt of the chosen size and resets on refresh", async ({
+  page,
+}) => {
+  const { issued, errors } = await mock(page);
+  await page.route("**/rpc/sw_visit_stock", (r) =>
+    r.fulfill({ json: { plates: 0, curve: 50, mix: 50 } }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(base + "#participate");
+  await page.click("#plates");
+  await expect(page.locator("#copyVisit")).toBeDisabled();
+  await page.click("#surprise");
+  await expect(page.locator("#copyVisit")).toHaveText("Copy 1 shard");
+  for (let n = 1; n <= 5; n++) {
+    await page
+      .locator("#sizePicker button")
+      .nth(n - 1)
+      .click();
+    await expect(page.locator("#copyVisit")).toHaveText(
+      "Copy " + n + (n === 1 ? " shard" : " shards"),
+    );
+    if (n === 5)
+      await page
+        .locator("#workshop")
+        .screenshot({ path: "/tmp/prompt-mobile.png" });
+    await page.click("#copyVisit");
+    await expect(page.locator("#copyStatus")).toContainText("Copied " + n);
+    expect(
+      (await page.evaluate(() => navigator.clipboard.readText())).match(
+        /^SHARD_ID:/gm,
+      ),
+    ).toHaveLength(n);
+  }
+  expect(issued).toHaveLength(15);
+  await page.reload();
+  await expect(page.locator("#copyVisit")).toHaveText("Copy 1 shard");
+  await expect(page.locator("#prompt")).toHaveValue("");
+  expect(issued).toHaveLength(15);
+  expect(errors).toEqual([]);
 });

@@ -21,6 +21,10 @@ test("Mobile email link leads to verified registration and key stays out of page
   await page.route("https://app.example.invalid/**", (route) => {
     const req = route.request(),
       path = new URL(req.url()).pathname;
+    if (path.endsWith("/sw_visit_stock"))
+      return route.fulfill({ json: { plates: 5, curve: 5, mix: 5 } });
+    if (path.endsWith("/sw_news") || path.endsWith("/sw_public_credits"))
+      return route.fulfill({ json: {} });
     if (path.endsWith("/otp")) return route.fulfill({ json: {} });
     if (path.endsWith("/user"))
       return route.fulfill({ json: { email_confirmed_at: "yes" } });

@@ -1,4 +1,4 @@
-import { shiftPrompt } from "./shift.js?v=5";
+import { shiftPrompt } from "./shift.js?v=6";
 import { url, publishable } from "./config.js";
 import {
   loadSession,
