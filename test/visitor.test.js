@@ -77,6 +77,110 @@ test("Guest review is resumable, bound, single-use and isolated from blind work"
       );
       return { ...(await r.json()), http: r.status };
     };
+  const visit = (token, op, ticket, raw, kind = "curve", info = {}) =>
+    one(
+      "select sw_community($1,$2,$3,$4,$5,$6,$7)",
+      token,
+      op,
+      ticket?.id ?? null,
+      raw ?? null,
+      ticket?.hash ?? null,
+      kind,
+      info,
+    );
+  const issuer = "a".repeat(64),
+    receiver = "b".repeat(64);
+  await db.exec("reset role;set role anon");
+  const plate = (op, t, data, token = issuer) =>
+    visit(token, op, t, data, "plates");
+  const img = await plate("start");
+  assert.equal(img.status, "open");
+  assert.deepEqual(await plate("resume"), img);
+  assert.equal((await plate("match", img, null, receiver)).number, img.number);
+  const rank = "ABCDEF".slice(0, img.samples).split("").join(">");
+  const photo = [
+    "SHARD_ID: " + img.id,
+    "SHARD_HASH: " + img.hash,
+    "VERDICT: variable",
+    "TARGET_VERIFIED: yes",
+    "RANKING_BRIGHT_TO_FAINT: " + rank,
+    "CONFIDENCE: 82",
+  ].join("\n");
+  for (const invalid of [
+    photo + "\nVERDICT: uncertain",
+    photo.replace(rank, "A>B"),
+    photo.replace("82\n", "120\n").replace("CONFIDENCE: 82", "CONFIDENCE: 110"),
+    photo.replace("yes", "no"),
+  ])
+    assert.equal(
+      (await plate("submit", img, invalid, receiver)).error,
+      "invalid",
+    );
+  const savedPlate = await plate("submit", img, photo, receiver);
+  assert.ok(savedPlate.receipt, JSON.stringify(savedPlate));
+  assert.deepEqual(await plate("submit", img, photo, receiver), savedPlate);
+  assert.equal((await plate("match", img)).error, "used");
+  assert.equal((await plate("submit", img, photo)).error, "used");
+  await assert.rejects(one("select count(*) from sw_plate_returns"));
+  const old = await visit(issuer, "start");
+  assert.equal(old.status, "open");
+  assert.equal(
+    (await visit(receiver, "match", { ...old, hash: "5".repeat(64) })).error,
+    "mismatch",
+  );
+  const preview = await visit(receiver, "match", old);
+  assert.equal(preview.number, old.number);
+  assert.ok(!preview.data && !preview.receipt);
+  const signal = [
+    "SHARD_ID: " + old.id,
+    "SHARD_HASH: " + old.hash,
+    "VERDICT: transit",
+    "PERIOD_DAYS: 4.1",
+    "EPOCH_DAY: 1",
+    "DURATION_HOURS: 3",
+    "DEPTH_PPM: 250",
+    "EVENTS: 6",
+  ].join("\n");
+  for (const bad of [
+    signal.replace("250\n", "0\n"),
+    signal.replace("EVENTS: 6", "EVENTS: 2"),
+    signal + "\nCONFIDENCE: 99",
+    signal.replace("EPOCH_DAY", "OTHER"),
+  ])
+    assert.equal((await visit(receiver, "submit", old, bad)).error, "invalid");
+  assert.equal(
+    (await visit(receiver, "submit", old, signal.replace("4.1\n", "22\n")))
+      .error,
+    "span",
+  );
+  assert.deepEqual(await visit(issuer, "resume"), old);
+  assert.equal(
+    (
+      await visit(receiver, "submit", old, signal, "curve", {
+        email: "not allowed",
+      })
+    ).error,
+    "model",
+  );
+  const modelInfo = { provider: "Anthropic", model: "Claude Opus 5.6" };
+  const moved = await visit(
+    receiver,
+    "submit",
+    old,
+    signal,
+    "curve",
+    modelInfo,
+  );
+  assert.ok(moved.receipt, JSON.stringify(moved));
+  assert.equal((await visit(issuer, "match", old)).error, "used");
+  assert.equal((await visit(issuer, "submit", old, signal)).error, "used");
+  assert.deepEqual(await visit(receiver, "resume"), moved);
+  assert.deepEqual(await visit(receiver, "submit", old, signal), moved);
+  await db.exec("reset role;set role service_role");
+  assert.deepEqual(
+    await one("select model_info from sw_guest_tickets where id=$1", old.id),
+    modelInfo,
+  );
   const s = await call("start");
   assert.equal(s.status, "open");
   assert.equal(s.hash, await digest(s.data));
@@ -124,7 +228,7 @@ test("Guest review is resumable, bound, single-use and isolated from blind work"
     (await call("submit", { ...opts, raw: raw.replace("250", "275") })).http,
     409,
   );
-  assert.equal(await one("select sum(leads)::int from sw_guest_review"), 1);
+  assert.equal(await one("select sum(leads)::int from sw_guest_review"), 2);
   assert.equal(await one("select count(*) from sw_discovery_receipts"), 0);
   const next = await call("start", { previous: s.id });
   assert.notEqual(next.hash, s.hash);
@@ -201,6 +305,8 @@ test("Guest review is resumable, bound, single-use and isolated from blind work"
   assert.equal(linked.linked, receipt.receipt);
   assert.equal(linked.contributions.length, 1);
   assert.deepEqual(await attach(session, receipt.receipt), linked);
+  await assert.rejects(attach(issuer, moved.receipt));
+  assert.equal((await attach(receiver, moved.receipt)).contributions.length, 2);
   await db.query("select set_config('test.uid',$1,false)", [second]);
   await assert.rejects(attach(session, receipt.receipt));
   await db.exec("reset role;set role service_role");

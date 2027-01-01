@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="./sky.css?v=activity5" />
     <link rel="icon" href="./mark.svg" />
     <link rel="stylesheet" href="./controls.css?v=1" />
-    <link rel="stylesheet" href="./visitor.css?v=return1" />
+    <link rel="stylesheet" href="./visitor.css?v=portable1" />
   </head>
   <body>
     <canvas id="sky" aria-hidden="true"></canvas>
@@ -19,7 +19,7 @@
           ><img alt="" width="33" src="./mark.svg" />Shardwork</a
         >
         <nav>
-          <a href="#participate">Participate</a><a href="#daily">Practice</a><a href="#activity">Activity</a
+          <a href="#participate">Participate</a><a href="#activity">Activity</a
           ><a href="#log">Logbook</a><a href="#registry">Registry</a>
         </nav>
         <button id="account">How to play</button>
@@ -28,8 +28,8 @@
     <main class="wrap">
       <section id="participate" class="visit">
         <div class="eyebrow">Community research · No sign-in</div>
-        <h1>Help find a planet</h1>
-        <p class="lead">A planet can dim a star each time it passes in front of it. Help us look for those dips in real telescope observations.</p>
+        <h1>Help explore the sky</h1>
+        <p class="lead">Look for planets crossing distant stars or compare sky images to spot changes in brightness.</p>
         <section id="creditHistory" tabindex="-1" hidden>
           <h2 id="creditTitle">Your contributions</h2>
           <p id="creditMessage" role="status"></p>
@@ -41,12 +41,21 @@
           <section id="workshop">
             <div class="eyebrow">01 &nbsp; Get observations</div>
             <h2>Ask your AI to look</h2>
-            <p>Copy the prompt into a new AI chat. It includes the measurements and instructions.</p>
+            <fieldset id="visitKind">
+              <legend>Choose your observations</legend>
+              <button id="curves" aria-pressed="true">Star brightness</button>
+              <button id="plates" aria-pressed="false">Sky images</button>
+            </fieldset>
+            <p id="kindHelp">Search telescope measurements for repeating dips. Copy the prompt into a new AI chat.</p>
             <button class="primary" id="copyVisit">Copy a real prompt</button>
             <div id="copyStatus" role="status"></div>
             <div hidden id="issued">
               <p id="info"></p>
               <svg viewBox="0 0 640 95" id="trace" role="img" aria-label="Brightness over time. Lower dots mean a dimmer star."></svg>
+              <div id="plateStrip" hidden>
+                <p>Open or save each cutout if your AI needs attachments. Send them in letter order.</p>
+                <div id="publicPhotos"></div>
+              </div>
               <details id="previewVisit"><summary>View or copy manually</summary><textarea id="prompt" aria-label="Full community prompt" readonly></textarea></details>
               <button id="another" class="link">Get another shard →</button>
             </div>
@@ -55,10 +64,17 @@
           <section id="returnBox">
             <div class="eyebrow">02 &nbsp; Return a result</div>
             <h2><label for="reply" id="returnAI">Paste an AI reply</label></h2>
-            <p>Paste the whole reply. We’ll find the right shard and check the details before you submit.</p>
+            <p>Paste the entire reply from any device. We’ll match the shard and check the details before you submit.</p>
             <textarea id="reply" aria-label="Paste an AI reply" spellcheck="false" autocomplete="off" placeholder="Include SHARD_ID and SHARD_HASH…"></textarea>
             <div id="foundReply" role="status"></div>
             <div id="reviewActions"></div>
+            <details id="modelInfo" hidden>
+              <summary id="modelSummary">Add AI model details (optional)</summary>
+              <label>Provider<input id="visitProvider" maxlength="80" placeholder="Anthropic" autocomplete="off"></label>
+              <label>Model and version<input id="visitModel" maxlength="80" placeholder="Claude Opus 5.6" autocomplete="off"></label>
+              <label>Effort or mode<input id="visitEffort" maxlength="80" placeholder="Leave blank if unknown" autocomplete="off"></label>
+              <p>Reported by you or your AI. Leave out names, emails and account details.</p>
+            </details>
             <button class="primary" id="saveVisit" disabled>Submit for review</button>
             <div id="saveStatus" role="alert"></div>
             <div id="saved" role="status" hidden>
@@ -84,7 +100,7 @@
             </details>
           </section>
         </div>
-        <p class="fine">Return within 24 hours in this browser. Leave out personal details. Community reports help prioritize follow-up. Researchers check promising results independently. <a href="./mission.html">See Mission Control →</a></p>
+        <p class="fine">Return the reply within 24 hours on any Shardwork site connected to this project. Each prompt accepts one reply. Leave out personal details. Community reports help prioritize follow-up. Researchers check promising results independently. <a href="./mission.html">See Mission Control →</a></p>
         <details id="warm"><summary>Optional warm-up · Spot a repeating dip</summary>
         <h2>Which star dims at regular intervals?</h2>
         <p>
@@ -235,6 +251,7 @@
         <section id="result" hidden></section>
       </section>
       <section id="activity" hidden>
+        <a href="#daily" class="backToJoin" id="dailyDraft" hidden>Return to your daily round →</a>
         <div class="intro">
           <div class="tag">Lightshard / Research</div>
           <h1>Research activity</h1>
@@ -324,6 +341,6 @@
       </div>
       <div id="body"></div>
     </dialog>
-    <script type="module" src="./app.js?v=return1"></script>
+    <script type="module" src="./app.js?v=portable1"></script>
   </body>
 </html>

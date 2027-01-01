@@ -63,19 +63,51 @@ export function identifyReply(raw) {
     "Include the full 64-character SHARD_HASH from the original prompt.",
   );
   if (/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)) {
-    const keys = [
-      "SHARD_ID",
-      "SHARD_HASH",
-      "VERDICT",
-      "PERIOD_DAYS",
-      "EPOCH_DAY",
-      "DURATION_HOURS",
-      "DEPTH_PPM",
-      "EVENTS",
-    ];
+    const photo = lines.some((line) => line.startsWith("TARGET_VERIFIED:"));
+    const modelInfo = {};
+    for (const [key, alias] of [
+      ["MODEL", "model"],
+      ["PROVIDER", "provider"],
+      ["EFFORT_OR_MODE", "effort"],
+    ]) {
+      if (lines.some((line) => line.startsWith(key + ":"))) {
+        const value = field(key);
+        if (value && !/^(unknown|none|n\/a|undisclosed)$/i.test(value))
+          modelInfo[alias] = value;
+      }
+    }
+    const keys = photo
+      ? [
+          "SHARD_ID",
+          "SHARD_HASH",
+          "VERDICT",
+          "TARGET_VERIFIED",
+          "RANKING_BRIGHT_TO_FAINT",
+          "CONFIDENCE",
+        ]
+      : [
+          "SHARD_ID",
+          "SHARD_HASH",
+          "VERDICT",
+          "PERIOD_DAYS",
+          "EPOCH_DAY",
+          "DURATION_HOURS",
+          "DEPTH_PPM",
+          "EVENTS",
+        ];
     const report = keys
       .map((key) => {
-        const v = field(key);
+        let v = field(key);
+        if (photo && key === "RANKING_BRIGHT_TO_FAINT")
+          v = v.replace(/\s/g, "").toUpperCase();
+        if (photo) {
+          if (!key.startsWith("SHARD_"))
+            check(
+              /^[a-zA-Z0-9>_-]+$/.test(v),
+              "Check " + key + " in the image reply.",
+            );
+          return key + ": " + v;
+        }
         if (key === "VERDICT")
           check(
             /^(transit|no-transit|uncertain)$/i.test(v),
@@ -89,8 +121,8 @@ export function identifyReply(raw) {
         return key + ": " + v;
       })
       .join("\n");
-    check(report.length <= 2048, "Paste the eight short community fields.");
-    return { id, hash, report };
+    check(report.length <= 2048, "Paste the short community reply.");
+    return { id, hash, report, kind: photo ? "plates" : "curve", modelInfo };
   }
   return { id, hash };
 }

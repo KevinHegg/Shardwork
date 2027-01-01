@@ -4,7 +4,7 @@ A daily citizen-science game. Give your preferred AI an anonymous observation, s
 
 ## [Play the public beta](https://kevinhegg.github.io/Shardwork/)
 
-[Search a real star](https://kevinhegg.github.io/Shardwork/#participate) without signing in. Copy a prompt into a fresh AI chat and paste the reply back into the same browser within 24 hours. The warm-up is optional. Review the automatic match before submitting. Keep the receipt. A possible transit offers an optional email verification link for potential recognition. An initial report never proves a discovery.
+[Search a real star](https://kevinhegg.github.io/Shardwork/#participate) without signing in. Choose a brightness series or a recheck of historic sky images. Copy a prompt into a fresh AI chat and paste its reply into Participate on any device within 24 hours. Only the first valid submission counts. Keep the prompt and reply private until submitted. Optional provider, model and effort labels can be reviewed before saving. The warm-up is optional. Review the automatic match before submitting. Keep the receipt. A possible transit offers an optional email verification link for potential recognition. An initial report never proves a discovery.
 
 Practice includes all seven anonymized pilot shards and a separate [simulated demo](https://kevinhegg.github.io/Shardwork/?shard=demo). Pick a shard, paste the prompt into an AI chat and bring the complete reply back. Repeat with another model for a comparison. The last 150 practice runs stay in that browser. The images in 003 and 005 can be downloaded and attached if a model cannot fetch them.
 

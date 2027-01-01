@@ -1,4 +1,6 @@
-import { url } from "./config.js?v=beta1";
+import { digest } from "./core.js";
+import { assetURL } from "./beta.js";
+import { url, publishable } from "./config.js?v=beta1";
 import { copyText } from "./clipboard.js";
 import { offerCredit, shardLabel, storage } from "./credit.js?v=1";
 const $ = (id) => document.getElementById(id);
@@ -7,9 +9,31 @@ let session,
   resumed,
   revision = 0,
   saving = false;
+let kind = "curve";
+try {
+  if (localStorage.getItem("sw-public-kind") === "plates") kind = "plates";
+} catch {}
+const fields = {
+  provider: "visitProvider",
+  model: "visitModel",
+  effort: "visitEffort",
+};
+const attribution =
+  "Optionally append PROVIDER, MODEL and EFFORT_OR_MODE on separate FIELD: value lines if you know them. Omit unknown details. Never guess or include personal information.";
 function promptFor(r) {
+  if (r.kind === "plates")
+    return `Help recheck public astronomical photographs. Compare the star nearest the center across all ${r.samples} images. Fetch ONLY the listed PNGs. If you cannot inspect them, request the labeled attachments before answering. Do not search for the object. Check each PNG against the SHA-256 in its filename if tools permit. Stop on a mismatch. The manifest is one line per cutout (letter, space, lowercase digest, LF). Identify the same star from surrounding stars. Account for negative plates, saturation, seeing, blends and exposure changes using nearby comparison stars. Report variable only if its relative brightness changes. Use uncertain when ambiguous or the target cannot be verified. Rank all letters brightest first with > and no ties, or use none if unclear. A variable or transient report requires a full ranking. Return six plain lines with one verdict. ${attribution}
+SHARD_ID: ${r.id}
+SHARD_HASH: ${r.hash}
+VERDICT: variable / transient-outburst / no-change / artifact / uncertain
+TARGET_VERIFIED: yes / no
+RANKING_BRIGHT_TO_FAINT: all letters separated by > or none
+CONFIDENCE: integer from 0 to 100
+
+${r.photos.map(([letter, hash]) => letter + " " + assetURL(hash)).join("\n")}`;
+
   return `Please help with Shardwork community research. These are real, anonymized telescope measurements, averaged in time bins. Search for periodic dips with periods up to 25 days. Use numerical tools if available. Do not look up the target, assume a planet, fill gaps or invent measurements. Check coverage, similar depths, odd/even events, secondary eclipses, alternative periods and stellar variability. Transit means a possible pattern with at least three measured dips. Use no-transit only after a meaningful search. If unable to analyze reliably, use uncertain.
-Reply with exactly eight plain lines. Copy the first two identifiers unchanged. Choose a single verdict. For transit give plain positive decimal numbers without units, EPOCH_DAY is the first observed mid-dip in relative days (zero allowed), EVENTS is a count. For any other verdict put none for all five measurements.
+Return the eight required lines below. ${attribution} Copy the first two identifiers unchanged. Choose a single verdict. For transit give plain positive decimal numbers without units, EPOCH_DAY is the first observed mid-dip in relative days (zero allowed), EVENTS is a count. For any other verdict put none for all five measurements.
 SHARD_ID: ${r.id}
 SHARD_HASH: ${r.hash}
 VERDICT: transit / no-transit / uncertain
@@ -55,30 +79,155 @@ function identity(create = false) {
       $("copyStatus").after(
         Object.assign(document.createElement("p"), {
           textContent:
-            "Keep this tab open. This browser can’t store your return key.",
+            "Storage unavailable. You can still return this reply on another device.",
         }),
       );
     }
   }
   return session;
 }
-async function request(op, previous = null, raw) {
-  if (!identity(op === "start"))
-    throw Error("Return in the browser where you copied this prompt.");
-  const res = await fetch(url + "/functions/v1/research-api/visitor", {
+async function request(
+  op,
+  previous = null,
+  raw,
+  mode = kind,
+  fingerprint,
+  model_info,
+) {
+  identity(true);
+  const res = await fetch(url + "/rest/v1/rpc/sw_community", {
     method: "POST",
     credentials: "omit",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ session, op, previous, raw }),
+    headers: { "Content-Type": "application/json", apikey: publishable },
+    body: JSON.stringify({
+      session,
+      op,
+      previous,
+      raw,
+      kind: mode,
+      fingerprint,
+      model_info,
+    }),
     signal: AbortSignal.timeout(18000),
   });
   const r = await res.json();
   if (!res.ok)
     throw Error(
-      (res.status < 500 && r.error) || "Service unavailable. Please try again.",
+      "The review service is unavailable. Keep your reply and try again.",
     );
+  if (r.error)
+    throw Error(
+      {
+        used: "This prompt already has a saved reply. Only the submitting browser can retrieve its receipt.",
+        duplicate: "You’ve already returned a reply for this shard.",
+        invalid: "Check the required fields and numbers in this reply.",
+        mismatch:
+          "The ID and fingerprint don’t match an open public prompt. Check both lines.",
+        expired: "This prompt has expired. Copy a new one to continue.",
+        empty:
+          mode === "plates"
+            ? "No more image sets are open for you. Try star brightness."
+            : "No more stars are open for you. Try sky images.",
+        limit: "The request limit was reached. Please try again later.",
+        model:
+          "Use short model labels without personal or account information.",
+        span: "The events don’t fit the observation window. Ask your AI to check its measurements.",
+      }[r.error] || "Check the prompt and try again.",
+    );
+  if (r.status === "open" && (op === "start" || op === "resume")) {
+    if (mode === "plates") {
+      const manifest = (await (await fetch("./beta.json")).json()).find(
+        (x) => x.format === "plates" && x.hash === r.hash,
+      );
+      if (!manifest || (await digest(manifest.data)) !== r.hash)
+        throw Error("Image manifest failed verification.");
+      r.photos = manifest.data
+        .trim()
+        .split("\n")
+        .map((line) => line.split(" "));
+      if (
+        r.photos.length !== r.samples ||
+        r.photos.some(
+          ([label, h], i) =>
+            label !== String.fromCharCode(65 + i) || !/^[a-f0-9]{64}$/.test(h),
+        )
+      )
+        throw Error("Invalid image set.");
+    } else if (!r.data || (await digest(r.data)) !== r.hash)
+      throw Error("This data failed verification. Please reload.");
+  }
   return r;
 }
+let blobs = [];
+function photos(r) {
+  const container = $("publicPhotos");
+  container.replaceChildren();
+  for (const src of blobs) URL.revokeObjectURL(src);
+  blobs = [];
+  $("plateStrip").hidden = !r.photos;
+  $("trace").hidden = !!r.photos;
+  if (!r.photos) return;
+  for (const [letter, h] of r.photos) {
+    const slot = document.createElement("div");
+    slot.textContent = letter + " · Loading…";
+    container.append(slot);
+    (async () => {
+      const res = await fetch(assetURL(h), {
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        signal: AbortSignal.timeout(25000),
+      });
+      if (!res.ok) throw Error();
+      const bytes = await res.arrayBuffer();
+      if ((await digest(bytes)) !== h) throw Error();
+      if (!slot.isConnected) return;
+      const src = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+      blobs.push(src);
+      const img = new Image();
+      img.alt = "Sky cutout " + letter;
+      img.src = src;
+      const open = document.createElement("a"),
+        save = document.createElement("a");
+      open.href = save.href = src;
+      open.target = "_blank";
+      open.rel = "noopener";
+      open.append(img, "Open " + letter + " ↗");
+      save.download = letter + ".png";
+      save.textContent = "Save " + letter + " ↓";
+      slot.replaceChildren(open, save);
+    })().catch(() => {
+      slot.textContent =
+        letter + " · Couldn’t verify this image. Reload before using it.";
+    });
+  }
+}
+function setKind(mode) {
+  kind = mode;
+  try {
+    localStorage.setItem("sw-public-kind", mode);
+  } catch {}
+  $("curves").setAttribute("aria-pressed", String(mode === "curve"));
+  $("plates").setAttribute("aria-pressed", String(mode === "plates"));
+  $("kindHelp").textContent =
+    mode === "curve"
+      ? "Search telescope measurements for repeating dips. Copy the prompt into a new AI chat."
+      : "Compare historic sky cutouts for changes in a star’s brightness. Your AI can open the image links or use the files below.";
+  $("retryVisit").hidden = true;
+  $("copyStatus").textContent = "";
+  showTicket({ status: "new" });
+  resumed = false;
+}
+for (const [id, mode] of [
+  ["curves", "curve"],
+  ["plates", "plates"],
+])
+  $(id).onclick = () => {
+    if (kind !== mode) {
+      setKind(mode);
+      resume();
+    }
+  };
+setKind(kind);
 function showTicket(r) {
   current = r;
   const active = r.status === "open";
@@ -87,30 +236,37 @@ function showTicket(r) {
     ? "Copy prompt · " + shardLabel(r)
     : r.id
       ? "Copy next prompt"
-      : "Copy a real prompt";
+      : kind === "plates"
+        ? "Copy image prompt"
+        : "Copy a real prompt";
   $("previewVisit").open = false;
   $("prompt").value = active ? promptFor(r) : "";
   $("trace").replaceChildren();
+  photos(r);
   if (active) {
     $("info").textContent =
       shardLabel(r) +
       " · " +
       r.samples +
-      " measurements over " +
-      Math.round(r.span) +
-      " days. Return by " +
+      (r.photos
+        ? " sky cutouts · Public recheck. Return by "
+        : " measurements over " + Math.round(r.span) + " days. Return by ") +
       new Date(r.expires).toLocaleString(undefined, {
         dateStyle: "medium",
         timeStyle: "short",
       }) +
       ".";
-    plot(r.data);
+    if (!r.photos) plot(r.data);
   } else if (r.status === "expired")
     $("copyStatus").textContent =
       "Your last prompt expired. Copy a new one to continue.";
 }
 function issuing(working) {
-  $("copyVisit").disabled = $("another").disabled = working;
+  $("curves").disabled =
+    $("plates").disabled =
+    $("copyVisit").disabled =
+    $("another").disabled =
+      working;
 }
 function resume() {
   if (resumed || !identity()) return;
@@ -208,8 +364,46 @@ function clearReview() {
   $("saved").hidden = true;
   $("saveStatus").replaceChildren();
   $("creditOffer").hidden = true;
+  $("modelInfo").hidden = true;
 }
 function explain(r, report) {
+  if (r.kind === "plates") {
+    const [, , v, verified, rank, c] = report
+      .split("\n")
+      .map((x) => x.split(": ")[1].toLowerCase());
+    if (
+      ![
+        "variable",
+        "transient-outburst",
+        "no-change",
+        "artifact",
+        "uncertain",
+      ].includes(v) ||
+      !["yes", "no"].includes(verified) ||
+      !/^(100|[1-9]?[0-9])$/.test(c) ||
+      (verified === "no" && (v !== "uncertain" || rank !== "none"))
+    )
+      throw Error(
+        "Check verdict, target verification and confidence. An unverified target requires uncertain and no ranking.",
+      );
+    if (
+      rank === "none"
+        ? ["variable", "transient-outburst"].includes(v)
+        : rank.split(">").sort().join(">") !==
+          "abcdefghijkl".slice(0, r.samples).split("").join(">")
+    )
+      throw Error(
+        "Rank each image exactly once, brightest first. Use none only if there is no reliable ranking or brightness change.",
+      );
+    return (
+      v +
+      " · " +
+      c +
+      "% reported confidence" +
+      (rank === "none" ? "" : " · " + rank.toUpperCase())
+    );
+  }
+
   const [, , verdict, ...values] = report
     .toLowerCase()
     .split("\n")
@@ -249,32 +443,70 @@ function explain(r, report) {
     " ppm"
   );
 }
+function setModel(info) {
+  $("modelInfo").hidden = false;
+  $("modelInfo").open = false;
+  for (const [key, id] of Object.entries(fields)) {
+    $(id).value = info[key] || "";
+    $(id).oninput = modelSummary;
+  }
+  modelSummary();
+}
+function modelSummary() {
+  const names = Object.values(fields)
+    .map((id) => $(id).value.trim())
+    .filter(Boolean);
+  $("modelSummary").textContent = names.length
+    ? "AI details · " + names.join(" · ")
+    : "Add AI model details (optional)";
+}
+function modelData() {
+  const out = {};
+  for (const [key, id] of Object.entries(fields)) {
+    const v = $(id).value.trim();
+    if (!v || /^(unknown|none|undisclosed|n\/a)$/i.test(v)) continue;
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9 ._()+/-]{0,79}$/.test(v)) {
+      $("modelInfo").open = true;
+      $(id).focus();
+      throw Error("Use a short plain model label, or leave the field blank.");
+    }
+    out[key] = v;
+  }
+  return out;
+}
 function receipt(r) {
   if (r.status !== "saved" || !r.receipt)
     throw Error("No saved receipt found.");
-  if (current?.id === r.id) {
+  if (current?.id === r.id || (!current?.id && kind === (r.kind || "curve"))) {
     showTicket(r);
     $("copyStatus").textContent = "";
   }
+  $("modelInfo").hidden = true;
   $("saved").hidden = false;
   $("saveVisit").hidden = true;
   $("summary").textContent =
     shardLabel(r) +
     " · " +
     {
+      variable: "Brightness change reported",
+      "transient-outburst": "Possible outburst",
+      "no-change": "No clear brightness change",
+      artifact: "Possible image defect",
       transit: "Possible repeating dips",
       "no-transit": "No clear repeating dips",
       uncertain: "Inconclusive result",
     }[r.verdict];
   $("progress").textContent =
-    {
-      transit:
-        "Your AI reported a pattern that could be a planet crossing the star. Starspots or two stars eclipsing each other can mimic it. Researchers need to check other observations and known objects before drawing conclusions. This is an unverified lead.",
-      "no-transit":
-        "This search found no clear pattern. Small planets or long orbits can be hard to see. Your reply helps us decide which stars need a closer look.",
-      uncertain:
-        "The measurements didn’t settle whether the star dims regularly. This helps us identify observations that may need another method or more data.",
-    }[r.verdict] +
+    (r.kind === "plates"
+      ? "This recheck compares a star with nearby stars on different photographs. Exposure, filters and image defects can mimic a change. Your result will help us compare measurements of the same field."
+      : {
+          transit:
+            "Your AI reported a pattern that could be a planet crossing the star. Starspots or two stars eclipsing each other can mimic it. Check for a second dip halfway between repeats. A known eclipsing binary can produce this pattern. This is an unverified lead until researchers compare it with independent data and catalogs.",
+          "no-transit":
+            "This search found no clear pattern. Small planets or long orbits can be hard to see. Your reply helps us decide which stars need a closer look.",
+          uncertain:
+            "The measurements didn’t settle whether the star dims regularly. This helps us identify observations that may need another method or more data.",
+        }[r.verdict]) +
     (r.goal
       ? " " +
         r.received +
@@ -289,15 +521,18 @@ function receipt(r) {
 // Browsers can fire multiple input events during a multiline paste.
 // Wait for the final edit and coalesce requests for the same old ticket.
 const lookups = new Map();
-function lookup(id) {
-  if (!lookups.has(id))
+function lookup(id, hash, mode) {
+  const token = [id, hash, mode].join(":");
+  if (!lookups.has(token))
     lookups.set(
-      id,
-      request("resume", id).finally(() => lookups.delete(id)),
+      token,
+      request("match", id, undefined, mode, hash).finally(() =>
+        lookups.delete(token),
+      ),
     );
-  return lookups.get(id);
+  return lookups.get(token);
 }
-async function checkReply({ id, hash, report }) {
+async function checkReply({ id, hash, report, kind: mode, modelInfo }) {
   const generation = revision;
   $("foundReply").textContent = "Checking the original prompt…";
   try {
@@ -305,11 +540,13 @@ async function checkReply({ id, hash, report }) {
       await new Promise((resolve) => setTimeout(resolve, 180));
       if (generation !== revision) return;
     }
-    const r = current?.id === id ? current : await lookup(id);
+    const r = current?.id === id ? current : await lookup(id, hash, mode);
     if (generation !== revision) return;
-    if (r.id !== id)
-      throw Error("Return to the browser where you copied the prompt.");
-    if (!current && r.status === "open") showTicket(r);
+    if (r.id !== id) throw Error("Check the ID in this reply.");
+    if (r.status === "expired")
+      throw Error("This prompt expired. Copy a new prompt to continue.");
+    if ((r.kind || "curve") !== mode)
+      throw Error("Use the answer format from the original prompt.");
     if (r.status === "saved") {
       $("foundReply").textContent =
         "This shard already has your reply. No changes made.";
@@ -326,16 +563,28 @@ async function checkReply({ id, hash, report }) {
       shardLabel(r) +
       " · Community research\n" +
       explain(r, report);
+    setModel(modelInfo);
     $("saveVisit").disabled = false;
     $("saveVisit").onclick = async () => {
       if (saving || generation !== revision) return;
+      let info;
+      try {
+        info = modelData();
+      } catch (e) {
+        $("saveStatus").textContent = e.message;
+        return;
+      }
+      for (const field of Object.values(fields)) $(field).readOnly = true;
       saving = $("reply").readOnly = $("saveVisit").disabled = true;
       $("saveStatus").textContent = "Saving your reply…";
       try {
-        const result = await request("submit", id, report);
+        const result = await request("submit", id, report, mode, hash, info);
         if (result.id !== id || result.status !== "saved")
           throw Error("Check your receipt.");
         receipt(result);
+        if (Object.keys(info).length)
+          $("receipt").textContent +=
+            " · Reported AI · " + Object.values(info).join(" · ");
         $("reply").value =
           $("foundReply").textContent =
           $("saveStatus").textContent =
@@ -351,6 +600,7 @@ async function checkReply({ id, hash, report }) {
         $("saveStatus").append(retry);
         if (current?.id === id) current = null;
       } finally {
+        for (const field of Object.values(fields)) $(field).readOnly = false;
         saving = $("reply").readOnly = false;
       }
     };

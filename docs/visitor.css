@@ -277,3 +277,64 @@
     width: 100%;
   }
 }
+#visitKind {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  margin: 16px 0 0;
+  min-width: 0;
+}
+#visitKind legend {
+  color: #c3d1e2;
+  font-size: 14px;
+  padding: 0;
+  margin-bottom: 8px;
+}
+#visitKind button {
+  padding: 10px 4px;
+  min-height: 46px;
+  font-size: 14px;
+}
+#visitKind button[aria-pressed="true"] {
+  background: #9af1db;
+  color: #082320;
+  border-color: #9af1db;
+  box-shadow: none;
+}
+#publicPhotos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+#publicPhotos img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  background: #060e19;
+  border-radius: 8px;
+  margin: 5px 0;
+}
+#publicPhotos a {
+  display: block;
+  font-size: 14px;
+}
+#modelInfo {
+  margin-bottom: 3px;
+}
+#modelInfo label {
+  display: block;
+  margin: 8px 0;
+}
+#modelInfo input {
+  margin-top: 4px;
+}
+#modelInfo summary {
+  overflow-wrap: anywhere;
+}
+#modelInfo p,
+#plateStrip p {
+  font-size: 14px;
+}

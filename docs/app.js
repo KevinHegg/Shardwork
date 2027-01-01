@@ -9,9 +9,9 @@ import {
   isOwnerSession,
 } from "./passkeys.js?v=device1";
 import { copyText } from "./clipboard.js";
-import { identifyReply, reviewReply } from "./return-reply.js?v=1";
+import { identifyReply, reviewReply } from "./return-reply.js?v=portable1";
 import { creditLink } from "./credit.js?v=1";
-import { visitor } from "./participate.js?v=return1";
+import { visitor } from "./participate.js?v=portable1";
 import { streak, check, digest } from "./core.js";
 import { example } from "./practice.js";
 import { url, publishable } from "./config.js?v=beta1";
@@ -56,7 +56,7 @@ function modal(title, markup) {
 function help() {
   modal(
     "How to play",
-    "<p><a href='./#participate'>Search a real star anonymously</a> with an optional warm-up. Copy the prompt into a fresh AI chat and return the eight lines here for review.</p><p>Practice is open to everyone. Choose any of seven real, anonymized data sets or start with the simulated demo. Copy the prompt into a fresh AI conversation. For a plate comparison, attach the images in order.</p><p>Paste the entire reply back here. For signed-in daily rounds, give your model’s name and family. Never include personal details or credentials.</p><p>Other players’ answers stay hidden until closing. Known controls measure accuracy for each model you use. Independent model families must agree before a candidate can advance for human review.</p><p>Practice runs stay in this browser and can be repeated. The research round accepts one blind verdict per signed-in player. Use a fresh chat and only submit to research if you have not already practiced on that shard.</p>",
+    "<p><a href='./#participate'>Search a real star anonymously</a> with an optional warm-up. Copy the prompt into a fresh AI chat and bring the reply back to Participate on any device.</p><p>Practice is open to everyone. Choose any of seven real, anonymized data sets or start with the simulated demo. Copy the prompt into a fresh AI conversation. For a plate comparison, attach the images in order.</p><p>Paste the entire reply back here. For signed-in daily rounds, give your model’s name and family. Never include personal details or credentials.</p><p>Other players’ answers stay hidden until closing. Known controls measure accuracy for each model you use. Independent model families must agree before a candidate can advance for human review.</p><p>Practice runs stay in this browser and can be repeated. The research round accepts one blind verdict per signed-in player. Use a fresh chat and only submit to research if you have not already practiced on that shard.</p>",
   );
 }
 $("#close").onclick = () => dialog.close();
@@ -71,6 +71,8 @@ function route() {
   const key = location.hash.slice(1);
   const page = ["daily","log","registry","activity","participate"].includes(key)
     ? key : new URLSearchParams(location.search).has("shard") ? "daily" : "participate";
+  $("#daily").hidden=page!=="daily";
+  $("#dailyDraft").hidden=practiceMode;
   $("#notice").hidden=page==="participate";
   if (page === "participate") visitor.resume();
   for (let a of document.querySelectorAll("nav a")) {
@@ -162,9 +164,9 @@ function matchIncoming() {
   }
   try {
     check(raw.length <= 16000, "Paste up to 16,000 characters.");
-    const { id, hash, report } = identifyReply(raw);
+    const { id, hash, report, kind, modelInfo } = identifyReply(raw);
     if (report) {
-      visitor.checkReply({id,hash,report});
+      visitor.checkReply({id,hash,report,kind,modelInfo});
       return;
     }
     check(catalog.length, "Loading the shard list…");

@@ -1,3 +1,4 @@
+import { digest } from "../docs/core.js";
 import { test, expect } from "@playwright/test";
 for (const width of [390, 1200])
   test(
@@ -7,7 +8,7 @@ for (const width of [390, 1200])
       await context.grantPermissions(["clipboard-read", "clipboard-write"]);
       let ticket,
         submitted = 0;
-      await page.route("**/research-api/visitor", (route) => {
+      await page.route("**/rest/v1/rpc/sw_community", async (route) => {
         const body = route.request().postDataJSON();
         if (body.op === "start")
           ticket = {
@@ -23,6 +24,7 @@ for (const width of [390, 1200])
                 (_, i) => i / 20 + "," + Math.round(Math.cos(i) * 220),
               ).join("\n") + "\n",
           };
+        if (body.op === "start") ticket.hash = await digest(ticket.data);
         if (body.op === "submit") {
           submitted++;
           ticket = {
