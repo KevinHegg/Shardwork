@@ -73,7 +73,22 @@ test("bounded owner launch, active consent, private receipts and exact frozen cl
     });
   }
   assert.equal((await poll()).status, "idle");
-  assert.equal((await admin("board")).search_runs[0].saved, 25);
+  const board = await admin("board");
+  assert.equal(board.search_runs[0].saved, 25);
+  const totals = board.activity.days.find(x => x.day === "all" && x.scope === "total");
+  assert.equal(totals.reports, 25);
+  assert.equal(totals.negative, 24);
+  assert.equal(totals.signals, 1);
+  await assert.rejects(one("select sw_owner_activity()"));
+  await db.exec(`reset role;
+    insert into sw_plate_returns(label,holder,issued,expires,saved_at,receipt,report,model_info)
+    select 'P003',repeat(n::text,64),'2026-12-30 22:00+00','2026-12-31 18:00+00',
+    '2026-12-31 03:00+00',gen_random_uuid(),jsonb_build_object('VERDICT',case when n=1 then 'variable' else 'no-change' end),
+    '{"model":"Claude Opus","provider":"Anthropic"}' from generate_series(1,2) n;`);
+  const claude = (await admin("board")).activity.days.find(x => x.day === "2026-12-30" && x.scope === "claude");
+  assert.equal(claude.shards, 1);
+  assert.equal(claude.reports, 2);
+  assert.equal(claude.mixed, 1);
   await db.exec(
     "reset role;select sw_freeze_search();select sw_freeze_search();select sw_refresh_mission();",
   );
