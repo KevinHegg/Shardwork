@@ -249,6 +249,9 @@ function render(reset = false) {
     people();
   }
   curator.replaceChildren(new Option("Off", ""));
+  const total = state => board.jobs.filter(j=>j.display_state===state).length;
+  $("deliverySummary").textContent = "Recent assignments · " + total("blocked") + " blocked · " +
+    total("working") + " working · " + total("queued") + " queued · " + total("done") + " completed";
   $("dispatchSeen").replaceChildren();
   for (const a of board.roster) {
     if (a.role === "curator" && a.status === "active")
@@ -286,6 +289,7 @@ function showJobs() {
         ? ["queued", "received", "working", "waiting"].includes(j.display_state)
         : filter === j.display_state),
   );
+  jobs.sort((a,b) => Number(b.display_state === "blocked") - Number(a.display_state === "blocked"));
   $("jobCount").textContent = jobs.length
     ? "Showing " + Math.min(jobs.length, maxJobs) + " of " + jobs.length
     : "";
@@ -308,12 +312,24 @@ function showJobs() {
       ),
       make(
         "div",
-        j.display_state +
-          (j.blocker ? " · " + j.blocker : "") +
+        ({
+          queued: "Waiting for " + idName(j.agent) + " to check in",
+          blocked: idName(j.agent) + " needs help · " + ({
+            permission:"Permission required",limit:"Usage limit reached",data:"Data unavailable",
+            unavailable:"Tool unavailable",technical:"Technical problem"
+          }[j.blocker] || "Review the assignment"),
+          received:"Received by the agent", working:"Analysis underway", done:"Completed",
+          interrupted:"Work interrupted · Check the last response", waiting:"Waiting for a response", expired:"Delivery expired", cancelled:"Delivery cancelled"
+        }[j.display_state] || "Check delivery status") +
           " · Sent " +
           when(j.issued),
       ),
     );
+    if (j.display_state === "blocked" && j.blocker === "permission") {
+      const link = make("a", "Review access and enrollment →");
+      link.href = "./researchers.html#mine";
+      row.append(link);
+    }
     row.dataset.state = j.display_state;
     const person = board.roster.find((a) => a.id === j.agent);
     if (j.display_state === "queued" && j.discovery == null) {
@@ -356,6 +372,7 @@ function hide() {
   maxJobs = 6;
   $("openDispatch").hidden = false;
   for (const id of [
+    "deliverySummary",
     "dispatchPeople",
     "routeHelp",
     "dispatchJobs",

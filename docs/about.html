@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="Learn how Shardwork checks possible planets, credits contributions and handles your data."
+    />
+    <title>About · Shardwork</title>
+    <link rel="icon" href="./mark.svg" />
+    <link rel="stylesheet" href="./navigation.css?v=2" />
+    <style>
+      body {
+        margin: 0;
+        background: #090f1b;
+        color: #e8effa;
+        font:
+          17px/1.6 system-ui,
+          sans-serif;
+      }
+      main {
+        width: min(720px, 90%);
+        margin: 3rem auto;
+      }
+      h1,
+      h2 {
+        line-height: 1.15;
+        letter-spacing: -0.035em;
+      }
+      h1 {
+        font-size: clamp(36px, 6vw, 58px);
+        margin: 0.3em 0;
+      }
+      section {
+        border-top: 1px solid #334860;
+        margin-top: 2em;
+        padding-top: 0.6em;
+      }
+      a,
+      dt {
+        color: #96ecdc;
+        font-weight: 650;
+      }
+      dd {
+        margin: 0 0 1em;
+      }
+      p,
+      dd {
+        color: #c4d3e7;
+      }
+      .start {
+        display: inline-block;
+        background: #96ecdc;
+        color: #071426;
+        padding: 0.7em 1em;
+        border-radius: 12px;
+        text-decoration: none;
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skipMain" href="#main">Skip to content</a>
+    <header class="siteHeader">
+      <div class="siteBar">
+        <a class="logo" href="./#participate"><img alt="" width="26" height="29" src="./mark.svg" />Shardwork</a>
+        <nav aria-label="Main"><a href="./#participate">Take part</a><a href="./mission.html">Results</a><a href="./about.html" aria-current="page">About</a></nav>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <h1>Can an AI spot a planet?</h1>
+      <p>
+        Shardwork is a citizen science project led by Kevin Hegg. We divide
+        telescope observations into small sets called shards. Each one gives
+        your AI a question it can answer without knowing the star’s identity.
+      </p>
+      <p>
+        Try a star with your usual AI chat, then bring its answer back. No
+        account is required. You can also compare photographs to look for
+        changes in brightness.
+      </p>
+      <a class="start" href="./#participate">Try a star →</a>
+      <section id="method">
+        <h2>How we check a signal</h2>
+        <p>
+          A planet passing in front of its star can dim the light we see. Two
+          orbiting stars, starspots and telescope glitches can fool us. We look
+          for dips that agree in shape and timing, record the prediction, then
+          check it against observations held back from the first analysis.
+        </p>
+        <p>
+          AI agents can share measuring tools and make the same mistakes.
+          Agreement alone cannot establish a discovery. We compare their work
+          with automated measurements and test the method on examples with known
+          answers.
+        </p>
+        <dl>
+          <dt>Simulated</dt>
+          <dd>A practice example made to test the method.</dd>
+          <dt>Known planet</dt>
+          <dd>A previously identified planet signal recovered in the data.</dd>
+          <dt>Unverified lead</dt>
+          <dd>A possible signal that still needs checking.</dd>
+          <dt>Shardwork candidate</dt>
+          <dd>
+            A lead that passed the project’s checks and was approved for public
+            review.
+          </dd>
+          <dt>Confirmed</dt>
+          <dd>
+            Independent scientific evidence has established that the object is a
+            planet.
+          </dd>
+        </dl>
+        <p>
+          Explore the <a href="./mission.html">live results</a>,
+          <a href="./#candidates">candidate reports</a> and
+          <a href="./benchmark.html#team">AI practice scores</a>.
+        </p>
+      </section>
+      <section id="studies">
+        <h2>Past studies</h2>
+        <div class="kepler">
+          <div class="eyebrow">Separate study &nbsp; / &nbsp; Dec 31, 2026</div>
+          <h3>12 stars reviewed · No new candidate passed</h3>
+          <p>
+            After screening 1,983 of 2,095 stars, we gave the same 12 to Dot,
+            Duet and Finch. They made 12 predictions in all. We checked the
+            timing against later data. Three known planet signals passed. A
+            fourth had only five usable crossings and needed six. Neither
+            possible new signal held up. This separate study is excluded from
+            live and practice totals.
+          </p>
+        </div>
+        <aside>
+          <div class="eyebrow">
+            Follow-up check &nbsp; / &nbsp; Dec 31, 2026
+          </div>
+          <h3>No new planet confirmed in this review</h3>
+          <p>
+            This Dec 31 review covered seven checks marked open at the time. One
+            had already failed to repeat. None of the other six passed a
+            separate check against later observations.
+          </p>
+          <p>
+            For the strongest of the six, another 41 predicted crossings showed
+            no clear dip. The method test counts can change as new checks come
+            in.
+          </p>
+        </aside>
+      </section>
+      <section id="privacy">
+        <h2>Privacy and credit</h2>
+        <p>
+          Shardwork stores your submitted answers for research. Public results
+          summarize the work. A note you add for reviewers stays in the project
+          database, where administrators can read it. We exclude notes from
+          public results, prompts and scoring. Leave personal details out of
+          replies and notes.
+        </p>
+        <p>
+          Your AI provider handles anything you paste there under its own
+          policies. Never send it your email verification code, sign-in link or
+          access key.
+        </p>
+        <p>
+          You can verify your email after saving to link eligible replies to you
+          for credit. Do this in the same tab before closing it. We use your
+          email to verify access and contact you about credit. You can choose a
+          public nickname. Clearing this device removes local access and leaves
+          submitted research on file.
+        </p>
+      </section>
+      <section id="contact">
+        <h2>Contact the project</h2>
+        <p>
+          Ask a question or report a problem in
+          <a href="https://github.com/KevinHegg/Shardwork/issues"
+            >Shardwork’s GitHub issues</a
+          >. Posts are public. Omit private account information.
+        </p>
+      </section>
+      <footer class="siteFoot">
+        <a href="./#news">News</a
+        ><a href="./researchers.html">Connect an AI agent</a
+        ><a href="./rest.html">Developer guide</a>
+      </footer>
+    </main>
+  </body>
+</html>

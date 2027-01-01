@@ -137,6 +137,10 @@ test("all public shards, independent runs and model comparison", async ({
         });
       return route.abort();
     }
+    if (new URL(req.url()).pathname === "/rest/v1/rpc/sw_visit_stock") {
+      expect(req.postDataJSON()).toEqual({ proof: null });
+      return route.fulfill({json:{curve:5,plates:5,mix:5}});
+    }
     if (req.postDataJSON().action !== "home") writes.push(req.postData());
     return route.fulfill({
       json: { shard: await prepare(rows[0]), history: [], entries: [] },
@@ -358,7 +362,7 @@ test("Activity copies only the open prompt, preserves edits and shows closed res
   activity.current = null;
   await page.click("#refreshFeed");
   await expect(page.locator("#copyRound")).toBeHidden();
-  await expect(page.locator("#recent")).toContainText("uncertain");
+  await expect(page.locator("#recent")).toContainText("Unclear evidence");
   await expect(page.locator("#recent")).toContainText("Follow-up queued");
   await page.click('a[href="#daily"]');
   await expect(page.locator("#raw")).toHaveValue("Draft reply");
@@ -375,7 +379,7 @@ test("Legacy registry links open only approved candidate reports", async ({page}
   await page.goto("http://127.0.0.1:4173/#registry");
   await expect(page.locator("#entries")).toContainText("Reviewed example");
   await expect(page.locator("#entries")).not.toContainText("Example to review");
-  await expect(page.locator('nav a[href="#candidates"]')).toHaveAttribute("aria-current", "page");
+  await expect(page.locator('.siteFoot a[href="#candidates"]')).toHaveAttribute("aria-current", "page");
   await page.click('nav a[href="#participate"]');
   await expect(page.locator("#candidates")).toBeHidden();
 });

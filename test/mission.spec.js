@@ -63,6 +63,8 @@ test("Mission Control renders published totals, mobile, refresh, offline and rec
     "6 of 124 stars reviewed",
   );
   await expect(page.locator("#tile-strong strong")).toHaveText("—");
+  await expect(page.locator("#cases, #dispatch")).toHaveCount(0);
+  await page.goto("http://127.0.0.1:4173/benchmark.html#team");
   await expect(page.locator("#cases")).toHaveText("50");
   await expect(page.locator("#percent")).toHaveText("5.0%");
   await expect(page.locator("#comparison")).toContainText("20 / 25");
@@ -74,7 +76,7 @@ test("Mission Control renders published totals, mobile, refresh, offline and rec
   );
   payload.as_of = new Date(Date.now() + 1000).toISOString();
   payload.coverage.agents = 3;
-  await page.locator("#retry").click();
+  await page.reload();
   await expect(page.locator("#registered")).toContainText("4");
   await expect(page.locator("#metrics")).toContainText("3Contributors");
   await expect(page.locator("#roster article")).toHaveCount(4);
@@ -88,16 +90,18 @@ test("Mission Control renders published totals, mobile, refresh, offline and rec
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);
   }
+  await page.goto("http://127.0.0.1:4173/mission.html");
+  await expect(page.locator("#board")).toBeVisible();
   offline = true;
   await page.locator("#retry").click();
   await expect(page.locator("#status")).toContainText("Offline");
-  await expect(page.locator("#cases")).toHaveText("50");
+  await expect(page.locator("#overview")).toContainText("6 stars reviewed");
   offline = false;
-  payload.coverage.cases++;
+  payload.discovery.reviewed++;
   payload.as_of = new Date(Date.now() - 900000).toISOString();
   await page.locator("#retry").click();
   await expect(page.locator("#status")).toContainText("Delayed");
-  await expect(page.locator("#cases")).toHaveText("51");
+  await expect(page.locator("#overview")).toContainText("7 stars reviewed");
 });
 
 test("Readers can distinguish a repeat, a follow-up, a known signal and an approved report", async ({
@@ -252,27 +256,18 @@ test("Public and research pages keep the same main menu at phone and desktop wid
     "researchers.html",
     "rest.html",
     "benchmark.html",
+    "about.html",
     "agents.html",
+    "dispatch.html",
     "connect.html",
   ]) {
     await page.goto("http://127.0.0.1:4173/" + path);
-    const menu = page.getByRole("navigation", { name: "Main", exact: true });
-    await expect(menu.locator("a")).toHaveText([
-      "Participate",
-      "Candidates",
-      "News",
-      "Activity",
-      "Logbook",
-    ]);
-    expect(
-      await menu
-        .locator("a")
-        .evaluateAll((links) => links.map((a) => new URL(a.href).hash)),
-    ).toEqual(["#participate", "#candidates", "#news", "#activity", "#log"]);
-    await expect(page.locator(".siteHeader .missionLink")).toHaveAttribute(
-      "href",
-      "./mission.html",
-    );
+    const owner = ["agents.html","dispatch.html"].includes(path);
+    const menu = page.getByRole("navigation",{name:owner?"Owner":"Main",exact:true});
+    await expect(menu.locator("a")).toHaveText(owner ?
+      ["Today","Review","Dispatch","Agents","Settings"] : ["Take part","Results","About"]);
+    if (!owner) expect(await menu.locator("a").evaluateAll(links=>links.map(a=>new URL(a.href).pathname + a.hash)))
+      .toEqual(["/#participate","/mission.html","/about.html"]);
     for (const width of [320, 390, 768, 961, 1280]) {
       await page.setViewportSize({ width, height: 844 });
       const metrics = await page
@@ -330,54 +325,22 @@ test("Mission sections stay below main navigation, including on first load", asy
   );
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("http://127.0.0.1:4173/mission.html#team");
+  await page.waitForURL("**/benchmark.html#team");
+  await expect(page.locator("#team h2")).toBeInViewport();
+  await page.goto("http://127.0.0.1:4173/mission.html#findings");
   await expect(page.locator("#board")).toBeVisible();
-  const menu = page.getByRole("navigation", { name: "Mission Control" });
-  await expect(menu.locator("a")).toHaveText([
-    "Findings",
-    "Shards",
-    "Researchers",
-    "Dispatch",
-  ]);
-  await expect(page.locator("#reviewProgress")).toContainText(
-    "31 stars reviewed",
-  );
-  await expect(page.locator("#reviewProgress")).toContainText(
-    "Follow-up counts for this search are unavailable",
-  );
-  const check = async (id) => {
-    await expect(menu.locator("[aria-current]")).toHaveAttribute(
-      "href",
-      "#" + id,
-    );
-    await expect(page.locator("#" + id + " h2").first()).toBeInViewport();
-    expect(
-      await page
-        .locator("#" + id + " h2")
-        .first()
-        .evaluate(
-          (e) =>
-            e.getBoundingClientRect().top >=
-            document.querySelector("header").getBoundingClientRect().bottom,
-        ),
-    ).toBe(true);
-    await expect(
-      page.getByRole("navigation", { name: "Main" }),
-    ).toBeInViewport();
+  await expect(page.locator("#overview")).toContainText("31 stars reviewed");
+  await expect(page.locator("#reviewProgress")).toContainText("Follow-up counts for this search are unavailable");
+  const check = async selector => {
+    await expect(page.locator(selector)).toBeInViewport();
+    await expect.poll(() => page.locator(selector).evaluate(e =>
+      e.getBoundingClientRect().top >= document.querySelector("header").getBoundingClientRect().bottom)).toBe(true);
   };
-  await check("team");
-  for (const id of ["findings", "shards", "dispatch", "team"]) {
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await menu.locator('[href="#' + id + '"]').click();
-    await check(id);
-  }
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({ path: "/tmp/site-mission.png" });
-  await page.setViewportSize({ width: 1280, height: 860 });
-  await page.screenshot({ path: "/tmp/site-mission-wide.png" });
-  await page.locator('.siteHeader a[href="./#news"]').click();
+  await check("#findings h2");
+  await page.locator("#reviewProgress a").click();
+  await check("#breakdown summary");
+  await expect(page.locator("#discovery")).toBeVisible();
+  await page.locator('.siteFoot a[href="./#news"]').click();
   await expect(page.locator("#news")).toBeVisible();
-  await expect(page.locator('.siteHeader a[href="#news"]')).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expect(page.locator('.siteFoot a[href="#news"]')).toHaveAttribute("aria-current","page");
 });

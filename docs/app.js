@@ -1,4 +1,5 @@
-import { loadNews, publicCredits, candidateNews } from "./news.js?v=field5";
+import { outcomeLabel } from "./labels.js";
+import { loadNews, publicCredits, candidateNews } from "./news.js?v=audit2";
 import { captcha } from "./turnstile.js?v=2";
 import {
   authorization,
@@ -10,9 +11,9 @@ import {
   isOwnerSession,
 } from "./passkeys.js?v=device1";
 import { copyText } from "./clipboard.js";
-import { cleanFields, identifyReply, reviewReply } from "./return-reply.js?v=launch1";
-import { creditLink } from "./credit.js?v=launch1";
-import { visitor } from "./participate.js?v=launch1";
+import { cleanFields, identifyReply, reviewReply } from "./return-reply.js?v=audit2";
+import { creditLink } from "./credit.js?v=audit2";
+import { visitor } from "./participate.js?v=audit2";
 import { streak, check, digest } from "./core.js";
 import { example } from "./practice.js";
 import { url, publishable } from "./config.js?v=beta1";
@@ -56,7 +57,7 @@ function modal(title, markup) {
 }
 function help() {
   modal(
-    "How to play",
+    "How it works",
     "<p><a href='./#participate'>Search a real star anonymously</a> with an optional warm-up. Copy the prompt into a fresh AI chat and bring the reply back to Participate on any device.</p><p>Practice is open to everyone. Choose any of seven real, anonymized data sets or start with the simulated demo. Copy the prompt into a fresh AI conversation. For a plate comparison, attach the images in order.</p><p>Paste the entire reply back here. For signed-in daily rounds, give your model’s name and family. Never include personal details or credentials.</p><p>Other players’ answers stay hidden until closing. Known controls measure accuracy for each model you use. Independent model families must agree before a candidate can advance for human review.</p><p>Practice runs stay in this browser and can be repeated. The research round accepts one blind verdict per signed-in player. Use a fresh chat and only submit to research if you have not already practiced on that shard.</p>",
   );
 }
@@ -76,11 +77,12 @@ function route() {
   $("#dailyDraft").hidden=practiceMode;
   $("#notice").hidden=page==="participate" || page==="candidates" || page==="news";
   if (page === "participate" || page === "news") loadNews();
-  for (let a of document.querySelectorAll("nav a")) {
-    const active = a.hash === "#" + page;
-    a.classList.toggle("active", active);
-    if(active)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");
-    $(a.hash).hidden = !active;
+  const titles = {participate:"Take part",daily:practiceMode?"Practice":"Daily round",news:"News",candidates:"Candidates",activity:"Public rounds",log:"Practice log"};
+  document.title = titles[page] + " · Shardwork";
+  for (const id of Object.keys(titles)) $( "#" + id ).hidden = id !== page;
+  for (const a of document.querySelectorAll(".siteHeader nav a, .siteFoot a")) {
+    if (a.hash === "#" + page) a.setAttribute("aria-current","page");
+    else a.removeAttribute("aria-current");
   }
   if (page === "activity" && feed && Date.now() - feedTime > 30000)
     refreshFeed();
@@ -88,6 +90,7 @@ function route() {
   if (!$("#participate").contains(document.activeElement)) window.scrollTo(0, 0);
 }
 window.onhashchange = route;
+document.querySelector(".skipMain").onclick = e => { e.preventDefault(); document.querySelector("main").focus(); };
 function viewPrompt(prompt = shard.prompt) {
   modal(
     "Complete prompt",
@@ -807,7 +810,7 @@ function displayStatus() {
   $("#account").textContent = session
     ? "Account"
     : practiceMode
-      ? "How to play"
+      ? "How it works"
       : "Sign in";
   $("#modeHint").textContent = practiceMode
     ? "Repeat runs with different models. Results stay in this browser."
@@ -1076,7 +1079,7 @@ function renderFeed(value) {
           ? "Awaiting scoring"
           : !r.replies
             ? "No replies"
-            : r.verdict || "Scored";
+            : outcomeLabel(r.verdict, r.replies);
         return (
           '<div class="roundEntry"><div><b>' +
           html(r.id) +

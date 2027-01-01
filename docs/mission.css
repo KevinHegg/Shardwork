@@ -1030,3 +1030,24 @@ footer p {
 #searchRuns button, #launchSearch { min-height: 44px; }
 #searchNotice:not(:empty) { color: var(--mint); }
 #searchNotice[data-state="error"] { color: var(--critical); }
+.hero .intro{background:linear-gradient(90deg,#091322 0%,#091322eb 72%,transparent)}
+.hero small{font-size:12px;background:#091322;color:#d7e3f3;padding:2px 5px}
+#board .minor,#board small,.refresh,#status{font:14px/1.5 system-ui,sans-serif;color:#bbcddd}
+#board summary{font-weight:650;color:#98ead9}
+#board .sectionHead a,#reports a,#board .rounds a{display:inline-flex;align-items:center;min-height:44px}
+#overview{font-size:17px;line-height:1.55;color:#ccdaec}
+#studies{margin:14px 0}
+#dispatch{margin:18px 0}
+#deliverySummary{font-weight:650;color:#9beddc}
+@media(max-width:680px){
+ .hero .intro{padding:12px 16px 37px;background:linear-gradient(90deg,#091322fa 0%,#091322e6 55%,transparent 78%)}
+ .hero #title{min-height:122px;font-size:clamp(26px,7.6vw,32px)}
+ .hero .intro p{background:#091322ee;border-radius:6px;padding:5px}
+ #board .section{margin-top:15px}
+ #board .panel{padding:14px}
+ #board .tiles button small{font-size:14px}
+}
+#retry{min-width:44px;min-height:44px}
+#overview p{margin-bottom:10px}
+#reviewProgress a{display:inline-flex;align-items:center;min-height:44px}
+#archiveLink{display:inline-flex;align-items:center;min-height:44px}

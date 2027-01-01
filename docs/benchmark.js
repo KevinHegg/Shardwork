@@ -1,3 +1,4 @@
+import { loadTeam } from "./team.js";
 import { benchmarkPrompt } from "./benchmark-prompt.js?v=3";
 import { sky } from "./art.js";
 import { copyText } from "./clipboard.js";
@@ -30,6 +31,7 @@ for (const id of ["claude", "muse"])
     }
   };
 async function refresh() {
+  void loadTeam();
   $("refresh").disabled = true;
   try {
     const r = await fetch(url + "/functions/v1/agents/benchmark", {

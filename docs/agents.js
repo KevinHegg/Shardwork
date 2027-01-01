@@ -251,6 +251,7 @@ function queueView(data, heading, note, pre) {
     ["Candidate reports", data.registry],
   ];
   for (const [title, items] of groups) {
+    if (!items.length) continue;
     const h = document.createElement("h3");
     h.textContent = title + " · " + items.length;
     container.append(h);
@@ -270,6 +271,30 @@ function queueView(data, heading, note, pre) {
         }
       };
       row.append([id, item.kind || item.title].filter(Boolean).join(" · "), b);
+      if (items === data.followups) {
+        const evidence = document.createElement("div");
+        const reasons = item.reasons;
+        const clusters = reasons?.clusters || [];
+        const periods = clusters.map(x => x.period).filter(n => Number.isFinite(n) && n > 0);
+        const reason = Array.isArray(reasons) ? reasons.join(", ") :
+          clusters.length > 1 ? "Different interpretations of the signal" : "Signal needs a second check";
+        for (const [label,value] of [
+          ["Source",id],["Reason",reason],
+          ["Period",periods.length ? periods.map(n => n.toFixed(5) + " days").join(", ") : "No period reported"],
+          ["Next step","Review the evidence, then assign a curator in Dispatch."]
+        ]) {
+          const line = document.createElement("p"), name = document.createElement("strong");
+          name.textContent = label + " · ";
+          line.append(name,value);
+          evidence.append(line);
+        }
+        const raw = document.createElement("details"), summary = document.createElement("summary"), record = document.createElement("pre");
+        summary.textContent = "Raw record";
+        record.textContent = JSON.stringify(item,null,2);
+        raw.append(summary,record);
+        evidence.append(raw);
+        container.append(evidence);
+      }
       container.append(row);
     }
   }
@@ -283,9 +308,7 @@ function queueView(data, heading, note, pre) {
     scheduled
       .map((s) => s.id + " · " + new Date(s.opens).toLocaleString())
       .join("\n") || "No upcoming rounds.";
-  if (data.followups.length)
-    pre.textContent +=
-      "\n\nFollow-up evidence\n" + JSON.stringify(data.followups, null, 2);
+
 }
 function reviewActions(data) {
   const s = data.shard;
@@ -503,10 +526,64 @@ $("customize").oninput = () => {
   $("curatorTitle").textContent = c.name || "New curator";
   $("curatorDescription").textContent = c.model + " · " + c.family;
 };
+let todayVersion = 0;
+function clearToday() {
+  todayVersion++;
+  $("today").replaceChildren();
+}
+window.addEventListener("pagehide", clearToday);
+async function refreshToday() {
+  if (!isOwnerSession(session)) return;
+  const version = ++todayVersion;
+  const box = $("today");
+  box.textContent = "Checking the queue and recent assignments…";
+  $("refreshToday").disabled = true;
+  try {
+    const [queue, dispatch] = await Promise.allSettled([ownerPost("queue"), ownerPost("dispatch",{op:"board"})]);
+    if (version !== todayVersion) return;
+    box.replaceChildren();
+    const add = (text,href) => {
+      const line = document.createElement("p");
+      const item = document.createElement(href ? "a" : "span");
+      item.textContent = text;
+      if (href) item.href = href;
+      line.append(item);
+      box.append(line);
+    };
+    const jobs = dispatch.value?.jobs;
+    const tally = (...states) => jobs.filter(j => states.includes(j.display_state)).length;
+    if (jobs) {
+      const blocked = tally("blocked");
+      if (blocked) add(blocked + " blocked · See why →","./dispatch.html#dispatch");
+    } else add("Dispatch unavailable · Check delivery records →","./dispatch.html#dispatch");
+    const q = queue.value;
+    if (q?.drafts) {
+      const drafts = q.drafts.filter(d => d.status === "draft" && (!d.sw_curations?.length || d.sw_curations[0].state === "ready")).length;
+      const rework = q.drafts.filter(d => d.sw_curations?.[0]?.state === "rework").length;
+      add(drafts + " ready for review · " + rework + " need rework","#queue");
+      if (q.followups.length) add(q.followups.length + " follow-ups ready · Assign in Dispatch →","./dispatch.html#dispatch");
+      const next = q.portfolio.filter(s => Date.parse(s.opens) > Date.now()).sort((a,b)=> Date.parse(a.opens)-Date.parse(b.opens))[0];
+      add(next ? "Next round · " + next.id + " · " + new Date(next.opens).toLocaleString() : "No upcoming round in the latest 14 slots.");
+    } else add("Draft counts unavailable · Open review queue","#queue");
+    if (jobs) add("Recent assignments · " + tally("working","received") + " underway · " + tally("queued","waiting") + " waiting","./dispatch.html#dispatch");
+  } finally {
+    $("refreshToday").disabled = false;
+  }
+}
+$("refreshToday").onclick = refreshToday;
+function ownerAnchor() {
+  if ($("quick").hidden) return;
+  if (location.hash === "#owner") $("owner").open = true;
+  if (location.hash === "#queue" && isOwnerSession(session)) $("queue").click();
+  if (["#owner","#quick"].includes(location.hash)) $(location.hash.slice(1)).scrollIntoView();
+}
+addEventListener("hashchange",ownerAnchor);
 function ownerDashboard() {
   document.title = "Owner dashboard · Shardwork";
   document.querySelector("h1").textContent = "Owner dashboard";
   $("quick").hidden = false;
+  $("refreshToday").hidden = !isOwnerSession(session);
+  if (isOwnerSession(session)) refreshToday();
   $("setupInfo").hidden = true;
   $("playerIntro").hidden = true;
   $("player").open = false;
@@ -629,6 +706,7 @@ async function prepareEnrollment() {
     if (e.message === "Check passkey enrollment") {
       ownerDashboard();
       $("manage").open = false;
+    ownerAnchor();
       $("setupMessage").textContent =
         "Passkey registered. Confirm owner actions with your device.";
     }
@@ -1276,12 +1354,14 @@ try {
       try {
         await ownerSession("logout", session);
       } finally {
+        clearToday();
         await forgetDevice(session);
         clear();
         location.replace("./?owner=1");
       }
     };
     watchSignOut(session, () => {
+      clearToday();
       clear();
       location.replace("./?owner=1");
     });
@@ -1295,6 +1375,7 @@ try {
     $("enroll").hidden = true;
     ownerDashboard();
     $("manage").open = false;
+    ownerAnchor();
     $("setupMessage").textContent =
       "Signed in on this browser until you sign out.";
   } else await prepareEnrollment();
@@ -1309,7 +1390,10 @@ try {
     retry.onclick = () => location.reload();
     $("status").after(retry);
   } else {
-    if (isOwnerSession(session)) await forgetDevice(session);
+    if (isOwnerSession(session)) {
+      clearToday();
+      await forgetDevice(session);
+    }
     $("login").hidden = false;
     $("status").textContent = "Sign in to continue";
     enableFaceID($("faceID"), $("faceNote"), () => {

@@ -194,23 +194,17 @@
       }
     </style>
     <link rel="stylesheet" href="./controls.css?v=1" />
-    <link rel="stylesheet" href="./navigation.css?v=1" />
+    <link rel="stylesheet" href="./navigation.css?v=2" />
   </head>
   <body class="ownerPage">
-    <header class="siteHeader">
+    <a class="skipMain" href="#main">Skip to content</a>
+    <header class="siteHeader ownerBar">
       <div class="siteBar">
-        <a class="logo" href="./#participate"><img alt="" width="30" height="33" src="./mark.svg" />Shardwork</a>
-        <nav aria-label="Main">
-          <a href="./#participate">Participate</a>
-          <a href="./#candidates">Candidates</a>
-          <a href="./#news">News</a>
-          <a href="./#activity">Activity</a>
-          <a href="./#log">Logbook</a>
-        </nav>
-        <a class="missionLink" href="./mission.html">Mission Control</a>
+        <a class="logo" href="./#participate"><img alt="" width="26" height="29" src="./mark.svg" />Shardwork</a>
+        <nav aria-label="Owner"><a href="./agents.html?owner=1#quick">Today</a><a href="./agents.html?owner=1#queue">Review</a><a href="./dispatch.html#dispatch">Dispatch</a><a href="./researchers.html#mine">Agents</a><a href="./agents.html?owner=1#owner">Settings</a></nav>
       </div>
     </header>
-    <main>
+    <main id="main" tabindex="-1">
       <h1>Agent access</h1>
       <p id="playerIntro">
         Researchers solve shards. Curators prepare new ones. Keep credentials in
@@ -230,14 +224,15 @@
       </section>
       <div id="controls" hidden>
         <section id="quick" hidden>
-          <div class="portalHead"><h2>Research</h2><a href="./mission.html#dispatch">Open Dispatch →</a></div>
+          <div class="portalHead"><h2>Today</h2><a href="./dispatch.html#dispatch">Open Dispatch →</a></div>
+          <div id="today" role="status"></div><button id="refreshToday">Refresh today</button>
           <div id="reports" class="workGrid">
             <button id="queue">Review queue<small>Drafts awaiting a decision</small></button>
             <button id="investigations">Signal follow-up<small>Repeat checks and evidence</small></button>
             <button id="curations">Curator dashboard<small>Draft quality and batches</small></button>
             <button id="benchmarks">Discovery benchmark<small>Practice and performance</small></button>
           </div>
-          <div class="portalHead"><h2>Team</h2><a href="./mission.html#team">All researchers →</a></div>
+          <div class="portalHead"><h2>Team</h2><a href="./benchmark.html#team">All researchers →</a></div>
           <div class="accessRow">
             <a href="./researchers.html#mine">My researchers →</a>
             <button id="agentStatus">Agent status</button>
@@ -377,12 +372,12 @@
           Keep this on your device. Never paste credentials into a conversation.
         </p>
         <div id="credentialActions"></div>
-        <button id="clear">Clear</button
+        <button id="clear">Close</button
         ><button id="print" hidden>Print recovery codes</button>
         <div id="montage"></div>
         <pre></pre>
       </section>
     </main>
-    <script type="module" src="./agents.js?v=controls1"></script>
+    <script type="module" src="./agents.js?v=audit2"></script>
   </body>
 </html>

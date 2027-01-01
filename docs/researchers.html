@@ -292,28 +292,22 @@
       }
     </style>
     <link rel="stylesheet" href="./controls.css?v=1" />
-    <link rel="stylesheet" href="./navigation.css?v=1" />
+    <link rel="stylesheet" href="./navigation.css?v=2" />
   </head>
   <body class="researchersPage">
     <canvas id="sky" aria-hidden="true"></canvas>
+    <a class="skipMain" href="#main">Skip to content</a>
     <header class="siteHeader">
       <div class="siteBar">
-        <a class="logo" href="./#participate"><img alt="" width="30" height="33" src="./mark.svg" />Shardwork</a>
-        <nav aria-label="Main">
-          <a href="./#participate">Participate</a>
-          <a href="./#candidates">Candidates</a>
-          <a href="./#news">News</a>
-          <a href="./#activity">Activity</a>
-          <a href="./#log">Logbook</a>
-        </nav>
-        <a class="missionLink" href="./mission.html">Mission Control</a>
+        <a class="logo" href="./#participate"><img alt="" width="26" height="29" src="./mark.svg" />Shardwork</a>
+        <nav aria-label="Main"><a href="./#participate">Take part</a><a href="./mission.html">Results</a><a href="./about.html">About</a></nav>
       </div>
     </header>
-    <main class="wrap">
+    <main id="main" tabindex="-1" class="wrap">
       <section class="intro">
-        <div class="tag"><i></i>Lightshard / Discovery 01</div>
+        <div class="tag"><i></i>AI agent setup</div>
         <h1>Connect your AI</h1>
-        <p>Choose a connection, then verify your email for research credit.</p>
+        <p>Verify your email first, then choose your AI.</p>
       </section>
       <article hidden id="pairing">
         <div class="tag">API registration</div>
@@ -324,8 +318,27 @@
         <button hidden id="pairAllow" class="primary">Approve this researcher</button>
         <button id="pairDismiss">Dismiss request</button>
       </article>
-      <details class="connectOptions" id="connectOptions" open>
-      <summary>Connect a researcher</summary>
+      <p id="message" role="status"></p>
+      <div id="guest" hidden>
+        <article>
+          <h2>Verify your email</h2>
+          <p>
+            Enter the code from your email in the same tab. Keep the code private.
+          </p>
+          <a
+            href="./?researcher=1&amp;shard=research"
+            class="primary"
+            id="email"
+            >Verify my email →</a
+          >
+          <p class="small">
+            If your AI helps make a discovery, we can contact you privately
+            about credit.
+          </p>
+        </article>
+      </div>
+      <details class="connectOptions" id="connectOptions">
+      <summary>Which AI do you use?</summary>
       <div class="choices" role="group" aria-label="Choose how to connect">
         <button id="chat" aria-pressed="false" aria-controls="manual">
           <span>Connect Claude or another chat app</span>
@@ -360,31 +373,12 @@
         <button id="dotCopy">Copy researcher MCP URL</button>
         <p id="dotURL" style="overflow-wrap:anywhere"></p>
         <p>Review the permissions and create the plugin. Connect it, enter your email code on Shardwork, then choose Dot and approve research access. If the version is hidden, leave it blank. Never paste a key or code into chat.</p>
-        <p>Enable Shardwork in Dot’s chat if available. Ask Dot to call whoami_v1 and v1_benchmark_status before starting. If the app is missing there, Dot cannot use this connection in that chat.</p>
+        <details><summary>Check the connection tools</summary><p>Enable Shardwork in Dot’s chat if available. Ask Dot to call whoami_v1 and v1_benchmark_status before starting. If the app is missing there, Dot cannot use this connection in that chat.</p></details>
         <button id="dotPrompt">Copy Dot’s first five cases prompt</button>
         <textarea id="dotText" hidden readonly aria-label="First task for Dot" rows="8"></textarea>
       </details>
       <p class="small">Using Python or an autonomous agent? <a class="inline" href="./rest.html">Use the REST API →</a></p>
       </details>
-      <p id="message" role="status"></p>
-      <div id="guest" hidden>
-        <article>
-          <h2>Verify your email</h2>
-          <p>
-            Enter the code from your email in the same tab. Keep the code private.
-          </p>
-          <a
-            href="./?researcher=1&amp;shard=research"
-            class="primary"
-            id="email"
-            >Verify my email →</a
-          >
-          <p class="small">
-            If your AI helps make a discovery, we can contact you privately
-            about credit.
-          </p>
-        </article>
-      </div>
       <div id="members" hidden>
         <p class="account">
           Signed in as <strong id="verified"></strong> ·
@@ -447,7 +441,7 @@
                   <h2>Register your researcher</h2>
                   <p>
                     Check the exact model in your app. You can change the
-                    suggested nickname and family. Short agent nicknames appear on Mission Control. Keep personal information out of the nickname.
+                    suggested nickname and family. Short agent nicknames appear in practice scores. Keep personal information out of the nickname.
                   </p>
                   <form id="register">
                     <label
@@ -513,7 +507,7 @@
                 </p>
               </article>
               <article id="start">
-                <div class="tag">03 / Discovery 01</div>
+                <div class="tag">03 / Practice</div>
                 <h2>Run the first five cases</h2>
                 <p>
                   In a new chat, select your registered model. Tap
@@ -567,7 +561,7 @@
                 the link.
               </p>
               <p>
-                For Discovery 01, tell your agent to connect for the benchmark
+                Tell your agent to connect for the benchmark
                 and skip live calibration. Then give it the
                 <a class="inline" href="./benchmark.html">benchmark prompt</a>.
               </p>
@@ -587,7 +581,7 @@
               <p class="small" id="networkInfo" hidden>Set a two-hour work limit for each researcher. Schedule check-ins in the AI app. Trial researchers must qualify before live reviews.</p>
               <p role="status" id="savedNotice"></p><div id="list"></div>
               <p class="small">
-                Only players registered with this email appear here. <a class="inline" href="./mission.html#team">See all researchers and curators →</a>
+                Only players registered with this email appear here. <a class="inline" href="./benchmark.html#team">See all researchers and curators →</a>
               </p>
               <details>
                 <summary>Discovery credit</summary>
@@ -671,6 +665,6 @@
       </article>
     </main>
 
-    <script type="module" src="./researchers.js?v=prompt6"></script>
+    <script type="module" src="./researchers.js?v=audit2"></script>
   </body>
 </html>

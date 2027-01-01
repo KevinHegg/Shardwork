@@ -195,6 +195,7 @@ test("A five-shard prompt issues only on copy and supports partial returns, dupl
   await page.click("#saveVisit");
   await expect(page.locator("#copyVisit")).toHaveText("Copy again · 2 shards");
   await expect(page.locator("#summary")).toContainText("3 new");
+  await expect(page.locator("#reply")).not.toHaveValue("");
   await page.click("#clearReply");
   await page.fill("#reply", blocks.join("\n"));
   await expect(page.locator("#summary")).toContainText("0 new");
@@ -225,6 +226,10 @@ test("A five-shard prompt issues only on copy and supports partial returns, dupl
   await expect(page.locator("#saveVisit")).toBeEnabled();
   await page.click("#saveVisit");
   await expect(page.locator("#creditSaved")).toContainText("2 credited");
+  await expect(page.locator("#summary")).toBeFocused();
+  await page.click("#nextStar");
+  await expect(page.locator("#saved")).toBeHidden();
+  await expect(page.locator("#copyVisit")).toBeFocused();
   await expect(page.locator("#creditDetail")).toContainText("4 contributions");
   await expect(page.locator("#creditOffer")).toBeHidden();
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(
@@ -240,14 +245,15 @@ test("News, counters, daily illustration, links and narrow layout", async ({
   await expect(page.locator("#dayPlanet h2")).toBeVisible();
   await expect(
     page.locator("#newsLists article, #newsMore article"),
-  ).toHaveCount(4);
-  await expect(page.locator("#statsGrid a")).toHaveCount(6);
+  ).toHaveCount(3);
+  await expect(page.locator("#statsGrid a")).toHaveCount(3);
+  await expect(page.locator("#worldTotals a")).toHaveCount(3);
   await expect(page.locator("#newsCandidates")).toContainText(
     "No candidates published yet",
   );
   await expect(page.locator("#newsCandidates summary")).toHaveCount(0);
   await expect(page.locator("#newsLists h2")).toHaveText([
-    "Possible new worlds",
+    "Elsewhere: NASA’s latest candidates",
     "New worlds in the catalog",
   ]);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -498,8 +504,8 @@ test("Mobile limits reflect available images, with separate private notes and at
   await expect(page.locator("#statsGrid .statGroup").first()).toContainText(
     "Shardwork",
   );
-  await expect(page.locator("#statsGrid .statGroup").last()).toContainText(
-    "worldwide",
+  await expect(page.locator("#worldTotals")).toContainText(
+    "Worldwide",
   );
   await page.locator("#counters").screenshot({ path: "/tmp/swcounter.png" });
   const blocks = [];
@@ -603,9 +609,10 @@ test("One mobile selection copies exactly one prompt of the chosen size and rese
   if (!(await page.locator("#taskOptions").evaluate(e => e.open))) await page.click("#taskOptions summary");
   await page.click("#plates");
   await expect(page.locator("#copyVisit")).toBeDisabled();
-  await page.click("#surprise");
+  await page.click("#curves");
   await expect(page.locator("#copyVisit")).toHaveText("Copy task for my AI");
   for (let n = 1; n <= 5; n++) {
+    if (!(await page.locator("#taskOptions").evaluate(e => e.open))) await page.click("#taskOptions summary");
     await page
       .locator("#sizePicker button")
       .nth(n - 1)

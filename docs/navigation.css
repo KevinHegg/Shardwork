@@ -37,94 +37,159 @@ html {
 }
 .siteHeader nav {
   display: flex;
-  flex-wrap: nowrap;
-  align-items: stretch;
-  justify-content: space-between;
-  margin: 0 auto;
-  height: auto;
-  width: auto;
-  gap: clamp(15px, 2.5vw, 30px);
+  gap: clamp(12px, 3vw, 34px);
+  margin-left: auto;
+  align-items: center;
 }
-.siteHeader nav a {
-  border-bottom: 2px solid transparent;
+.siteHeader .siteBar nav a[aria-current] {
+  color: #95f2df;
+  box-shadow: inset 0 -2px #95f2df;
 }
-.siteHeader .siteBar a:is([aria-current], :hover, :focus-visible) {
-  color: var(--mint);
-  border-color: currentColor;
+.siteFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 18px;
+  padding: 1rem 0;
 }
-.siteHeader .siteBar .missionLink,
-.siteHeader #account,
-.siteHeader .siteBar .siteAction {
-  padding: 8px 12px;
-  border-radius: 999px;
-  font-weight: 600;
-  min-height: 38px;
-  font-size: 13px;
-  white-space: nowrap;
+.siteFoot a,
+.siteFoot button {
+  display: inline-flex;
+  align-items: center;
+  color: #bfd1e4;
+  font: 550 14px/1.4 system-ui;
+  min-height: 44px;
 }
-.siteHeader .siteBar .missionLink {
-  border: 1px solid #477872;
-  background: #112e31;
-  color: var(--mint);
+.skipMain {
+  position: fixed;
+  top: -10rem;
+  left: 1rem;
+  z-index: 100;
+  background: #fff;
+  color: #08111c;
+  padding: 12px;
 }
-.siteHeader .siteBar .missionLink:is([aria-current], :hover) {
-  background: var(--mint);
-  border-color: var(--mint);
-  color: #082320;
+.skipMain:focus {
+  top: 6px;
 }
-@media (max-width: 960px) {
+:focus-visible {
+  outline: 3px solid #ffc287;
+  outline-offset: 3px;
+}
+main#main:focus {
+  outline: none;
+}
+summary {
+  cursor: pointer;
+  min-height: 44px;
+  align-content: center;
+}
+@media (max-width: 700px) {
   html {
-    --site-height: 98px;
+    --site-height: 56px;
   }
-  .siteBar {
-    flex-wrap: wrap;
-    gap: 0 10px;
-    padding-top: 6px;
-  }
-  .siteHeader nav {
-    order: 3;
-    width: 100%;
-    gap: 3px;
-  }
-  .siteHeader .siteBar nav a {
-    font-size: clamp(11px, 3.25vw, 14px);
-    letter-spacing: -0.02em;
+  .siteHeader .siteBar {
+    width: 94%;
+    gap: 6px;
   }
   .siteHeader .siteBar .logo {
-    margin-right: auto;
-    font-size: clamp(17px, 5vw, 22px);
-    gap: 5px;
+    font-size: 17px;
+    gap: 3px;
   }
-  .siteHeader .logo img {
-    width: 24px;
-    height: 28px;
+  .siteHeader .siteBar .logo img {
+    width: 21px;
   }
-  .siteHeader .siteBar .missionLink,
-  .siteHeader #account,
-  .siteHeader .siteBar .siteAction {
-    padding: 7px 10px;
-    font-size: clamp(11px, 3vw, 13px);
+  .siteHeader .siteBar nav {
+    gap: 12px;
+    justify-content: space-between;
   }
-}
-@media (max-width: 450px) {
-  .siteBar {
-    column-gap: 5px;
+  .siteHeader .siteBar nav a {
+    font-size: 14px;
+    letter-spacing: -0.025em;
   }
-  .siteHeader #account,
-  .siteHeader .siteBar .siteAction {
-    padding-inline: 3px;
-    background: transparent;
-    border-color: transparent;
+  .siteHeader.ownerBar .siteBar {
+    flex-direction: column;
+    gap: 0;
   }
-  .siteHeader .siteBar .missionLink {
-    padding-inline: 7px;
+  .ownerBar .siteBar nav {
+    width: 100%;
+    gap: 4px;
+  }
+  html:has(.ownerBar) {
+    --site-height: 90px;
   }
 }
-@media (max-width: 359px) {
+@media (max-width: 365px) {
   .siteHeader .siteBar .logo img {
     display: none;
   }
-  .siteHeader .siteBar .missionLink {
-    padding-inline: 5px;
+  .siteHeader .siteBar nav {
+    gap: 7px;
   }
+  .siteHeader.ownerBar .siteBar nav {
+    gap: 2px;
+  }
+  .siteHeader.ownerBar .siteBar nav a {
+    font-size: 13px;
+  }
+}
+#team .columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 20px;
+}
+#team .pair {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#team article {
+  border-top: 1px solid #34475c;
+  padding: 16px 0;
+}
+#team .minor {
+  font-size: 14px;
+  color: #b8c7db;
+}
+#team .track {
+  height: 6px;
+  margin: 0.5em 0;
+  background: #233c54;
+  border-radius: 4px;
+  overflow: hidden;
+}
+#team .fill {
+  height: 100%;
+  background: #97efdd;
+}
+#team .test .fill {
+  background: #f8bb8e;
+}
+.siteHeader .siteBar nav {
+  height: auto;
+  margin-block: 0;
+  width: auto;
+}
+.siteHeader.ownerBar .siteBar nav {
+  flex: 1;
+  justify-content: flex-end;
+}
+@media (max-width: 700px) {
+  .siteHeader.ownerBar .siteBar nav {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+nav[aria-label="Guide contents"] {
+  display: flex;
+  flex-wrap: wrap;
+  height: auto;
+  gap: 0 8px;
+}
+nav[aria-label="Guide contents"] a {
+  min-height: 44px;
+}
+#team {
+  overflow-wrap: anywhere;
 }

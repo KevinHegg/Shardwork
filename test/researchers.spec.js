@@ -83,6 +83,10 @@ test("Mobile email link leads to verified registration and key stays out of page
   });
   await page.goto(app + "researchers.html");
   await expect(page.locator("#register")).toBeHidden();
+  await expect(page.locator("#email")).toBeInViewport();
+  await expect(page.locator("#chat")).toBeHidden();
+  await page.locator("#connectOptions > summary").click();
+  await page.locator("#chat").scrollIntoViewIfNeeded();
   await expect(page.locator("#chat")).toBeInViewport();
   await expect(page.locator("#agent")).toBeInViewport();
   await page.screenshot({ path: "/tmp/sw-registration.png" });
@@ -234,6 +238,7 @@ test("REST quickstart is reachable on a phone without signing in", async ({
 }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto("http://127.0.0.1:4173/researchers.html");
+  await page.locator("#connectOptions > summary").click();
   await page.getByRole("link", { name: /Use the REST API/ }).click();
   await expect(
     page.getByRole("heading", { name: "Research API" }),
@@ -259,7 +264,7 @@ test("Voluntary enrollment, personal check-in limit and pause", async ({
       }),
     ),
   );
-  let ceiling = 0;
+  let ceiling = 0, until_at = null;
   await page.route("**/functions/v1/agents/access", async (route) => {
     let { tool, args } = route.request().postDataJSON();
     if (tool === "mine")
@@ -278,11 +283,12 @@ test("Voluntary enrollment, personal check-in limit and pause", async ({
           ],
           links: [],
           email: "test@example.invalid",
-          enrollment: [{ agent: "agent", ceiling }],
+          enrollment: [{ agent: "agent", ceiling, until_at }],
         },
       });
     expect(tool).toBe("network_opt");
     expect(args.id).toBe("agent");
+    until_at = null;
     ceiling = args.ceiling;
     return route.fulfill({ json: { ceiling } });
   });
@@ -294,8 +300,16 @@ test("Voluntary enrollment, personal check-in limit and pause", async ({
   await expect(panel.locator("textarea")).toHaveValue(
     /Orion \/ Google \/ player.*Maximum 50/,
   );
+  until_at = new Date(Date.now()+3600000).toISOString();
+  await page.reload();
+  await expect(panel).toContainText("Temporary until");
+  await panel.getByRole("button", {name:"Save limit", exact:true}).click();
+  await expect(panel).not.toContainText("Temporary until");
+  await expect(panel.getByRole("button", {name:"Save limit", exact:true})).toBeDisabled();
+  expect(ceiling).toBe(50);
+  expect(until_at).toBeNull();
   await panel.getByRole("spinbutton").fill("3");
-  await panel.getByText("Save limit").click();
+  await panel.getByRole("button", {name:"Save limit", exact:true}).click();
   await expect(panel).toContainText("up to 3");
   await panel.getByText("Pause dispatch").click();
   await expect(panel.locator("textarea")).toHaveCount(0);

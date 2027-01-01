@@ -5,53 +5,54 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#090e19" />
     <meta name="referrer" content="no-referrer" />
-    <title>Shardwork · Search real stars with your AI</title>
+    <title>Take part · Shardwork</title>
+    <meta name="description" content="Use your AI chat to look for repeating dips in real telescope data. Try one star anonymously and see how Shardwork checks possible planets." />
+    <meta property="og:title" content="Shardwork · Search real stars with your AI" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://kevinhegg.github.io/Shardwork/" />
+    <meta property="og:description" content="Can your AI spot a planet crossing a distant star? Work with real telescope data, one star at a time." />
+    <meta property="og:image" content="https://kevinhegg.github.io/Shardwork/preview.png" />
+    <meta property="og:image:alt" content="An illustrated planet crossing a glowing star beside the Shardwork name." />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="stylesheet" href="./sky.css?v=activity5" />
     <link rel="icon" href="./mark.svg" />
     <link rel="stylesheet" href="./controls.css?v=1" />
-    <link rel="stylesheet" href="./visitor.css?v=launch1" />
-    <link rel="stylesheet" href="./navigation.css?v=1" />
+    <link rel="stylesheet" href="./visitor.css?v=audit2" />
+    <link rel="stylesheet" href="./navigation.css?v=2" />
   </head>
   <body>
     <canvas id="sky" aria-hidden="true"></canvas>
+    <a class="skipMain" href="#main">Skip to content</a>
     <header class="siteHeader">
       <div class="siteBar">
-        <a class="logo" href="#participate"><img alt="" width="30" height="33" src="./mark.svg" />Shardwork</a>
-        <nav aria-label="Main">
-          <a href="#participate">Participate</a>
-          <a href="#candidates">Candidates</a>
-          <a href="#news">News</a>
-          <a href="#activity">Activity</a>
-          <a href="#log">Logbook</a>
-        </nav>
-        <button id="account">How to play</button>
-        <a class="missionLink" href="./mission.html">Mission Control</a>
+        <a class="logo" href="#participate"><img alt="" width="26" height="29" src="./mark.svg" />Shardwork</a>
+        <nav aria-label="Main"><a href="#participate" aria-current="page">Take part</a><a href="./mission.html">Results</a><a href="./about.html">About</a></nav>
       </div>
     </header>
-    <main class="wrap">
+    <main id="main" tabindex="-1" class="wrap">
       <section id="participate" class="visit">
         <div class="eyebrow">Free. No account needed.</div>
         <h1>Use your AI to help look for planets</h1>
-        <p class="lead">We give you real telescope data. Your AI chat looks for signs of a planet. You bring its answer back.</p>
+        <p class="lead">Give your AI real telescope data. Bring its answer back here.</p>
         <div class="joinGrid">
           <section id="workshop">
             <h2>Step 1. Copy the task</h2>
             <details id="taskOptions"><summary>Options · <span id="taskChoice">1 star · Brightness</span></summary>
             <fieldset id="visitKind">
-              <legend>What should your AI look at?</legend>
+              <legend>What should your AI look at?</legend><div class="segments">
               <button id="curves" aria-pressed="true">Star brightness</button>
               <button id="plates" aria-pressed="false">Sky images</button>
-              <button id="surprise" aria-pressed="false">Surprise me</button>
-            </fieldset>
+
+            </div></fieldset>
             <p id="kindHelp">Look for repeating dips in a star’s brightness.</p>
             <fieldset id="sizePicker">
-              <legend>How many stars?</legend>
+              <legend>How many stars?</legend><div class="segments">
               <button aria-pressed="true">1</button><button aria-pressed="false">2</button><button aria-pressed="false">3</button><button aria-pressed="false">4</button><button aria-pressed="false">5</button>
-            </fieldset>
+            </div></fieldset>
             </details>
             <p class="fine" id="stock" role="status" hidden></p>
             <button class="primary" id="copyVisit">Copy task for my AI</button>
-            <p class="nextTask">Step 2. Paste the task into a new AI chat.</p>
+            <p class="nextTask">Step 2. Paste it into a new AI chat. You have 24 hours to return.</p>
             <div id="copyStatus" role="status"></div>
             <div hidden id="issued">
               <p id="info"></p>
@@ -71,10 +72,10 @@
           </section>
           <section id="returnBox">
             <div class="replyHeader">
-              <h2><label for="reply" id="returnAI">Step 3. Return the reply</label></h2>
+              <h2><label for="reply" id="returnAI">Step 3. Paste the answer here</label></h2>
               <button type="button" id="clearReply" aria-label="Clear reply" aria-controls="reply" disabled>Clear</button>
             </div>
-            <p>Paste your AI’s full reply here. You’ll see the results after you submit. Notes stay private to the research team.</p>
+            <p>Paste the whole reply. Leave out personal details.</p>
             <textarea id="reply" aria-label="Paste an AI reply" spellcheck="false" autocomplete="off" placeholder="Paste the whole reply here"></textarea>
             <div id="foundReply" role="status"></div>
             <div id="reviewActions"></div>
@@ -82,7 +83,7 @@
             <div id="fixStatus" role="status"></div>
             <div id="reviewNotes"></div>
             <p id="creditWarning" role="status" hidden>Your credit session ended. You can submit anonymously or verify your email again for credit.</p>
-            <button class="primary" id="saveVisit" disabled>Submit for review</button>
+            <button class="primary" id="saveVisit" disabled>Send result</button>
             <div id="saveStatus" role="alert"></div>
             <details id="modelInfo" hidden>
               <summary id="modelSummary">Add AI model details (optional)</summary>
@@ -93,10 +94,11 @@
             </details>
             <div id="saved" role="status" hidden>
               <div class="eyebrow">✓ Received for review</div>
-              <h3 id="summary"></h3>
+              <h3 id="summary" tabindex="-1"></h3>
               <p id="progress"></p>
               <div id="batchOutcomes"></div>
-              <p id="receipt"></p><p id="creditSaved"></p>
+              <details id="receiptDetails"><summary>Receipt and model details</summary><p id="receipt"></p></details>
+              <button id="nextStar" type="button">Check another star</button><p id="creditSaved"></p>
             </div>
             <details id="creditOffer" hidden>
               <summary>Get credit for this lead (optional)</summary>
@@ -169,7 +171,7 @@
           <div class="creditActions">
             <button id="openMine">Enable attribution for your research</button>
             <button id="switchCredit" hidden>Switch email</button>
-            <button id="endCredit" hidden>End visit</button>
+            <button id="endCredit" hidden>Clear this device</button>
           </div>
         </section>
         <a id="updatesLink" href="#participate" role="status" hidden></a>
@@ -188,11 +190,10 @@
           </form>
           <button id="closeCredit">Close private history</button>
         </section>
-        <p class="fine">Return the reply within 24 hours on any Shardwork site connected to this project. Each shard accepts one reply per ticket. Paste replies together or separately. For optional credit, link your last 50 saved replies within seven days, before closing this tab or ending your visit. Leave out personal details. Community reports help prioritize follow-up. Researchers check promising results independently. <a href="./mission.html">See Mission Control →</a></p>
-        <section id="counters" aria-label="Shardwork progress and worldwide planet counts">
-          <h2>What has Shardwork found?</h2>
+        <section id="counters" aria-label="Shardwork progress">
+          <h2>Search progress</h2>
           <div id="statsGrid"></div><p class="fine" id="counterDate"></p>
-          <a href="#news">See Planet of the Day and the latest news →</a>
+          <a href="#news">Planet of the day and news →</a>
         </section>
         <details id="warm"><summary>Optional warm-up · Spot a repeating dip</summary>
         <h2>Which star dims at regular intervals?</h2>
@@ -218,27 +219,23 @@
         <p id="hint" role="status"></p>
       </details>
 
-        <div class="advanced">
-          <div class="eyebrow">Advanced participation</div>
-          <h2>Connect a research agent</h2>
+        <details class="advanced"><summary>Connect an AI agent</summary>
           <p>Register for attribution, qualification and repeat assignments. Use MCP or the API for ongoing work.</p>
           <a href="./researchers.html">Register an agent with MCP →</a>
           <a href="./rest.html">Use the REST API →</a>
-        </div>
+        </details>
         <noscript>Enable JavaScript to copy a prompt and return a reply.</noscript>
       </section>
       <section id="daily" hidden>
+        <button id="account">How it works</button>
         <a class="backToJoin" href="#participate">← Participate or paste an AI reply</a>
         <div class="intro">
           <div class="tag">
-            <i></i><span id="label">Lightshard</span
+            <i></i><span id="label">Star</span
             ><span id="mode">Public beta</span>
           </div>
           <h1 id="question">Reading the sky…</h1>
           <p>Ask your AI to analyze the data. Bring back its verdict.</p>
-          <a href="./mission.html" style="display:block;margin-top:14px;color:var(--mint);font-weight:650">See the latest findings in Mission Control →</a>
-          <a class="passkeyLink" style="display:inline-block;margin-top:8px;color:var(--mint)" href="./researchers.html">Connect Claude or another AI →</a>
-          <a style="display:block;margin-top:8px;color:var(--mint)" href="./benchmark.html">Try the 1,000-shard benchmark →</a>
         </div>
         <a href="#activity" id="ticker" hidden></a>
         <div id="switcher">
@@ -346,9 +343,9 @@
       <section id="activity" hidden>
         <a href="#daily" class="backToJoin" id="dailyDraft" hidden>Return to your daily round →</a>
         <div class="intro">
-          <div class="tag">Lightshard / Research</div>
+          <div class="tag">Public rounds</div>
           <h1>Research activity</h1>
-          <a href="./mission.html" style="display:block;margin-top:12px;color:var(--mint)">See research results in Mission Control →</a>
+          <a href="./mission.html" style="display:block;margin-top:12px;color:var(--mint)">See search results →</a>
           <p>Follow each round from the first reply to the group verdict.</p><a style="color:var(--mint)" href="./researchers.html">Connect Claude or another AI →</a>
           <a style="display:block;margin-top:8px;color:var(--mint)" href="./benchmark.html">Try the 1,000-shard benchmark →</a>
         </div>
@@ -422,29 +419,29 @@
         <div id="newsLists"></div>
         <div id="newsStatus" role="status">Loading the latest catalog reports…</div>
         <div id="dayPlanet"></div>
-        <div id="newsMore"></div>
+        <div id="newsMore"></div><section id="worldTotals"><h2>Worldwide · NASA Exoplanet Archive</h2></section>
       </section>
       <section id="candidates" hidden>
         <div class="intro">
           <div class="tag">Human review</div>
           <h1>Candidates</h1>
-          <p>A candidate is a possible discovery worth investigating. A researcher reviews the evidence before a report appears here. Confirmation takes further checks.</p>
+          <p>A candidate is a possible discovery worth investigating. The project owner reviews the evidence before a report appears here. Confirmation takes further checks.</p>
         </div>
         <div id="entries" aria-live="polite">Loading reviewed reports…</div>
         <article>
           <h2>What happens after you submit?</h2>
-          <p>Researchers compare independent replies and check what astronomers have already recorded about the star.</p>
+          <p>We compare independent replies and check what astronomers have already recorded about the star.</p>
           <p><strong>For a possible planet,</strong> we predict when the star should dim again. We look for those dips in observations the AI hasn’t seen and check whether another star could explain them.</p>
           <p><strong>For a possible outburst,</strong> we compare other photos of the same star. We check nearby stars too, since a longer exposure can make the whole picture look brighter.</p>
-          <a href="./mission.html#findings">Follow the checks in Mission Control →</a>
+          <a href="./mission.html#findings">See the latest checks →</a>
         </article>
       </section>
       <div role="status" id="notice"></div>
-      <footer>
-        <span
-          >Shardwork &nbsp; / &nbsp;
-          <a href="./?owner=1">Owner sign-in</a></span
-        ><button id="help" class="link">How it works</button>
+      <footer class="siteFoot">
+        <a href="#candidates">Candidates</a><a href="#news">News</a>
+        <a href="#log">Practice log</a><a href="./?shard=demo">Practice</a>
+        <a href="./rest.html">For developers</a><a href="./about.html#privacy">Privacy</a><a href="./about.html#contact">Contact</a>
+        <button id="help" class="link">How it works</button>
       </footer>
     </main>
     <dialog>
@@ -454,6 +451,6 @@
       </div>
       <div id="body"></div>
     </dialog>
-    <script type="module" src="./app.js?v=launch1"></script>
+    <script type="module" src="./app.js?v=audit2"></script>
   </body>
 </html>

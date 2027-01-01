@@ -122,7 +122,7 @@ function display(info) {
   $("creditIdentity").textContent = info.remember
     ? "✓ Credit enabled · Remembered here"
     : "✓ Credit enabled · This visit";
-  $("openMine").textContent = "My Discoveries";
+  $("openMine").textContent = "My contributions";
   $("switchCredit").hidden = $("endCredit").hidden = false;
   $("endCredit").textContent = "Sign out";
 }
@@ -179,7 +179,7 @@ async function callDevice(action, extra = {}) {
   }
   c.until = Date.parse(data.expires);
   if (!Number.isFinite(c.until) || !data.masked)
-    throw Error("Couldn’t confirm credit. Reopen My Discoveries.");
+    throw Error("Couldn’t confirm credit. Reopen My contributions.");
   visitStore().setItem(key, JSON.stringify(c));
   display(data);
   applied(data);
@@ -193,7 +193,7 @@ async function refreshDevice() {
     if (!current) return;
     $("creditIdentity").textContent = "Couldn’t verify this visit";
     $("creditDetail").textContent =
-      "Retry in My Discoveries before submitting.";
+      "Retry in My contributions before submitting.";
   }
 }
 function onActivity(ev) {
@@ -308,7 +308,7 @@ function leave(reason, remote = false) {
     if ($("creditWarning")) $("creditWarning").hidden = false;
     $("openMine").textContent = "Enable attribution for your research";
     $("switchCredit").hidden = $("endCredit").hidden = true;
-    $("endCredit").textContent = "End visit";
+    $("endCredit").textContent = "Clear this device";
     return;
   }
   if (
@@ -360,7 +360,7 @@ function setupVisit() {
     if (current) {
       for (const id of current.linked || []) linkedReceipts.add(id);
       $("creditIdentity").textContent = "Checking research credit…";
-      $("openMine").textContent = "My Discoveries";
+      $("openMine").textContent = "My contributions";
       $("switchCredit").hidden = $("endCredit").hidden = false;
       $("endCredit").textContent = "Sign out";
       refreshDevice();
@@ -528,7 +528,7 @@ async function verify(p, proof, body) {
   $("creditEmail").value = "";
   renderHistory(
     linked,
-    ids.length === 1 ? "Email verified · " + shardLabel(p) : "My Discoveries",
+    ids.length === 1 ? "Email verified · " + shardLabel(p) : "My contributions",
     ids.length,
   );
 }
@@ -646,7 +646,7 @@ export function creditLink(token) {
     return;
   }
   show(
-    p.ids?.length === 0 ? "Open My Discoveries" : "Verify your contribution",
+    p.ids?.length === 0 ? "Open My contributions" : "Verify your contribution",
     p.ids?.length === 0
       ? "Confirm to view your private contribution history."
       : p.ids?.length > 1
@@ -684,7 +684,7 @@ $("openMine").onclick = async () => {
   if (current) {
     try {
       const data = await callDevice("history");
-      renderHistory(data, "My Discoveries", 0);
+      renderHistory(data, "My contributions", 0);
       if (recent().length) offerCredit([], identity());
       else $("creditOffer").hidden = true;
     } catch (e) {
@@ -719,7 +719,7 @@ export function offerCredit(value, proof) {
         ? records.length -
           fresh.length +
           " credited · " +
-          ($("creditDetail").textContent.split(" · ")[0] || "My Discoveries")
+          ($("creditDetail").textContent.split(" · ")[0] || "My contributions")
         : "";
   if (r) $("saved").after(details);
   else (current ? $("creditHistory") : $("creditBar")).after(details);
@@ -746,7 +746,7 @@ export function offerCredit(value, proof) {
     !r.catalog &&
     ["transit", "transient-outburst", "variable"].includes(r.verdict);
   details.querySelector("summary").textContent = !r
-    ? "My Discoveries · Email verification"
+    ? "My contributions · Email verification"
     : records.length > 1
       ? "Get credit for these replies (optional)"
       : lead
@@ -835,10 +835,10 @@ export function offerCredit(value, proof) {
     try {
       const data = await callDevice("claim", { received: ids });
       details.hidden = true;
-      renderHistory(data, "My Discoveries", ids.length);
+      renderHistory(data, "My contributions", ids.length);
     } catch (e) {
       $("creditStatus").textContent =
-        "Couldn’t link the selection. Check My Discoveries for existing credit.";
+        "Couldn’t link the selection. Check My contributions for existing credit.";
     } finally {
       $("claimSelected").disabled = false;
     }
@@ -945,7 +945,7 @@ function watchUpdates(history) {
         "Research updates · " + changed.length + " · View changes →";
       open.onclick = (ev) => {
         ev.preventDefault();
-        renderHistory(next, "My Discoveries", 0);
+        renderHistory(next, "My contributions", 0);
       };
     } catch {
       stopUpdates();

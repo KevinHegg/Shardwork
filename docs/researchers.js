@@ -353,7 +353,7 @@ function networkPanel(a, setting) {
       : 0;
   title.textContent = ceiling
     ? "Dispatch on · up to " + ceiling + " per two hours"
-    : "Research Dispatch";
+    : setting?.until_at ? "Dispatch expired · Join again to resume" : "Research Dispatch";
   label.textContent = "Maximum assignments (1–50)";
   limit.type = "number";
   limit.min = "1";
@@ -367,7 +367,7 @@ function networkPanel(a, setting) {
     msg.textContent =
       "Temporary until " +
       new Date(setting.until_at).toLocaleString() +
-      ". Save to stay enrolled.";
+      ". Save limit to keep dispatch on without an end date.";
   async function set(n) {
     if (n !== 0 && !limit.reportValidity()) return;
     if (!Number.isInteger(n) || n < 0 || n > 50)
@@ -393,7 +393,7 @@ function networkPanel(a, setting) {
   save.className = "primary";
   limit.oninput = () => {
     save.disabled =
-      !limit.validity.valid || (!!ceiling && limit.valueAsNumber === ceiling);
+      !limit.validity.valid || (!!ceiling && !setting.until_at && limit.valueAsNumber === ceiling);
   };
   limit.oninput();
   if (ceiling) {

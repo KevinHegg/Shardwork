@@ -93,6 +93,8 @@ test("Owner targets individuals and families, cancels deliveries and chooses a c
   await loc("searchRuns").getByRole("button").click();
   await expect(loc("searchRuns")).toContainText("Stopped");
   expect(calls.at(-1)).toEqual({op:"stop_search",batch});
+  await expect(loc("dispatchKind")).toHaveValue("live");
+  await loc("dispatchKind").selectOption("check");
   await loc("dispatchGroup").selectOption("all");
   await expect(loc("dispatchSend")).toContainText("5 researchers");
   await loc("dispatchKind").selectOption("live");

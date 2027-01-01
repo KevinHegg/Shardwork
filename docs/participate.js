@@ -8,7 +8,7 @@ import {
   shardLabel,
   identity,
   submitCredited,
-} from "./credit.js?v=launch1";
+} from "./credit.js?v=audit2";
 const $ = (id) => document.getElementById(id);
 let stock,
   stockRequest = 0;
@@ -254,14 +254,19 @@ function selectSize(n) {
 }
 function groupPrompt(tickets) {
   if (tickets.length === 1) return promptFor(tickets[0]);
-  return (
-    "Analyze these " +
-    tickets.length +
-    " independent Shardwork sets separately. Return one short plain-text block per completed set starting with its own SHARD_ID and SHARD_HASH. Separate blocks with a blank line. Keep each verdict and optional model information in its own block. Omit unfinished sets. Never transfer a measurement between sets.\n\n" +
-    tickets
-      .map((t, i) => "--- Set " + (i + 1) + " ---\n" + promptFor(t))
-      .join("\n\n")
-  );
+  // Reuse the single-set schema, keeping each observation and identifier exact.
+  const guides = new Map();
+  const blocks = tickets.map((t,i) => {
+    const raw = promptFor(t);
+    const type = t.kind === "plates" ? (t.strip ? "Photo strip" : "Photos (" + t.samples + ")") : "Brightness";
+    const start = raw.indexOf("\nSHARD_ID:");
+    const end = raw.indexOf("\n\n", start);
+    const fields = raw.slice(start+1,end).split("\n");
+    if (!guides.has(type)) guides.set(type, type + " instructions\n" + raw.slice(0,start) +
+      "\nAfter the identifiers use these fields:\n" + fields.slice(2).join("\n"));
+    return "--- Set " + (i+1) + " · " + type + " ---\n" + fields.slice(0,2).join("\n") + raw.slice(end);
+  });
+  return ["Analyze these " + tickets.length + " independent Shardwork sets separately. Return one plain-text block per completed set starting with its exact SHARD_ID and SHARD_HASH. Separate blocks with a blank line. Omit unfinished sets. Never transfer a measurement between sets.", ...guides.values(), ...blocks].join("\n\n");
 }
 function renderPrompt(active) {
   open = active;
@@ -370,7 +375,9 @@ async function copyGroup() {
   if (packing || saving) return;
   packing = true;
   issuing(true);
-  feedback("copyStatus", "busy", "Preparing your prompt…");
+  $("copyVisit").setAttribute("aria-busy", "true");
+  $("copyVisit").textContent = "Getting your task…";
+  feedback("copyStatus", "busy", "Getting telescope data…");
   try {
     const requested = size;
     const ready = preparePack();
@@ -403,6 +410,10 @@ async function copyGroup() {
         return;
       }
     }
+    if (matchMedia("(max-width: 700px)").matches) {
+      if ($("taskOptions")) $("taskOptions").open = false;
+      $("copyVisit").scrollIntoView({block:"start"});
+    }
     $("copyStatus").dataset.state = "ok";
     $("copyStatus").textContent =
       (group.length < requested
@@ -413,8 +424,9 @@ async function copyGroup() {
       (group.length === 1 ? " shard." : " shards.") +
       " Now paste into a new chat with ChatGPT, Claude, Gemini or another AI.";
   } catch (e) {
-    feedback("copyStatus", "error", e.message);
+    feedback("copyStatus", "error", friendlyError(e));
   } finally {
+    $("copyVisit").removeAttribute("aria-busy");
     packing = false;
     issuing(false);
   }
@@ -486,7 +498,7 @@ async function checkSet(blocks, parse, raw) {
       parsed.push(x);
       noteByReply.set(x, notes[i]);
     } catch (e) {
-      problems.push("Reply " + (i + 1) + " · " + e.message);
+      problems.push("Reply " + (i + 1) + " · " + friendlyError(e));
     }
   });
   for (let i = parsed.length - 1; i >= 0; i--)
@@ -519,12 +531,12 @@ async function checkSet(blocks, parse, raw) {
           ready.push(x);
           outcomes.set(x.id, { r, description });
         } catch (e) {
-          problems.push(x.id.slice(0, 8) + " · " + e.message);
+          problems.push(x.id.slice(0, 8) + " · " + friendlyError(e));
         }
       });
     }
   } catch (e) {
-    if (v === revision) feedback("foundReply", "error", e.message);
+    if (v === revision) feedback("foundReply", "error", friendlyError(e));
     return;
   }
   if (v !== revision) return;
@@ -573,6 +585,7 @@ async function checkSet(blocks, parse, raw) {
       .join("\n");
     $("receipt").textContent = "Open a shard for its explanation and receipt.";
     offerCredit(saved, identity());
+    if (!problems.length && newCount) showNext();
   };
   if (!ready.length) {
     showSaved(0);
@@ -596,7 +609,7 @@ async function checkSet(blocks, parse, raw) {
         if (values[i]) x.note = values[i];
       });
     } catch (e) {
-      feedback("saveStatus", "error", e.message);
+      feedback("saveStatus", "error", friendlyError(e));
       return;
     }
     saving =
@@ -647,7 +660,7 @@ function setKind(mode) {
   kind = mode;
   $("curves").setAttribute("aria-pressed", String(mode === "curve"));
   $("plates").setAttribute("aria-pressed", String(mode === "plates"));
-  $("surprise").setAttribute("aria-pressed", String(mode === "mix"));
+
   $("kindHelp").textContent =
     mode === "mix"
       ? "We’ll choose for you. Your AI may need to open image links."
@@ -659,7 +672,7 @@ function setKind(mode) {
 for (const [id, mode] of [
   ["curves", "curve"],
   ["plates", "plates"],
-  ["surprise", "mix"],
+
 ])
   $(id).onclick = () => {
     if (kind !== mode) setKind(mode);
@@ -673,7 +686,7 @@ function stockButtons() {
   $("stock").hidden = limit === 5 || !!open.length;
   $("stock").textContent =
     limit === 0
-      ? "No shards available. Try another type."
+      ? stock?.mix === 0 ? "We’re out of stars for now. Please check back later." : "No shards available. Try another type."
       : limit < 5
         ? "Only " +
           limit +
@@ -692,7 +705,7 @@ function stockButtons() {
   if ($("taskChoice")) $("taskChoice").textContent =
     size + (size === 1 ? " star" : " stars") + " · " + ({curve:"Brightness", plates:"Photos", mix:"Surprise me"})[kind];
   $("another").hidden = !limit;
-  $("another").textContent = "Start a new prompt →";
+  $("another").textContent = "Get a different star →";
   $("copyVisit").disabled = busy || (!limit && !open.length && !token);
   $("copyVisit").textContent = open.length
     ? "Copy again · " +
@@ -733,7 +746,7 @@ async function refreshStock() {
     stock = value;
   } catch {
   } finally {
-    if (!packing && !saving && !$("surprise").disabled) stockButtons();
+    if (!packing && !saving && !$("curves").disabled) stockButtons();
   }
 }
 refreshStock();
@@ -741,7 +754,7 @@ window.addEventListener("pageshow", (e) => {
   if (e.persisted) refreshStock();
 });
 function issuing(working) {
-  for (const id of ["surprise", "curves", "plates", "another"])
+  for (const id of ["curves", "plates", "another"])
     $(id).disabled = working;
   stockButtons();
 }
@@ -755,6 +768,11 @@ $("repeat").onclick = () => {
   $("hint").textContent =
     "Exactly. Star B dims at regular intervals, like a planet crossing its star once each orbit. Copy a real prompt above to try it.";
 };
+function friendlyError(error) {
+  if (error instanceof TypeError || ["AbortError", "TimeoutError", "SyntaxError"].includes(error?.name))
+    return "Couldn’t reach Shardwork. Your reply is still here. Check your connection and try again.";
+  return error.message;
+}
 function feedback(id, state, message) {
   const el = $(id);
   el.dataset.state = state;
@@ -788,14 +806,32 @@ function replyError(message) {
     }
   };
 }
+function showNext() {
+  if ($("nextStar")) $("nextStar").hidden = false;
+  $("summary").focus();
+}
+if ($("nextStar")) {
+  $("nextStar").hidden = true;
+  $("nextStar").onclick = () => {
+    if (saving || packing || $("reply").value.trim()) return;
+    $("clearReply").click();
+    selectSize(1);
+    $("taskOptions").open = !$("copyVisit").disabled ? false : true;
+    const target = $("copyVisit").disabled ? $("taskOptions").querySelector("summary") : $("copyVisit");
+    target.focus();
+    target.scrollIntoView({block:"center"});
+  };
+}
 function clearReview() {
+  if ($("nextStar")) $("nextStar").hidden = true;
+  if ($("receiptDetails")) $("receiptDetails").open = false;
   if ($("fixReply")) $("fixReply").hidden = true;
   if ($("fixStatus")) $("fixStatus").textContent = "";
   $("foundReply").dataset.state = "ok";
   revision++;
   $("reviewNotes").replaceChildren();
   $("batchOutcomes").replaceChildren();
-  $("saveVisit").textContent = "Submit for review";
+  $("saveVisit").textContent = "Send result";
   $("saveVisit").disabled = true;
   $("saveVisit").hidden = false;
   $("saveVisit").onclick = null;
@@ -1117,7 +1153,7 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo, raw }) {
         info = modelData();
         [note] = readNotes();
       } catch (e) {
-        feedback("saveStatus", "error", e.message);
+        feedback("saveStatus", "error", friendlyError(e));
         return;
       }
       for (const field of Object.values(fields)) $(field).readOnly = true;
@@ -1146,9 +1182,9 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo, raw }) {
           $("foundReply").textContent =
           $("saveStatus").textContent =
             "";
-        $("saved").scrollIntoView({ block: "nearest" });
+        showNext();
       } catch (e) {
-        feedback("saveStatus", "error", "Save unconfirmed. " + e.message + " ");
+        feedback("saveStatus", "error", "Save unconfirmed. " + friendlyError(e) + " ");
         const retry = document.createElement("button");
         retry.textContent = "Check for receipt";
         retry.onclick = () => {
@@ -1166,8 +1202,8 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo, raw }) {
     };
   } catch (e) {
     if (generation === revision) {
-      if (/^(Check the five|Use none|Rank each|Check verdict|Use the answer format)/.test(e.message)) replyError(e.message);
-      else feedback("foundReply", "error", e.message);
+      if (/^(Check the five|Use none|Rank each|Check verdict|Use the answer format)/.test(friendlyError(e))) replyError(friendlyError(e));
+      else feedback("foundReply", "error", friendlyError(e));
     }
   }
 }

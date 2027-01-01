@@ -62,6 +62,13 @@ for (const legacy of [true, false])
       }
       globalThis.fetch = async (path, opts) => {
         const row = opts.body && JSON.parse(opts.body);
+        if (path.endsWith("/rpc/sw_search_admin")) {
+          expect(row.op).toBe("board");
+          return Response.json({jobs:[{display_state:"blocked"},{display_state:"working"}]});
+        }
+        if (path.includes("sw_tasks?")) return Response.json([{
+          parent:"lightshard-009",reasons:{clusters:[{period:4.21},{period:2.105}]}
+        }]);
         if (path.endsWith("/rpc/sw_bench_dashboard"))
           return Response.json({
             blocks: 20,
@@ -256,6 +263,7 @@ for (const legacy of [true, false])
               "passkeys.js",
               "index.html",
               "app.js",
+              "review-notes.js","labels.js","navigation.css",
               "news.js",
               "sky-news.json",
               "return-reply.js",
@@ -581,6 +589,9 @@ for (const legacy of [true, false])
         await reopened.goto(origin + "/Shardwork/?owner=1");
         await expect(reopened.locator("#curatorSetup > summary")).toBeVisible();
         await expect(reopened.locator("#addCurator")).toBeHidden();
+        await expect(reopened.locator("#today")).toContainText("1 blocked");
+        await expect(reopened.locator("#today")).toContainText("2 ready for review");
+        await expect(reopened.locator("#today")).toContainText("1 follow-up");
         await reopened.screenshot({ path: "/tmp/sw-admin.png" });
         await reopened.locator("#curatorSetup > summary").click();
         await expect(reopened.locator("#addCurator")).toBeVisible();
@@ -639,6 +650,8 @@ for (const legacy of [true, false])
         await expect(reopened.locator("#out")).toContainText(
           "Drafts to review",
         );
+        await expect(reopened.locator("#out")).toContainText("4.21000 days");
+        await expect(reopened.locator("#out summary").filter({hasText:"Raw record"})).toBeVisible();
         const later = await fresh();
         await reopened.locator("#signOutOwner").click();
         await expect(reopened.locator("#faceID")).toBeEnabled();

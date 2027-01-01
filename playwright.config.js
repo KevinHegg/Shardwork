@@ -5,7 +5,13 @@ export default {
     reuseExistingServer: true,
   },
   use: {
-    launchOptions: { executablePath: process.env.CHROMIUM_PATH || undefined },
+    browserName: process.env.SW_WEBKIT ? "webkit" : "chromium",
+    launchOptions: {
+      executablePath:
+        (process.env.SW_WEBKIT
+          ? process.env.WEBKIT_PATH
+          : process.env.CHROMIUM_PATH) || undefined,
+    },
   },
   testMatch: "*.spec.js",
 };

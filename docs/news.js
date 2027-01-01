@@ -182,7 +182,7 @@ function render(local, f, offline) {
       listURL,
     ],
     [data("pending")[0]?.total, "TESS planet candidates", toiURL],
-    [local.stars, "Stars reviewed for dips", "./mission.html#findings"],
+    [local.stars, "Stars checked by visitors and AI agents", "./mission.html#findings"],
     [local.candidates, "Candidates published by Shardwork", "#candidates"],
     [local.confirmed, "Confirmed planets with Shardwork credit", "#candidates"],
   ];
@@ -190,16 +190,9 @@ function render(local, f, offline) {
   grid.replaceChildren();
   const here = tag("div", null, "statGroup");
   const world = tag("div", null, "statGroup");
-  grid.append(
-    here,
-    tag("h3", "Worldwide · NASA Exoplanet Archive"),
-    tag(
-      "p",
-      "These totals include discoveries by astronomers worldwide. Shardwork’s own results appear above.",
-      "fine",
-    ),
-    world,
-  );
+  grid.append(here);
+  const worldTotals = $("worldTotals");
+  if (worldTotals) worldTotals.replaceChildren(tag("h2", "Worldwide · NASA Exoplanet Archive"), world);
   totals.forEach(([n, t, u], i) => {
     const box = link("", u);
     box.append(
@@ -213,16 +206,14 @@ function render(local, f, offline) {
     (offline || stale ? "Saved NASA snapshot" : "NASA Exoplanet Archive") +
     " · " +
     dateStr(f.confirmed?.updated);
-  $("counterDate").textContent =
-    status +
-    ". Counts use catalog dates in UTC. A dash means data is unavailable.";
+  $("counterDate").textContent = "Includes community submissions and the agent search. Practice is separate.";
   $("newsStatus").textContent = status + " UTC";
   planetOfDay(data("picks"));
   $("newsLists").replaceChildren();
   $("newsMore").replaceChildren();
   panel(
     "newsLists",
-    "Possible new worlds",
+    "Elsewhere: NASA’s latest candidates",
     "NASA’s TESS telescope spotted dips in starlight. These possible planets still need confirmation.",
     data("candidates")
       .slice(0, 5)
@@ -275,41 +266,6 @@ function render(local, f, offline) {
       "A planet still in its infancy →",
       "https://science.nasa.gov/universe/newfound-baby-planet-smashes-record-for-youngest-known-world/",
       "Researchers used archival observations to study a world less than a million years old.",
-    ],
-  );
-  panel(
-    "newsMore",
-    "Inside Shardwork",
-    "See what visitors and connected researchers are doing. These counts leave out practice.",
-    [
-      [
-        "Community observations",
-        "#participate",
-        Number.isFinite(local.community)
-          ? local.community +
-            " star brightness replies and " +
-            local.images +
-            " image comparisons saved."
-          : "Join a public review.",
-      ],
-      [
-        "What has passed review?",
-        "#candidates",
-        Number.isFinite(local.candidates)
-          ? local.candidates +
-            " published candidate reports. A report needs more evidence before confirmation."
-          : "Learn how the evidence is checked.",
-      ],
-      [
-        "Follow the research",
-        "./mission.html#findings",
-        "See repeat checks, known signals and cases that need more observations.",
-      ],
-      [
-        "My Discoveries",
-        "#participate",
-        "Open your private contribution history on Participate.",
-      ],
     ],
   );
   panel(

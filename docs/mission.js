@@ -1,3 +1,4 @@
+import { outcomeLabel } from "./labels.js";
 import { url, publishable } from "./config.js";
 const el = (id) => document.getElementById(id);
 const number = (n) => n.toLocaleString("en-US");
@@ -24,162 +25,72 @@ function bar(count, total, cls = "track") {
   track.setAttribute("aria-hidden", "true");
   return track;
 }
-function matrix(c) {
-  const canvas = el("dots"),
-    ctx = canvas.getContext("2d");
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (!ctx) return;
-  for (let i = 0; i < Math.min(1000, c.total); i++) {
-    const col = i % 50,
-      row = Math.floor(i / 50);
-    ctx.fillStyle = i < c.cases ? "#9af1db" : "#48607b";
-    ctx.beginPath();
-    ctx.arc(
-      8 + col * 21 + Math.floor(col / 10) * 13,
-      8 + row * 21 + Math.floor(row / 5) * 8,
-      i < c.cases ? 6.5 : 4.7,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
-  }
-  el("percent").textContent = c.total
-    ? ((100 * c.cases) / c.total).toFixed(1) + "%"
-    : "—";
-}
-function roster(a) {
-  const job =
-    a.role === "curator"
-      ? "Curator"
-      : a.qualified
-        ? "Qualified researcher"
-        : "Qualification " + a.trained + "/5";
-  const box = node("article", [
-    node("div", [node("strong", a.name, "name"), node("span", job)], "pair"),
-    ...(a.role === "player" && a.reports != null
-      ? [line("Discovery reports", number(a.reports))]
-      : []),
-    line("Practice", a.practice + " / 200"),
-    bar(a.practice, 200),
-  ]);
-  const label = {
-    waiting: "Awaiting check-in",
-    queued: "Awaiting check-in",
-    received: "Assignment received",
-    working: "Working",
-    blocked: "Blocked",
-    available: "Available",
-  }[a.dispatch];
-  if (label) box.prepend(node("div", label, "dispatch-state " + a.dispatch));
-  if (a.practice >= 200 || a.test)
-    box.append(
-      line("Blind test", a.test + " / 800"),
-      bar(a.test, 800, "track test"),
-    );
-  box.append(
-    node(
-      "div",
-      a.last
-        ? "Last benchmark activity · " + local(a.last)
-        : "Awaiting first benchmark reply",
-      "minor",
-    ),
-  );
-  return box;
-}
-function compare(a) {
-  const box = node("article", [node("strong", a.name, "name")]);
-  if (!a.scores) {
-    box.append(
-      node(
-        "p",
-        a.panel
-          ? "Too few eligible cases to compare."
-          : "First comparison after 50 practice cases.",
-      ),
-    );
-    return box;
-  }
-  const { agent, detector } = a.scores;
-  box.append(
-    node(
-      "div",
-      agent.included + " of " + a.panel + " practice cases included",
-      "minor",
-    ),
-  );
-  for (const [label, key, total] of [
-    ["Correct timings", "recovered", "truth"],
-    ["False alarms", "alarms", "negatives"],
-  ]) {
-    box.append(line(label, ""));
-    for (const [i, result] of [agent, detector].entries()) {
-      const row = node(
-        "div",
-        [
-          bar(result[key], result[total], "meter"),
-          node(
-            "span",
-            result[total] ? result[key] + " / " + result[total] : "—",
-          ),
-        ],
-        "measure" + (i ? " base" : ""),
-      );
-      row.setAttribute("role", "img");
-      row.setAttribute(
-        "aria-label",
-        (i ? "Detector" : "Agent") + " " + label + " " + row.textContent,
-      );
-      box.append(row);
-    }
-  }
-  return box;
-}
-const events = {
-  answers: ["benchmark reply", "benchmark replies"],
-  control: ["missed control recovered", "missed controls recovered"],
-  repeat: ["method check repeated", "method checks repeated"],
-  failed: ["method check did not repeat", "method checks did not repeat"],
-  closed: ["live round closed", "live rounds closed"],
-  registry: ["candidate report approved", "candidate reports approved"],
-};
 const count = (n, singular, plural = singular + "s") =>
   number(n) + " " + (n === 1 ? singular : plural);
-const verdicts = {
-  transit: "A dip could be a planet crossing the star.",
-  "no-transit": "No sign of a planet crossing the star.",
-  "eclipsing-binary": "Two stars may be passing in front of each other.",
-  variable: "The star’s own brightness appears to change.",
-  "transient-outburst": "A brief burst of light was detected.",
-  "no-change": "No clear change in brightness.",
-  artifact: "The telescope or data processing may explain the signal.",
-  uncertain: "The evidence is inconclusive.",
-};
 let selected = "strong";
 function findings(data) {
   // The older checks mix benchmark and scored rounds. Never use them as
   // fallback counts for private discovery, even during a snapshot rollout.
   const { search_checks: search, discovery: d, registry } = data;
   el("conclusion").textContent = registry
-    ? count(registry, "published candidate report") + " across Shardwork. Candidates still need independent confirmation."
+    ? count(registry, "published candidate report") +
+      " across Shardwork. Candidates still need independent confirmation."
     : "No published candidates yet.";
   const progress = el("reviewProgress");
   const message = search
     ? "We record the predicted timing before checking later observations. Several predictions can refer to the same star."
     : "Follow-up counts for this search are unavailable in this snapshot.";
+  const overview = el("overview");
+  overview.replaceChildren();
+  if (d?.total)
+    overview.append(
+      node(
+        "strong",
+        count(d.reviewed, "star") + " reviewed out of " + number(d.total),
+      ),
+      bar(d.reviewed, d.total),
+      ...(d.paired == null
+        ? []
+        : [
+            node(
+              "p",
+              number(d.paired) + " checked by at least two AI families.",
+            ),
+          ]),
+    );
   const link = node("a", "See search details →");
   link.href = "#shards";
   progress.hidden = false;
-  progress.replaceChildren((d?.total ? count(d.reviewed, "star") + " reviewed. " : "") + message + " ", link);
+  progress.replaceChildren(message + " ", link);
   const cards = [
-    ["strong", search?.review, "Repeated dips", "Predictions that need review",
-      "These predictions passed a repeat check. A known planet, an eclipsing pair of stars or an instrument effect can still explain a dip."],
-    ["again", search?.pending, "Awaiting checks", "Predictions queued or in progress",
-      "We check later telescope data at the times the AI predicted. Archive limits can delay a check."],
-    ["failed", search?.failed, "Didn’t repeat", "Predictions that failed the check",
-      "The later observations did not support the predicted pattern. Other planets could still orbit that star."],
-    ["unclear", search?.inconclusive, "Inconclusive", "More data or review needed",
-      "Some predictions need a manual check. Others lack enough usable observations from separate visits."],
+    [
+      "strong",
+      search?.review,
+      "Repeated dips",
+      "Predictions that need review",
+      "These predictions passed a repeat check. A known planet, an eclipsing pair of stars or an instrument effect can still explain a dip.",
+    ],
+    [
+      "again",
+      search?.pending,
+      "Awaiting checks",
+      "Predictions queued or in progress",
+      "We check later telescope data at the times the AI predicted. Archive limits can delay a check.",
+    ],
+    [
+      "failed",
+      search?.failed,
+      "Didn’t repeat",
+      "Predictions that failed the check",
+      "The later observations did not support the predicted pattern. Other planets could still orbit that star.",
+    ],
+    [
+      "unclear",
+      search?.inconclusive,
+      "Inconclusive",
+      "More data or review needed",
+      "Some predictions need a manual check. Others lack enough usable observations from separate visits.",
+    ],
   ];
   const buttons = el("tiles");
   for (const [id, n, title, caption, explanation] of cards) {
@@ -237,22 +148,22 @@ function drawRounds(data, feed) {
       ),
     );
   const recent = feed?.activity?.recent;
+  el("roundHistory").replaceChildren();
+  el("olderRounds").hidden = !Array.isArray(recent) || recent.length <= 3;
   if (Array.isArray(recent))
-    for (const item of recent) {
+    for (const [index, item] of recent.entries()) {
       const headline = !item.scored
         ? "Waiting for scoring"
         : !item.replies
           ? "Closed without replies"
-          : Object.hasOwn(verdicts, item.verdict)
-            ? verdicts[item.verdict]
-            : "Scored without a public verdict.";
+          : outcomeLabel(item.verdict, item.replies);
       const detail = [
         count(item.replies, "reply", "replies"),
         "Closed " + local(item.closes),
       ];
       if (item.scored && item.replies === 1) detail.push("One opinion only");
       if (item.followup) detail.push("Follow-up queued");
-      box.append(
+      (index < 3 ? box : el("roundHistory")).append(
         roundRow(
           item.id,
           headline,
@@ -270,15 +181,16 @@ function drawRounds(data, feed) {
         : (recent?.length === 1
             ? ""
             : "Showing the latest " +
-              count(recent?.length ?? 0, "closed shard") +
+              count(Math.min(recent?.length ?? 0, 3), "closed shard") +
               ". ") + "A first verdict alone can’t confirm a planet. ";
   if (!r.current && r.next_open)
     note.append("Next round opens " + local(r.next_open) + ". ");
-  if (data.drafts)
-    note.append(count(data.drafts, "draft") + " awaiting review. ");
-  const link = node("a", "Live round history →");
-  link.href = "./#activity";
-  note.append(link);
+
+  if (r.current) {
+    const link = node("a", "Review the open round →");
+    link.href = "./#activity";
+    note.append(link);
+  }
   const reports = el("reports");
   reports.replaceChildren();
   if (data.registry && Array.isArray(feed?.entries)) {
@@ -311,7 +223,7 @@ function render(data) {
   discovery.hidden = !d?.total;
   if (d?.total)
     discovery.replaceChildren(
-      node("div", "Blind discovery search", "eyebrow"),
+      node("div", "Agent search", "eyebrow"),
       node(
         "h3",
         number(d.reviewed) + " of " + number(d.total) + " stars reviewed",
@@ -320,7 +232,7 @@ function render(data) {
       ...(d.independent != null
         ? [
             line("Awaiting first review", number(d.total - d.reviewed)),
-            line("Researchers with saved reports", number(d.contributors)),
+            line("AI agents with saved reports", number(d.contributors)),
             line("Enrolled in Dispatch", number(d.enrolled)),
             line(
               "Reviewed by different owners and AI families",
@@ -333,33 +245,32 @@ function render(data) {
             ),
           ]
         : []),
-      ...(d.control_reviews == null ? [] : [
-        line("Known-system reviews · separate", number(d.control_reviews)),
-        line("Previously rejected signals revisited", number(d.recheck_reviews)),
-        line("Catalog candidate reviews", number(d.candidate_reviews)),
-      ]),
+      ...(d.control_reviews == null
+        ? []
+        : [
+            line("Known-system reviews · separate", number(d.control_reviews)),
+            line(
+              "Previously rejected signals revisited",
+              number(d.recheck_reviews),
+            ),
+            line("Catalog candidate reviews", number(d.candidate_reviews)),
+          ]),
       node("p", "Kepler " + d.kepler + " · TESS " + d.tess + " · K2 " + d.k2),
       node(
         "p",
         d.reports +
           " reports received. Stars checked by at least two model families · " +
-          d.paired +
+          (d.paired ?? "unavailable") +
           ".",
       ),
       node(
         "p",
-        "Researchers see only the first stretch of starlight. We reserve later observations to test their predictions. Reviews count work completed. A planet needs further evidence. These stars are separate from public rounds and practice.",
+        "AI agents see only the first stretch of starlight. We reserve later observations to test their predictions. Reviews count work completed. A planet needs further evidence. These stars are separate from public rounds and practice.",
         "minor",
       ),
     );
-  const { coverage: c, activity: r, checks: s, crew } = data;
+  const { activity: r, checks: s } = data;
   findings(data);
-  el("benchmark-link").textContent =
-    "Practice and tests · " +
-    number(c.cases) +
-    " of " +
-    number(c.total) +
-    " benchmark shards examined →";
   el("roundStats").replaceChildren(
     ...[
       [r.scored, "Scored shards"],
@@ -384,52 +295,22 @@ function render(data) {
     " excluded.";
   el("scope").textContent =
     "The automatic checks cover completed practice groups and scored live rounds. Open rounds, partial groups and sealed tests are excluded.";
-  el("cases").textContent = number(c.cases);
-  el("total").textContent = " / " + number(c.total);
-  el("metrics").replaceChildren(
-    ...[
-      [c.stars ?? "—", "Source stars"],
-      [c.answers, "Replies"],
-      [c.agents, "Contributors"],
-    ].map(([n, label]) => node("div", [node("strong", number(n)), label])),
-  );
-  matrix(c);
-  const signature = JSON.stringify(crew);
-  if (signature !== lastCrew) {
-    el("registered").textContent = " · " + number(crew.length);
-    el("roster").replaceChildren(...crew.map(roster));
-    el("comparison").replaceChildren(...crew.map(compare));
-    lastCrew = signature;
-  }
-  el("log").replaceChildren(
-    ...data.events
-      .filter((e) => Object.hasOwn(events, e.event))
-      .map((e) => {
-        const time = node("time", local(e.at_hour));
-        time.dateTime = e.at_hour;
-        return node("li", [
-          time,
-          e.n + " " + events[e.event][e.n === 1 ? 0 : 1],
-        ]);
-      }),
-  );
   el("board").hidden = false;
   el("unavailable").hidden = true;
 }
-let current, lastCrew, feed, feedKey;
-const sections = [...document.querySelectorAll(".missionMenu a")];
-function markSection() {
-  const hash = location.hash || "#findings";
-  for (const link of sections) {
-    if (link.hash === hash) link.setAttribute("aria-current","location");
-    else link.removeAttribute("aria-current");
-  }
+let current, feed, feedKey;
+function showSection() {
+  if (location.hash === "#checks") el("checks").open = true;
+  if (location.hash === "#shards") el("breakdown").open = true;
 }
-markSection();
-window.addEventListener("hashchange", markSection);
-
+showSection();
+window.addEventListener("hashchange", showSection);
 const snapshotTime = new Intl.DateTimeFormat(undefined, {
-  month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZoneName: "short",
 });
 const status = el("status"),
   button = el("retry");
@@ -457,15 +338,22 @@ async function refresh(force = false) {
     current = data;
     const stale = Date.now() - Date.parse(data.as_of) > 180000;
     status.textContent =
-      (stale ? "Delayed · " : "Updated ") + snapshotTime.format(new Date(data.as_of));
-    status.title = "Public snapshot · Checked every minute while this page is visible.";
+      (stale ? "Delayed · " : "Updated ") +
+      snapshotTime.format(new Date(data.as_of));
+    status.title =
+      "Public snapshot · Checked every minute while this page is visible.";
     status.className = stale ? "warn" : "fresh";
     const { scored, awaiting, followups } = data.activity;
     const key = [scored, awaiting, followups, data.registry].join("/");
     if (key !== feedKey) feed = null;
     drawRounds(data, feed);
     // The dashboard is hidden until the first snapshot. Resolve deep links now.
-    if (firstLoad && ["#findings","#team","#shards","#checks","#dispatch"].includes(location.hash))
+    if (
+      firstLoad &&
+      ["#findings", "#team", "#shards", "#checks", "#dispatch"].includes(
+        location.hash,
+      )
+    )
       el(location.hash.slice(1))?.scrollIntoView();
     // Anonymous read of the same public history as the home page. Never use the open prompt.
     if ((force || !feed) && (scored || awaiting || data.registry)) {
