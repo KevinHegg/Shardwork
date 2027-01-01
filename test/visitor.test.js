@@ -542,7 +542,7 @@ test("Guest review is resumable, bound, single-use and isolated from blind work"
     submitted[0].receipt,
   );
   assert.equal(
-    (await pack("start", Array(6).fill({ kind: "mix" }))).error,
+    (await pack("start", Array(11).fill({ kind: "mix" }))).error,
     "invalid",
   );
   await assert.rejects(mine(null, []));
@@ -564,9 +564,9 @@ test("Guest review is resumable, bound, single-use and isolated from blind work"
       op,
       JSON.stringify(items),
     );
-  for (let i = 0; i < 10; i++) {
-    const next = await batch("start", Array(5).fill({ kind: "curve" }));
-    assert.equal(next.results.length, 5, JSON.stringify(next.stop));
+  for (let i = 0; i < 5; i++) {
+    const next = await batch("start", Array(10).fill({ kind: "curve" }));
+    assert.equal(next.results.length, 10, JSON.stringify(next.stop));
     all.push(...next.results);
   }
   assert.equal(new Set(all.map((t) => t.hash)).size, 50);
