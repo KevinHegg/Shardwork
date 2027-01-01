@@ -1,4 +1,4 @@
-import { notesFor, reviewBox } from "./review-notes.js?v=1";
+import { notesFor, noteEditor } from "./review-notes.js?v=2";
 import { digest } from "./core.js";
 import { assetURL } from "./beta.js";
 import { url, publishable } from "./config.js?v=beta1";
@@ -455,7 +455,7 @@ function detailRow(parent, label, message) {
 }
 async function checkSet(blocks, parse, raw) {
   const notes = notesFor(raw, blocks.length);
-  const inputs = new Map();
+  const noteByReply = new Map();
   const v = revision;
   const status = $("foundReply"),
     btn = $("saveVisit");
@@ -483,13 +483,14 @@ async function checkSet(blocks, parse, raw) {
       }
       seen.set(x.id, JSON.stringify(x));
       parsed.push(x);
+      noteByReply.set(x, notes[i]);
     } catch (e) {
       problems.push("Reply " + (i + 1) + " · " + e.message);
     }
   });
   for (let i = parsed.length - 1; i >= 0; i--)
     if (conflict.has(parsed[i].id)) parsed.splice(i, 1);
-  const outcomes = [];
+  const outcomes = new Map();
   try {
     for (let i = 0; i < parsed.length; i += 10) {
       const group = parsed.slice(i, i + 10);
@@ -515,7 +516,7 @@ async function checkSet(blocks, parse, raw) {
             throw Error("Check the original prompt.");
           const description = explain(r, x.report);
           ready.push(x);
-          outcomes.push({ r, x, ...description });
+          outcomes.set(x.id, { r, description });
         } catch (e) {
           problems.push(x.id.slice(0, 8) + " · " + e.message);
         }
@@ -527,23 +528,22 @@ async function checkSet(blocks, parse, raw) {
   }
   if (v !== revision) return;
   status.textContent = [
-    ready.length + " ready to submit",
-    saved.length + " already saved",
+    ready.length && ready.length + " ready to submit",
+    saved.length && saved.length + " already saved",
     ...problems,
-  ].join("\n");
-  for (const o of outcomes) {
-    const index = blocks.findIndex((b) =>
-      b.trim().split("\n")[0].includes(o.x.id),
-    );
-    const title = shardLabel(o.r);
-    inputs.set(o.x, reviewBox($("reviewNotes"), title, notes[index], o));
-  }
+  ]
+    .filter(Boolean)
+    .join("\n");
   if (saved.length) track(saved);
   const showSaved = (newCount) => {
     if (!saved.length) return;
     $("saved").hidden = false;
     $("summary").textContent =
-      newCount + " new · " + saved.length + " saved in this reply";
+      newCount +
+      (newCount === 1 ? " new reply saved" : " new replies saved") +
+      (saved.length > newCount
+        ? " · " + (saved.length - newCount) + " already saved"
+        : "");
     const counts = {};
     $("batchOutcomes").replaceChildren();
     for (const r of saved) {
@@ -558,37 +558,40 @@ async function checkSet(blocks, parse, raw) {
         }[r.verdict] ||
         "Other";
       counts[title] = (counts[title] || 0) + 1;
+      const description = outcomes.get(r.id)?.description;
       detailRow(
         $("batchOutcomes"),
         shardLabel(r) + " · " + title,
-        (catalog?.body ||
-          plateResults[r.verdict]?.meaning ||
-          "This report helps researchers decide what to check next.") +
-          " Receipt " +
-          r.receipt,
+        resultText(r, description) + "\n\nReceipt " + r.receipt,
       );
     }
     $("progress").textContent = Object.entries(counts)
       .map(([name, n]) => name + " · " + n)
       .join("\n");
-    $("receipt").textContent =
-      "Open a result for its receipt. These are observations for review.";
+    $("receipt").textContent = "Open a shard for its explanation and receipt.";
     offerCredit(saved, identity());
   };
   if (!ready.length) {
     showSaved(0);
     return;
   }
+  const readNotes = noteEditor(
+    $("reviewNotes"),
+    ready.map((x) => ({
+      label: shardLabel(outcomes.get(x.id).r),
+      note: noteByReply.get(x),
+    })),
+  );
   btn.textContent = "Submit " + ready.length + " for review";
   btn.disabled = false;
   btn.onclick = async () => {
     if (saving || v !== revision || packing) return;
     try {
-      for (const x of ready) {
+      const values = readNotes();
+      ready.forEach((x, i) => {
         delete x.note;
-        const note = inputs.get(x)();
-        if (note) x.note = note;
-      }
+        if (values[i]) x.note = values[i];
+      });
     } catch (e) {
       $("saveStatus").textContent = e.message;
       return;
@@ -599,6 +602,8 @@ async function checkSet(blocks, parse, raw) {
       $("clearReply").disabled =
         true;
     issuing(true);
+    $("reviewNotes").inert = true;
+    $("saveStatus").textContent = "Saving replies…";
     let count = 0;
     try {
       for (let i = 0; i < ready.length; i += 10) {
@@ -617,17 +622,20 @@ async function checkSet(blocks, parse, raw) {
         "Some receipts could not be verified. Paste the same reply again to check each one.",
       );
     } finally {
+      $("reviewNotes").inert = false;
+      $("reviewNotes").replaceChildren();
+      $("saveStatus").textContent = "";
       track(saved);
       showSaved(count);
       status.textContent = problems.join("\n");
-      if (!problems.length) {
-        $("reply").value = "";
-        $("reviewNotes").replaceChildren();
-      }
+      if (!problems.length) $("reply").value = "";
       btn.hidden = true;
       saving = $("reply").readOnly = $("clearReply").disabled = false;
       issuing(false);
-      if (saved.length) $("saved").scrollIntoView({ block: "nearest" });
+      if (saved.length)
+        (problems.length ? status : $("saved")).scrollIntoView({
+          block: "start",
+        });
     }
   };
 }
@@ -806,7 +814,7 @@ function explain(r, report) {
       throw Error(
         "Rank each image exactly once, brightest first. Use none only if there is no reliable ranking or brightness change.",
       );
-    const { title, meaning } = plateResults[v];
+    const { meaning } = plateResults[v];
     const details = [
       verified === "yes"
         ? meaning
@@ -820,7 +828,7 @@ function explain(r, report) {
       `Confidence · ${c} out of 100`,
       "This is the AI’s own rating of its interpretation. It doesn’t tell us the odds of a discovery.",
     ]);
-    return { title, details };
+    return { verdict: v, details };
   }
 
   const [, , verdict, ...values] = report
@@ -832,19 +840,7 @@ function explain(r, report) {
       throw Error(
         "Use none for all five measurements unless reporting a transit.",
       );
-    return verdict === "uncertain"
-      ? {
-          title: "Hard to tell",
-          details: [
-            "Your AI couldn’t tell whether the star dims regularly. More measurements could help.",
-          ],
-        }
-      : {
-          title: "No clear repeating dips",
-          details: [
-            "Your AI found no clear pattern in this stretch of data. A small planet or one with a long orbit can be easy to miss.",
-          ],
-        };
+    return { verdict, details: [] };
   }
   const [period, epoch, hours, depth, events] = values.map(Number);
   if (
@@ -868,29 +864,12 @@ function explain(r, report) {
     { maximumFractionDigits: 16 },
   );
   return {
-    title: "Possible repeating dips",
+    verdict,
     details: [
       `Your AI counted ${events} dips about ${period} ${period === 1 ? "day" : "days"} apart. Each lasted about ${hours} ${hours === 1 ? "hour" : "hours"}. The star dimmed by about ${percent}% (${depth} ppm).`,
       "A planet crossing in front of a star can cause a dip called a transit. Another star can cause similar dips.",
     ],
   };
-}
-function showExplanation(r, { title, details }) {
-  const box = $("foundReply");
-  box.textContent = "✓ Matched " + shardLabel(r);
-  const heading = document.createElement("h3");
-  heading.textContent = title;
-  box.append(heading);
-  for (const line of details) {
-    const paragraph = document.createElement("p");
-    if (Array.isArray(line)) {
-      const [name, value] = line;
-      const label = document.createElement("strong");
-      label.textContent = name;
-      paragraph.append(label, document.createElement("br"), value);
-    } else paragraph.textContent = line;
-    box.append(paragraph);
-  }
 }
 function setModel(info) {
   $("modelInfo").hidden = false;
@@ -982,7 +961,43 @@ function catalogMessage(c) {
       " This review doesn’t establish a new planet.",
   };
 }
-function receipt(r) {
+// Only attach the newly submitted measurements to a matching saved result.
+// A lookup of an already-saved ticket must never echo a later paste as evidence.
+function resultText(r, description) {
+  const known = catalogMessage(r.catalog);
+  const explanation =
+    known?.body ||
+    (r.kind === "plates"
+      ? plateResults[r.verdict]?.meaning
+      : {
+          transit:
+            "Your AI found repeating dips. We have no matching catalog entry on file for this result. Our coverage is incomplete. This is an unverified lead until researchers check later observations and rule out other causes.",
+          "no-transit":
+            "This search found no clear pattern. Small planets or long orbits can be hard to see. Your reply helps us decide which stars need a closer look.",
+          uncertain:
+            "The measurements didn’t settle whether the star dims regularly. This helps us identify observations that may need another method or more data.",
+        }[r.verdict]);
+  const details =
+    description && description.verdict === r.verdict ? description.details : [];
+  const lines = details.map((line) =>
+    Array.isArray(line) ? line.join(" — ") : line,
+  );
+  if (explanation && (r.kind !== "plates" || !lines.length))
+    lines.push(explanation);
+  if (r.goal)
+    lines.push(
+      r.received +
+        (r.received === 1 ? " reply" : " replies") +
+        " saved toward a goal of " +
+        r.goal +
+        ".",
+    );
+  return (
+    lines.join("\n\n") ||
+    "Researchers can now compare your report with other observations."
+  );
+}
+function receipt(r, description) {
   if (r.status !== "saved" || !r.receipt)
     throw Error("No saved receipt found.");
   track([r]);
@@ -1002,28 +1017,7 @@ function receipt(r) {
         "no-transit": "No clear repeating dips",
         uncertain: "Inconclusive result",
       }[r.verdict]);
-  $("progress").textContent =
-    (known
-      ? known.body
-      : r.kind === "plates"
-        ? (plateResults[r.verdict]?.meaning ??
-          "Researchers can now compare your report with other observations.")
-        : {
-            transit:
-              "Your AI found repeating dips. We have no matching catalog entry on file for this result. Our coverage is incomplete. This is an unverified lead until researchers check later observations and rule out other causes.",
-            "no-transit":
-              "This search found no clear pattern. Small planets or long orbits can be hard to see. Your reply helps us decide which stars need a closer look.",
-            uncertain:
-              "The measurements didn’t settle whether the star dims regularly. This helps us identify observations that may need another method or more data.",
-          }[r.verdict]) +
-    (r.goal
-      ? " " +
-        r.received +
-        (r.received === 1 ? " reply" : " replies") +
-        " saved toward a goal of " +
-        r.goal +
-        "."
-      : "");
+  $("progress").textContent = resultText(r, description);
   $("receipt").textContent = "Receipt " + r.receipt;
   offerCredit(r, identity());
 }
@@ -1067,20 +1061,19 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo, raw }) {
       throw Error(
         "The fingerprint doesn’t match. Check SHARD_HASH in the original prompt.",
       );
-    showExplanation(r, explain(r, report));
+    const description = explain(r, report);
+    $("foundReply").textContent = "✓ Matched " + shardLabel(r);
     setModel(modelInfo);
-    const readNote = reviewBox(
-      $("reviewNotes"),
-      shardLabel(r),
-      notesFor(raw, 1)[0],
-    );
+    const readNotes = noteEditor($("reviewNotes"), [
+      { label: shardLabel(r), note: notesFor(raw, 1)[0] },
+    ]);
     $("saveVisit").disabled = false;
     $("saveVisit").onclick = async () => {
       if (saving || packing || generation !== revision) return;
       let info, note;
       try {
         info = modelData();
-        note = readNote();
+        [note] = readNotes();
       } catch (e) {
         $("saveStatus").textContent = e.message;
         return;
@@ -1089,6 +1082,7 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo, raw }) {
       $("clearReply").disabled = true;
       saving = $("reply").readOnly = $("saveVisit").disabled = true;
       issuing(true);
+      $("reviewNotes").inert = true;
       $("saveStatus").textContent = "Saving your reply…";
       try {
         const result = await request(
@@ -1102,7 +1096,7 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo, raw }) {
         );
         if (result.id !== id || result.status !== "saved")
           throw Error("Check your receipt.");
-        receipt(result);
+        receipt(result, description);
         if (Object.keys(info).length)
           $("receipt").textContent +=
             " · Reported AI · " + Object.values(info).join(" · ");
@@ -1121,6 +1115,7 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo, raw }) {
         $("saveStatus").append(retry);
         if (current?.id === id) current = null;
       } finally {
+        $("reviewNotes").inert = false;
         for (const field of Object.values(fields)) $(field).readOnly = false;
         saving = $("reply").readOnly = false;
         issuing(false);

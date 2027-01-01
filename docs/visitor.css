@@ -834,20 +834,48 @@
   background: transparent;
   color: #b9c6d5;
 }
-#reviewNotes section {
-  margin: 14px 0;
-  border-left: 3px solid #527b80;
-  padding-left: 12px;
+#reviewNotes .noteRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 6px;
+  flex-wrap: wrap;
+}
+#reviewNotes .checkRow {
+  margin: 0;
+  gap: 8px;
+  font-size: 14px;
+}
+#reviewNotes button {
+  background: transparent;
+  border: 0;
+  color: var(--mint);
+  font-size: 14px;
+  padding: 6px 2px;
+  min-height: 44px;
+}
+#reviewNotes small {
+  flex-basis: 100%;
+  color: var(--gold);
+}
+#noteFields {
+  padding-top: 6px;
   overflow-wrap: anywhere;
 }
-#reviewNotes p {
-  font-size: 15px;
+#noteFields section {
+  margin: 12px 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+#noteFields p {
+  font-size: 14px;
   margin: 6px 0;
 }
-#reviewNotes textarea {
-  width: 100%;
-  min-height: 100px;
+#noteFields textarea {
+  display: block;
   padding: 10px;
+  min-height: 100px;
   font: inherit;
   font-size: 16px;
   color: #edf5ff;
@@ -855,13 +883,12 @@
   border: 1px solid #486476;
   border-radius: 8px;
 }
-#reviewNotes summary {
-  padding: 8px 0;
+#batchOutcomes p {
+  white-space: pre-line;
 }
-#reviewNotes label {
-  display: block;
-  font-size: 14px;
-  margin: 6px 0;
+#saveVisit {
+  width: 100%;
+  margin: 4px 0 8px;
 }
 #publicPhotos .triptych {
   grid-column: 1 / -1;

@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="./sky.css?v=activity5" />
     <link rel="icon" href="./mark.svg" />
     <link rel="stylesheet" href="./controls.css?v=1" />
-    <link rel="stylesheet" href="./visitor.css?v=nav1" />
+    <link rel="stylesheet" href="./visitor.css?v=return8" />
     <link rel="stylesheet" href="./navigation.css?v=1" />
   </head>
   <body>
@@ -100,10 +100,46 @@
               <h2><label for="reply" id="returnAI">Paste an AI reply</label></h2>
               <button type="button" id="clearReply" aria-label="Clear reply" aria-controls="reply" disabled>Clear</button>
             </div>
-            <p>Paste one or more replies from any device. We’ll match it to the observations and explain the result before you submit.</p>
+            <p>Paste one or more replies, then submit to see your results. Only the research team sees your notes.</p>
             <textarea id="reply" aria-label="Paste an AI reply" spellcheck="false" autocomplete="off" placeholder="Include SHARD_ID and SHARD_HASH…"></textarea>
             <div id="foundReply" role="status"></div>
             <div id="reviewActions"></div>
+            <div id="reviewNotes"></div>
+            <button class="primary" id="saveVisit" disabled>Submit for review</button>
+            <div id="saveStatus" role="alert"></div>
+            <details id="modelInfo" hidden>
+              <summary id="modelSummary">Add AI model details (optional)</summary>
+              <label>Provider<input id="visitProvider" maxlength="80" placeholder="Anthropic" autocomplete="off"></label>
+              <label>Model and version<input id="visitModel" maxlength="80" placeholder="Claude Opus 5.6" autocomplete="off"></label>
+              <label>Effort or mode<input id="visitEffort" maxlength="80" placeholder="Leave blank if unknown" autocomplete="off"></label>
+              <p>Reported by you or your AI. Leave out names, emails and account details.</p>
+            </details>
+            <div id="saved" role="status" hidden>
+              <div class="eyebrow">✓ Received for review</div>
+              <h3 id="summary"></h3>
+              <p id="progress"></p>
+              <div id="batchOutcomes"></div>
+              <p id="receipt"></p><p id="creditSaved"></p>
+            </div>
+            <details id="creditOffer" hidden>
+              <summary>Get credit for this lead (optional)</summary>
+              <p id="creditReason"></p>
+              <div id="creditSelection"></div>
+              <form id="creditForm">
+                <label for="creditEmail">Your email</label>
+                <input id="creditEmail" type="email" autocomplete="email" required maxlength="254">
+                <label class="checkRow"><input id="keepCredit" type="checkbox">Remember me on this device for 30 days</label>
+                <p class="fine">On a shared computer, leave this unchecked and sign out before you leave. Without “Remember me,” the visit ends after 30 minutes of inactivity.</p>
+                <button id="sendCredit">Email me a verification link</button>
+              </form>
+              <form id="creditCodeForm" hidden>
+                <label for="creditCode">Or enter the code from your email</label>
+                <input id="creditCode" autocomplete="one-time-code" inputmode="numeric" required pattern="[0-9]{6,10}">
+                <button id="redeemCredit">Verify email</button>
+              </form>
+              <button type="button" id="claimSelected" hidden>Link selected replies</button>
+              <div role="status" id="creditStatus"></div>
+            </details>
             <details id="replyGuide">
               <summary>What do these terms mean?</summary>
               <p>A <strong>shard</strong> is a small set of observations. The ID names the shard. The hash is a fingerprint that helps us match the reply to the right data.</p>
@@ -145,42 +181,6 @@
                 <dd>Depth is how much the star dimmed. Astronomers measure tiny changes in parts per million (ppm). A dip of 1,000 ppm means the star lost 0.1% of its light.</dd>
               </dl>
               <a href="#candidates">How does a report become a candidate? →</a>
-            </details>
-            <details id="modelInfo" hidden>
-              <summary id="modelSummary">Add AI model details (optional)</summary>
-              <label>Provider<input id="visitProvider" maxlength="80" placeholder="Anthropic" autocomplete="off"></label>
-              <label>Model and version<input id="visitModel" maxlength="80" placeholder="Claude Opus 5.6" autocomplete="off"></label>
-              <label>Effort or mode<input id="visitEffort" maxlength="80" placeholder="Leave blank if unknown" autocomplete="off"></label>
-              <p>Reported by you or your AI. Leave out names, emails and account details.</p>
-            </details>
-            <div id="reviewNotes"></div>
-            <button class="primary" id="saveVisit" disabled>Submit for review</button>
-            <div id="saveStatus" role="alert"></div>
-            <div id="saved" role="status" hidden>
-              <div class="eyebrow">✓ Received for review</div>
-              <h3 id="summary"></h3>
-              <p id="progress"></p>
-              <div id="batchOutcomes"></div>
-              <p id="receipt"></p><p id="creditSaved"></p>
-            </div>
-            <details id="creditOffer" hidden>
-              <summary>Get credit for this lead (optional)</summary>
-              <p id="creditReason"></p>
-              <div id="creditSelection"></div>
-              <form id="creditForm">
-                <label for="creditEmail">Your email</label>
-                <input id="creditEmail" type="email" autocomplete="email" required maxlength="254">
-                <label class="checkRow"><input id="keepCredit" type="checkbox">Remember me on this device for 30 days</label>
-                <p class="fine">On a shared computer, leave this unchecked and sign out before you leave. Without “Remember me,” the visit ends after 30 minutes of inactivity.</p>
-                <button id="sendCredit">Email me a verification link</button>
-              </form>
-              <form id="creditCodeForm" hidden>
-                <label for="creditCode">Or enter the code from your email</label>
-                <input id="creditCode" autocomplete="one-time-code" inputmode="numeric" required pattern="[0-9]{6,10}">
-                <button id="redeemCredit">Verify email</button>
-              </form>
-              <button type="button" id="claimSelected" hidden>Link selected replies</button>
-              <div role="status" id="creditStatus"></div>
             </details>
           </section>
         </div>
@@ -450,6 +450,6 @@
       </div>
       <div id="body"></div>
     </dialog>
-    <script type="module" src="./app.js?v=prompt7"></script>
+    <script type="module" src="./app.js?v=return8"></script>
   </body>
 </html>

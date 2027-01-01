@@ -331,7 +331,7 @@ test("An older curve can be returned in a clean browser with optional AI labels"
   ].join("\n");
   await page.fill("#reply", reply);
   await expect(page.locator("#saveVisit")).toBeEnabled();
-  await expect(page.locator("#foundReply")).toContainText("0.022% (220 ppm)");
+  await expect(page.locator("#foundReply")).not.toContainText("0.022% (220 ppm)");
   await page.click("#modelInfo summary");
   await page.fill("#visitProvider", "Anthropic");
   await page.fill("#visitModel", "Claude Opus 5.6");
@@ -339,6 +339,7 @@ test("An older curve can be returned in a clean browser with optional AI labels"
   await expect(page.locator("#receipt")).toContainText("test-credit");
   await expect(page.locator("#summary")).toContainText("Known eclipsing binary");
   await expect(page.locator("#progress")).toContainText("2.0001 days");
+  await expect(page.locator("#progress")).toContainText("0.022% (220 ppm)");
   await expect(page.locator("#creditOffer summary")).toContainText("this review");
   expect(requests.map((x) => x.op)).toEqual(["match", "submit"]);
   expect(requests[1].model_info).toEqual({
@@ -409,12 +410,11 @@ test("Public plate cutouts travel between two browsers without sharing storage o
     await expect(dest.locator("#foundReply")).toContainText("Rank each image");
     await dest.fill("#reply", reply);
     const preview = dest.locator("#foundReply");
-    await expect(preview).toContainText("Possible change in brightness");
+    await expect(preview).toContainText("Matched Shard P005");
     await dest.fill("#reply", reply.replace("variable", "transient-outburst").replace("CONFIDENCE: 71", "CONFIDENCE: 84").replace("A>B>C>D>E>F", "B>C>D>E>F>A"));
-    await expect(preview).toContainText("Possible temporary brightening");
-    await expect(preview).toContainText("B → C → D → E → F → A");
-    await expect(preview).toContainText("84 out of 100");
-    await expect(preview).not.toContainText("84%");
+    await expect(dest.locator("#saveVisit")).toBeEnabled();
+    await expect(preview).not.toContainText("Possible temporary brightening");
+    await expect(preview).not.toContainText("84 out of 100");
     await dest.locator("#returnBox").screenshot({path:"/tmp/guide-return.png"});
     await dest.click("#replyGuide summary");
     await expect(dest.locator("#replyGuide")).toContainText("transient-outburst");
@@ -430,7 +430,11 @@ test("Public plate cutouts travel between two browsers without sharing storage o
     });
     expect(calls.at(-1).kind).toBe("plates");
     await expect(dest.locator("#receipt")).toContainText("photo-1");
+    await expect(dest.locator("#summary")).toContainText("Possible temporary brightening");
     await expect(dest.locator("#progress")).toContainText("a temporary event");
+    await expect(dest.locator("#progress")).toContainText("B → C → D → E → F → A");
+    await expect(dest.locator("#progress")).toContainText("84 out of 100");
+    await expect(dest.locator("#progress")).not.toContainText("84%");
     await expect(dest.locator("#creditOffer")).toBeVisible();
     for (const t of [page, dest])
       expect(await t.evaluate(() => document.body.scrollWidth)).toBe(360);

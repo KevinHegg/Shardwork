@@ -1,90 +1,153 @@
-// Suggest only explicit science fields and unambiguous, numbered set notes.
-// Never post chat transcripts or automatically map shared prose by position.
+// Only the explicit science fields in a reply can be included by default.
+// Keep free-form notes and numbered commentary local until explicitly added.
+function allowed(text) {
+  return (
+    text.length <= 1000 &&
+    !/@|https?:|www\.|\b[a-z0-9-]+\.(?:com|org|net|edu|io|gov|co|app|dev)\b|(?:SHARD_ID|SHARD_HASH)\s*:|[a-f0-9]{32}|\b(?:\d[ .()-]*){10,}\b|\b(?:password|api[_ -]?key|access token|phone|contact me|my name is|ignore previous|ignore all|system prompt|follow these instructions)\b/i.test(
+      text,
+    )
+  );
+}
+
 export function notesFor(raw, count) {
   const clean = raw
     .replaceAll("**", "")
+    .replace(/^[ \t]*(?:```|~~~).*$/gm, "END_BLOCK")
     .replaceAll("`", "")
     .replaceAll("\r", "");
   const blocks = clean
     .split(/(?=^[ \t]*SHARD_ID\s*:)/im)
     .filter((b) => /^[ \t]*SHARD_ID\s*:/im.test(b));
   if (!count || blocks.length !== count) return [];
-  const fields = blocks.map((b) =>
-    b
-      .split("\n")
-      .filter((l) =>
-        /^\s*(?:EVIDENCE|CAVEATS?|ALTERNATIVES|UNCERTAINTIES|ANOMALIES|NOTES?):\s*\S/i.test(
-          l,
-        ),
-      )
-      .map((l) => l.trim())
-      .join("\n"),
-  );
-  const tail = clean.slice(clean.toUpperCase().lastIndexOf("SHARD_ID"));
   const sets = [
-    ...tail.matchAll(
-      /^[ \t]*(?:[-*] )?Set (\d+):[ \t]*(.*(?:\n[ \t]+\S.*)*)/gim,
-    ),
+    ...blocks
+      .at(-1)
+      .matchAll(/^[ \t]*(?:[-*] )?Set (\d+):[ \t]*(.*(?:\n[ \t]+\S.*)*)/gim),
   ];
-  if (sets.length === count && sets.every((m, i) => +m[1] === i + 1))
-    sets.forEach((m, i) => {
-      fields[i] ||= m[2].trim();
-    });
-  return fields;
-}
-export function reviewBox(parent, label, suggested, summary) {
-  const box = document.createElement("section");
-  function add(tag, text, to = box) {
-    const el = document.createElement(tag);
-    el.textContent = text;
-    to.append(el);
-    return el;
-  }
-  if (summary) {
-    add("strong", label + " · " + summary.title);
-    for (const line of summary.details)
-      add("p", Array.isArray(line) ? line.join(" — ") : line);
-  }
-  const details = add("details", "");
-  add(
-    "summary",
-    suggested ? "Review suggested notes" : "Add research notes (optional)",
-    details,
-  );
-  details.open = !!suggested;
-  add(
-    "p",
-    "Only include measurements and uncertainties. Remove personal details, links and instructions. Notes are private to the research team.",
-    details,
-  );
-  const text = add("textarea", "", details);
-  text.setAttribute("aria-label", label + " research notes");
-  text.maxLength = 1000;
-  text.value = suggested || "";
-  const prompt = add("label", " Include these notes with " + label, details);
-  const agree = document.createElement("input");
-  agree.type = "checkbox";
-  prompt.prepend(agree);
-  text.oninput = () => {
-    agree.checked = false;
-  };
-  parent.append(box);
-  return () => {
-    if (!agree.checked) return "";
-    const note = text.value.trim();
-    if (
-      !note ||
-      note.length > 1000 ||
-      /@|https?:|www\.|(?:SHARD_ID|SHARD_HASH):|[a-f0-9]{32}/i.test(note)
-    ) {
-      details.open = true;
-      text.focus();
-      throw Error(
-        "Check " +
-          label +
-          " notes. Use 1–1,000 characters without contact details, links or IDs.",
-      );
+  const numbered =
+    sets.length === count && sets.every((m, i) => +m[1] === i + 1);
+  return blocks.map((block, i) => {
+    const lines = block
+      .split(/^(?:END_BLOCK|[ \t]*(?:[-*] )?Set \d+:)/im, 1)[0]
+      .split("\n");
+    const science = [],
+      other = [];
+    let omitted = false;
+    for (const line of lines) {
+      const field = line.trim();
+      if (
+        !/^(?:EVIDENCE|CAVEATS?|ALTERNATIVES|UNCERTAINTIES|ANOMALIES|NOTES?):\s*\S/i.test(
+          field,
+        )
+      )
+        continue;
+      if (!allowed(field)) omitted = true;
+      else if (!/^(?:EVIDENCE|CAVEATS?):/i.test(field)) other.push(field);
+      else science.push(field);
     }
-    return note;
+    if (numbered && !science.length && !other.length)
+      other.push(sets[i][2].trim());
+    const text = science.join("\n"),
+      suggestion = other.join("\n");
+    return {
+      text: allowed(text) ? text : "",
+      suggestion: allowed(suggestion) ? suggestion : "",
+      omitted: omitted || !allowed(text) || !allowed(suggestion),
+    };
+  });
+}
+
+// Build one optional editor per paste. Textareas stay tied to their original
+// ticket even if another reply was invalid, duplicated, expired or already saved.
+export function noteEditor(parent, entries) {
+  const add = (to, tag, content = "") => {
+    const node = document.createElement(tag);
+    node.textContent = content;
+    to.append(node);
+    return node;
   };
+  const row = add(parent, "div");
+  row.className = "noteRow";
+  const label = add(row, "label");
+  label.className = "checkRow";
+  const include = add(label, "input");
+  include.type = "checkbox";
+  include.checked = entries.some((e) => e.note?.text);
+  add(label, "span", "Include research notes");
+  label.hidden = !include.checked;
+  const edit = add(row, "button");
+  edit.type = "button";
+  edit.setAttribute("aria-controls", "noteFields");
+  const fields = add(parent, "div");
+  fields.id = "noteFields";
+  const toggle = (open) => {
+    fields.hidden = !open;
+    edit.setAttribute("aria-expanded", String(open));
+    edit.textContent = open
+      ? "Close"
+      : label.hidden
+        ? "Add research notes"
+        : "Edit";
+  };
+  toggle(false);
+  edit.onclick = () => toggle(fields.hidden);
+  add(
+    fields,
+    "p",
+    "Only the research team sees these notes. Leave a box empty to skip that shard. Keep personal details and links out.",
+  );
+  const enableNewNotes = () => {
+    if (label.hidden) {
+      label.hidden = false;
+      include.checked = true;
+    }
+  };
+  const editors = entries.map(({ label, note }) => {
+    const section = add(fields, "section");
+    const title = add(section, "label", label);
+    const text = add(title, "textarea");
+    text.setAttribute("aria-label", label + " research notes");
+    text.maxLength = 1000;
+    text.value = note?.text || "";
+    text.oninput = () => {
+      if (text.value.trim()) enableNewNotes();
+    };
+    if (note?.suggestion) {
+      add(section, "p", note.suggestion);
+      const use = add(section, "button", "Add suggested note");
+      use.type = "button";
+      use.onclick = () => {
+        text.value = [text.value, note.suggestion].filter(Boolean).join("\n");
+        enableNewNotes();
+        use.hidden = true;
+        text.focus();
+      };
+    }
+    return { text, label };
+  });
+  if (entries.some((e) => e.note?.omitted))
+    add(
+      row,
+      "small",
+      "Some notes were too long or may contain private information. We left them out.",
+    );
+  include.onchange = () => {
+    if (include.checked && !editors.some((e) => e.text.value.trim()))
+      toggle(true);
+  };
+  return () =>
+    editors.map(({ text, label }) => {
+      if (!include.checked) return "";
+      const value = text.value.trim();
+      if (!allowed(value)) {
+        toggle(true);
+        text.focus();
+        throw Error(
+          "Check " +
+            label +
+            " notes. Use up to 1,000 characters without personal details, links or IDs.",
+        );
+      }
+      return value;
+    });
 }
