@@ -274,3 +274,19 @@ Apply migration 20270101001100 before the catalog-aware website. Import ephemeri
 The private sw_curve_roles view joins by archive and target at allocation and receipt time, including for earlier tickets. Each stream aims for one known system per ten new curve assignments. The fifth slot can recheck a previously rejected signal. Remaining slots search unlisted stars. When a special slot lacks work, ordinary search fills it. Copies, resumes and previous receipts stay valid. Public sky images, practice, training and explicitly assigned work are separate. Known candidates are held out. Use sw_special_supply only for selected Kepler Q5 products after checking for previous use. Its community flag isolates new public examples at import. The normal archive limits, database budget and scheduler remain in force.
 
 Only a saved return exposes a catalog description. A period within 0.5 percent is a possible correspondence. A timing comparison also checks the first and last predicted centers within half a duration capped at 5 percent of a cycle, with drift bounded by twice that allowance. Half and double periods are flagged as aliases. Different periods, mismatched epochs, and additional signals warrant separate review. Cataloged stars have separate review counts. No control or previous rejection is automatically promoted. Verify independent observations before any scientific claim.
+
+### Public round eligibility and private discovery
+
+Migration 20270101001800_dispatch_eligibility checks the current public round
+before offering either an immediate or timed public assignment. The original
+grab and save checks still apply. A public job without an eligible round waits
+until it qualifies or expires. Private discoveries have their own assignment
+and receipt checks.
+
+An operator can restrict a qualified player by adding that player's verified
+registration UUID to sw_private_dispatch. This holds unstarted manual deliveries
+until expiry or removal of the restriction. Already received and working jobs
+retain their original behavior. Remove the registration from this table to
+resume ordinary routing. Review any unexpired held jobs before removal.
+The restriction gives no new access, work budget or time extension. The
+researcher's own host still has to check in during an authorized window.

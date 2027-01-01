@@ -37,6 +37,7 @@ test("Dispatch isolation, receipts, stale work, retries, automated curator follo
       "sw_dispatch_roster",
       "sw_checkins",
       "sw_dispatch_rule",
+      "sw_private_dispatch",
     ])
       await assert.rejects(one("select count(*) from " + table));
     await assert.rejects(owner("board"));
@@ -148,4 +149,58 @@ test("Dispatch isolation, receipts, stale work, retries, automated curator follo
   );
   assert.equal((await step(finch)).status, "idle");
   assert.equal((await owner("rule", { curator: null })).rule, null);
+
+  // Immediate public jobs used to bypass eligibility. Simulate a previously
+  // answered round and prove that a later private allocation wins instead.
+  await broadcast("live");
+  await db.exec(`insert into sw_players(id) values('${uid}') on conflict do nothing;
+    insert into sw_submissions(player,shard_id,raw,parsed,model,family,fingerprint)
+      values('${uid}','lightshard-110','test','{}','test','Other','test');`);
+  assert.equal(await one("select sw_public_ready($1)", dot), false);
+  assert.equal((await step(dot)).status, "idle");
+  await db.exec(`update sw_shards set status='closed' where id='lightshard-110';
+   insert into sw_shards(id,wing,format,kind,data,hash,prompt,question,status,opens,closes)
+   values('lightshard-112','lightshard','curve','calibration','next',encode(sha256('next'),'hex'),'a','q','published',now()-interval '1 hour',now()+interval '1 hour');
+   insert into sw_private_dispatch(agent) values('${dot}');
+   insert into sw_discovery_pool(archive,target,segment,source_sha,origin,reserved,data,sha,enabled)
+   values ('Kepler','101','Q5',repeat('0',64),0,'["Q6"]',repeat('a',1024)||chr(10),encode(sha256(convert_to(repeat('a',1024)||chr(10),'UTF8')),'hex'),true);
+   set role service_role`);
+  assert.equal(await one("select sw_public_ready($1)", dot), true);
+  assert.equal((await step(dot)).status, "idle");
+  assert.equal(
+    (await owner("board")).roster.find((r) => r.id === dot).private_only,
+    true,
+  );
+  assert.ok(
+    (
+      await owner("send", {
+        ...send,
+        recipients: [dot],
+        batch: crypto.randomUUID(),
+      })
+    ).error,
+  );
+  assert.equal((await step(gem)).status, "idle");
+  await one("select sw_enroll($1,$2,5)", uid, dot);
+  const found = (await step(dot)).assignment;
+  assert.equal(found.private_discovery, true);
+  assert.equal(found.kind, "live");
+  assert.equal((await step(dot)).assignment.id, found.id);
+  assert.equal(
+    (await step(dot, { id: found.id, state: "working" })).status,
+    "working",
+  );
+  assert.equal(
+    (await step(dot, { id: found.id, state: "done" })).status,
+    "missing_receipt",
+  );
+  assert.equal(
+    await one(
+      "select count(*)::int from sw_dispatch where agent=$1 and discovery is null and state='queued' and expires>now()",
+      dot,
+    ),
+    1,
+  );
+  await db.exec("reset role");
+  assert.equal(await one("select count(*)::int from sw_submissions"), 1);
 });

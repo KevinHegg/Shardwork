@@ -101,6 +101,17 @@ test("Owner targets individuals and families, cancels deliveries and chooses a c
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);
   }
+  roster[4].private_only = true;
+  roster[0].public_ready = false;
+  await loc("reloadDispatch").click();
+  await expect(loc("routeHelp")).toContainText("Private discovery only · Duet");
+  await loc("dispatchKind").selectOption("live");
+  await expect(loc("dispatchPeople").locator("input")).toHaveCount(0);
+  await expect(loc("dispatchSend")).toBeDisabled();
+  roster[0].public_ready = true;
+  await loc("reloadDispatch").click();
+  await expect(loc("dispatchPeople")).toContainText("Dot");
+  await expect(loc("dispatchPeople")).not.toContainText("Duet");
   await loc("closeDispatch").click();
   await expect(loc("dispatchBoard")).toBeHidden();
   await expect(loc("dispatchJobs")).toHaveText("");

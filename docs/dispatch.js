@@ -86,7 +86,7 @@ const kindNames = {
   check: "Message",
   practice: "Practice",
   qualification: "Qualification",
-  live: "Live",
+  live: "Public round",
   curate: "Kepler draft",
   followup: "Follow-up",
 };
@@ -97,13 +97,17 @@ let session,
   pending,
   epoch = 0;
 const allowed = (a, k) =>
+  !a.private_only &&
   a.status !== "retest" &&
   (a.role === "player" || a.status === "active") &&
   (k === "practice" ||
     k === "check" ||
     (k === "curate" && a.role === "curator") ||
     (k === "qualification" && a.role === "player" && a.status === "trial") ||
-    (k === "live" && a.role === "player" && a.status === "active"));
+    (k === "live" &&
+      a.role === "player" &&
+      a.status === "active" &&
+      a.public_ready !== false));
 const selected = () =>
   Array.from(
     $("dispatchPeople").querySelectorAll("input:checked"),
@@ -119,6 +123,18 @@ function counts() {
 function people() {
   const group = $("dispatchGroup").value,
     k = $("dispatchKind").value;
+  const restricted = board.roster
+    .filter((a) => a.private_only)
+    .map((a) => a.alias);
+  const help = $("routeHelp");
+  help.textContent = [
+    k === "live" &&
+      "Only researchers eligible for the current public round appear here. Private discovery runs separately at check-in.",
+    restricted.length && "Private discovery only · " + restricted.join(", "),
+  ]
+    .filter(Boolean)
+    .join(" ");
+  help.hidden = !help.textContent;
   $("dispatchPeople").replaceChildren();
   for (const a of board.roster.filter((r) => allowed(r, k))) {
     const row = make("label", ""),
@@ -201,7 +217,16 @@ function showJobs() {
   for (const j of jobs.slice(0, maxJobs)) {
     const row = make("article", "");
     row.append(
-      make("strong", idName(j.agent) + " · " + kindNames[j.kind]),
+      make(
+        "strong",
+        idName(j.agent) +
+          " · " +
+          (j.kind === "live"
+            ? j.discovery != null
+              ? "Private discovery"
+              : "Public round"
+            : kindNames[j.kind]),
+      ),
       make(
         "div",
         j.display_state +
@@ -211,6 +236,18 @@ function showJobs() {
       ),
     );
     row.dataset.state = j.display_state;
+    const person = board.roster.find((a) => a.id === j.agent);
+    if (j.display_state === "queued" && j.discovery == null) {
+      if (person?.private_only)
+        row.append(
+          make(
+            "p",
+            "On hold. This researcher receives private discovery only.",
+          ),
+        );
+      else if (j.kind === "live" && person?.public_ready === false)
+        row.append(make("p", "Waiting for an eligible public round."));
+    }
     if (j.note) row.append(make("p", j.note));
     if (!["done", "expired", "cancelled"].includes(j.display_state)) {
       const cancel = make("button", "Cancel delivery");
@@ -235,6 +272,7 @@ function hide() {
   $("openDispatch").hidden = false;
   for (const id of [
     "dispatchPeople",
+    "routeHelp",
     "dispatchJobs",
     "dispatchGroup",
     "dispatchSeen",
@@ -302,10 +340,26 @@ async function run(args) {
     const reset =
       !board ||
       JSON.stringify(
-        data.roster.map((a) => [a.id, a.role, a.status, a.family, a.alias]),
+        data.roster.map((a) => [
+          a.id,
+          a.role,
+          a.status,
+          a.family,
+          a.alias,
+          a.private_only,
+          a.public_ready,
+        ]),
       ) !==
         JSON.stringify(
-          board.roster.map((a) => [a.id, a.role, a.status, a.family, a.alias]),
+          board.roster.map((a) => [
+            a.id,
+            a.role,
+            a.status,
+            a.family,
+            a.alias,
+            a.private_only,
+            a.public_ready,
+          ]),
         ) ||
       args.op === "send";
     board = data;
