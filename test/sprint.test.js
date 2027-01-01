@@ -61,10 +61,31 @@ test("hourly sprint limits and private, bounded recurring-dip screen", async (t)
     ) < 0.001,
   );
   assert.equal(await tick(), "quiet");
+  // Sparse flanks like those of a Kepler quarter. The former screen
+  // skipped this cadence even when all transit points were present.
+  const sparse =
+    curve(true)
+      .trim()
+      .split("\n")
+      .filter((_, i) => i % 13 !== 1 || Math.abs((i % 150) - 70) < 4)
+      .join("\n") + "\n";
+  await one(
+    `insert into sw_discovery_pool(archive,target,segment,source_sha,origin,reserved,data,sha,enabled)
+    values('Kepler','91','Q5',lpad('91',64,'0'),401.8,'["Q6"]',$1,encode(sha256(convert_to($1,'UTF8')),'hex'),true) returning seq`,
+    sparse,
+  );
+  await db.exec(
+    "insert into sw_screens(seq,outcome,version) select seq,'invalid',1 from sw_discovery_pool where target='91'",
+  );
+  assert.equal(await tick(), "flag");
+  assert.equal(
+    await one("select count(*)::int from sw_screens where version=1"),
+    0,
+  );
   assert.equal(await tick(), "empty");
   assert.equal(await one("select count(*)::int from sw_dispatch"), 0);
   assert.equal(await one("select count(*)::int from sw_discovery_receipts"), 0);
-  assert.equal((await one("select sw_owner_activity()")).worker.screened, 2);
+  assert.equal((await one("select sw_owner_activity()")).worker.screened, 3);
   await db.exec("update sw_capacity set db_budget=1");
   assert.equal(await tick(), "limit");
   await db.exec(
