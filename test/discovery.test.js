@@ -116,6 +116,17 @@ test("Private discovery delivery, review, receipt, replenishment and expiry", as
   const submit = (raw) => play(agent, "execute_shard", { raw, verdict: {} });
   await assert.rejects(submit(raw.replace("1.6", "999")), /EPOCH_DAY/);
   assert.equal((await submit(raw)).accepted, true);
+  const status = () =>
+    one(
+      "select d.state='done' and d.finished=r.received_at and d.blocker is null from sw_dispatch d join sw_discovery_receipts r on d.id=r.job where d.id=$1",
+      job.id,
+    );
+  assert.equal(await status(), true);
+  assert.equal((await step(b, { id: job.id, state: "done" })).status, "stop");
+  await assert.rejects(
+    one("select sw_dispatch_step($1,2,$2)", a, { id: job.id, state: "done" }),
+  );
+  assert.equal((await done()).id, job.id);
   await assert.rejects(submit(raw));
   assert.equal((await done()).status, "done");
   assert.equal(await current(a), null);
@@ -131,7 +142,22 @@ test("Private discovery delivery, review, receipt, replenishment and expiry", as
   await step(a, { id: next.id, state: "working" });
   assert.notEqual((await current(a)).hash, fake.hash);
   await assert.rejects(submit(raw));
+  assert.equal((await done()).status, "done");
+  assert.ok(await current(a));
   await db.exec("reset role;select sw_refresh_mission()");
+  const reconcile = readFileSync(
+    "supabase/migrations/20270101001700_receipt_completion.sql",
+    "utf8",
+  );
+  for (const state of ["working", "blocked", "cancelled"]) {
+    await db.query(
+      "update sw_dispatch set state=$1, finished=now(),blocker='interrupted' where id=$2",
+      [state, job.id],
+    );
+    await db.exec(reconcile);
+    assert.equal(await status(), state !== "cancelled");
+    assert.ok(await current(a));
+  }
   const pub = await one("select payload from sw_mission_public");
   assert.equal(pub.discovery.reviewed, 1);
   assert.equal(pub.discovery.reports, 1);
