@@ -10,8 +10,8 @@ import {
 } from "./passkeys.js?v=device1";
 import { copyText } from "./clipboard.js";
 import { identifyReply, reviewReply } from "./return-reply.js?v=portable1";
-import { creditLink } from "./credit.js?v=1";
-import { visitor } from "./participate.js?v=clear1";
+import { creditLink } from "./credit.js?v=catalog1";
+import { visitor } from "./participate.js?v=catalog1";
 import { streak, check, digest } from "./core.js";
 import { example } from "./practice.js";
 import { url, publishable } from "./config.js?v=beta1";

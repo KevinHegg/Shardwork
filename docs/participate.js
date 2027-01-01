@@ -2,7 +2,7 @@ import { digest } from "./core.js";
 import { assetURL } from "./beta.js";
 import { url, publishable } from "./config.js?v=beta1";
 import { copyText } from "./clipboard.js";
-import { offerCredit, shardLabel, storage } from "./credit.js?v=1";
+import { offerCredit, shardLabel, storage } from "./credit.js?v=catalog1";
 const $ = (id) => document.getElementById(id);
 let session,
   current,
@@ -276,7 +276,13 @@ function resume() {
   request("resume")
     .then((r) => {
       showTicket(r);
-      if (generation === revision && r.status === "saved" && !$("reply").value && !saving) receipt(r);
+      if (
+        generation === revision &&
+        r.status === "saved" &&
+        !$("reply").value &&
+        !saving
+      )
+        receipt(r);
     })
     .catch(() => {
       $("copyStatus").textContent = "Couldn’t check the last prompt.";
@@ -475,6 +481,65 @@ function modelData() {
   }
   return out;
 }
+function catalogMessage(c) {
+  if (!c) return null;
+  const name = {
+    binary: "Known eclipsing binary",
+    planet: "Known transiting planet",
+    candidate: "Previously reported candidate",
+    rejected: "Previously rejected signal",
+  }[c.category];
+  if (!name || !(c.days > 0) || (c.relation !== "context" && !(c.reported > 0)))
+    return null;
+  const intro = {
+    binary:
+      "Two stars pass in front of each other. They can cause two different dips per orbit.",
+    planet: "Astronomers have already confirmed a planet crossing this star.",
+    candidate:
+      "Astronomers have flagged a possible planet here. Confirmation is still needed.",
+    rejected:
+      "Astronomers previously classified this signal as a false positive. We’re checking whether the earlier explanation holds up.",
+  }[c.category];
+  if (c.relation === "context")
+    return {
+      title: name + " · No period reported",
+      body:
+        intro +
+        " " +
+        c.source +
+        " lists a period of " +
+        Number(Number(c.days).toPrecision(7)) +
+        " days. Your AI didn’t report a repeating signal in this window. Gaps and faint dips can make a pattern hard to see.",
+    };
+  const comparison = {
+    timing:
+      "Your period and predicted dip times agree with the catalog within our screening tolerance.",
+    period:
+      "Your period is close. The predicted dip times haven’t been matched to the reference event.",
+    alias:
+      "Your period is close to half or twice the listed period. Counting alternate dips can cause this.",
+    other:
+      "Your period differs from the listed one. The known signal may not explain your result.",
+  }[c.relation];
+  if (!comparison) return null;
+  const fmt = (n) => Number(Number(n).toPrecision(7));
+  return {
+    title:
+      c.relation === "other" ? "Different period on a cataloged star" : name,
+    body:
+      (c.relation === "other" ? name + ". " : "") +
+      intro +
+      " " +
+      c.source +
+      " lists " +
+      fmt(c.days) +
+      " days. Your AI reported " +
+      fmt(c.reported) +
+      " days. " +
+      comparison +
+      " This review doesn’t establish a new planet.",
+  };
+}
 function receipt(r) {
   if (r.status !== "saved" || !r.receipt)
     throw Error("No saved receipt found.");
@@ -486,29 +551,33 @@ function receipt(r) {
   $("saved").hidden = false;
   $("clearReply").disabled = false;
   $("saveVisit").hidden = true;
+  const known = catalogMessage(r.catalog);
   $("summary").textContent =
     shardLabel(r) +
     " · " +
-    {
-      variable: "Brightness change reported",
-      "transient-outburst": "Possible outburst",
-      "no-change": "No clear brightness change",
-      artifact: "Possible image defect",
-      transit: "Possible repeating dips",
-      "no-transit": "No clear repeating dips",
-      uncertain: "Inconclusive result",
-    }[r.verdict];
+    (known?.title ??
+      {
+        variable: "Brightness change reported",
+        "transient-outburst": "Possible outburst",
+        "no-change": "No clear brightness change",
+        artifact: "Possible image defect",
+        transit: "Possible repeating dips",
+        "no-transit": "No clear repeating dips",
+        uncertain: "Inconclusive result",
+      }[r.verdict]);
   $("progress").textContent =
-    (r.kind === "plates"
-      ? "This recheck compares a star with nearby stars on different photographs. Exposure, filters and image defects can mimic a change. Your result will help us compare measurements of the same field."
-      : {
-          transit:
-            "Your AI reported a pattern that could be a planet crossing the star. Starspots or two stars eclipsing each other can mimic it. Check for a second dip halfway between repeats. A known eclipsing binary can produce this pattern. This is an unverified lead until researchers compare it with independent data and catalogs.",
-          "no-transit":
-            "This search found no clear pattern. Small planets or long orbits can be hard to see. Your reply helps us decide which stars need a closer look.",
-          uncertain:
-            "The measurements didn’t settle whether the star dims regularly. This helps us identify observations that may need another method or more data.",
-        }[r.verdict]) +
+    (known
+      ? known.body
+      : r.kind === "plates"
+        ? "This recheck compares a star with nearby stars on different photographs. Exposure, filters and image defects can mimic a change. Your result will help us compare measurements of the same field."
+        : {
+            transit:
+              "Your AI found repeating dips. We have no matching catalog entry on file for this result. Our coverage is incomplete. This is an unverified lead until researchers check later observations and rule out other causes.",
+            "no-transit":
+              "This search found no clear pattern. Small planets or long orbits can be hard to see. Your reply helps us decide which stars need a closer look.",
+            uncertain:
+              "The measurements didn’t settle whether the star dims regularly. This helps us identify observations that may need another method or more data.",
+          }[r.verdict]) +
     (r.goal
       ? " " +
         r.received +

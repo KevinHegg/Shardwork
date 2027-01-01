@@ -42,6 +42,9 @@ test("Guest review is resumable, bound, single-use and isolated from blind work"
       "sw_guest_tickets",
       "sw_guest_review",
       "sw_guest_curves",
+      "sw_ephemerides",
+      "sw_curve_roles",
+      "sw_special_supply",
     ])
       await assert.rejects(one("select count(*) from " + table));
     await db.exec("reset role");
@@ -128,7 +131,18 @@ test("Guest review is resumable, bound, single-use and isolated from blind work"
     (await visit(receiver, "match", { ...old, hash: "5".repeat(64) })).error,
     "mismatch",
   );
+  await db.exec("reset role");
+  const target = await one(
+    "select p.target from sw_guest_tickets t join sw_discovery_pool p using(seq) where t.id=$1",
+    old.id,
+  );
+  await db.query(
+    "insert into sw_ephemerides values ('Kepler',$1,'Kepler EB','binary',4.1,101,current_date)",
+    [target],
+  );
+  await db.exec("set role anon");
   const preview = await visit(receiver, "match", old);
+  assert.ok(!preview.catalog && !old.catalog);
   assert.equal(preview.number, old.number);
   assert.ok(!preview.data && !preview.receipt);
   const signal = [
@@ -172,6 +186,9 @@ test("Guest review is resumable, bound, single-use and isolated from blind work"
     modelInfo,
   );
   assert.ok(moved.receipt, JSON.stringify(moved));
+  assert.equal(moved.catalog.relation, "timing");
+  assert.equal(moved.catalog.category, "binary");
+  assert.ok(!moved.catalog.target && !moved.catalog.epoch);
   assert.equal((await visit(issuer, "match", old)).error, "used");
   assert.equal((await visit(issuer, "submit", old, signal)).error, "used");
   assert.deepEqual(await visit(receiver, "resume"), moved);
@@ -181,6 +198,21 @@ test("Guest review is resumable, bound, single-use and isolated from blind work"
     await one("select model_info from sw_guest_tickets where id=$1", old.id),
     modelInfo,
   );
+  await db.exec("reset role");
+  const feedback = (period, epoch = 1) =>
+    one(
+      "select sw_catalog_feedback(seq,$2,30) from sw_discovery_pool where target=$1",
+      target,
+      { PERIOD_DAYS: period, EPOCH_DAY: epoch, DURATION_HOURS: 3 },
+    );
+  assert.equal((await feedback(4.1, 2)).relation, "period");
+  assert.equal((await feedback(2.05)).relation, "alias");
+  assert.equal((await feedback(8.2)).relation, "alias");
+  assert.equal((await feedback(5)).relation, "other");
+  assert.equal((await feedback(null, null)).relation, "context");
+  assert.equal(await one("select sum(leads)::int from sw_guest_review"), 0);
+  await db.query("delete from sw_ephemerides where target=$1", [target]);
+  await db.exec("set role service_role");
   const s = await call("start");
   assert.equal(s.status, "open");
   assert.equal(s.hash, await digest(s.data));
@@ -310,6 +342,36 @@ test("Guest review is resumable, bound, single-use and isolated from blind work"
   await db.query("select set_config('test.uid',$1,false)", [second]);
   await assert.rejects(attach(session, receipt.receipt));
   await db.exec("reset role;set role service_role");
+  // A new public batch gets a blind recheck and a control per ten draws.
+  await db.exec(`reset role; update sw_guest_curves set available=true,goal=50;
+    insert into sw_special_supply values ('11',true,1),('12',true,2);
+    insert into sw_ephemerides values ('Kepler','11','NASA KOI','rejected',2,101,current_date),
+      ('Kepler','12','NASA KOI','planet',4,103,current_date);
+    insert into sw_discovery_pool(archive,target,segment,source_sha,origin,reserved,data,sha,enabled)
+    select 'Kepler',i::text,'Q5',lpad(i::text,64,'0'),100,'["Q6"]',v,encode(sha256(convert_to(v,'UTF8')),'hex'),true from generate_series(11,12)i cross join lateral (select string_agg((j::numeric/50)::text||','||(j+i)::text||chr(10),'' order by j) v from generate_series(0,1500)j) d;`);
+  assert.equal(
+    await one("select count(*) from sw_discovery_pool where enabled"),
+    2,
+  );
+  const lanes = [];
+  for (let i = 0; i < 10; i++) {
+    const t = await one(
+      "select sw_guest_visit($1,'start',null,null)",
+      await digest("lane" + i),
+    );
+    assert.equal(t.status, "open");
+    assert.ok(!t.catalog && !t.lane);
+    lanes.push(
+      await one(
+        "select lane from sw_curve_roles join sw_guest_tickets using(seq) where id=$1",
+        t.id,
+      ),
+    );
+  }
+  assert.equal(lanes.filter((x) => x === "control").length, 1);
+  assert.equal(lanes.filter((x) => x === "recheck").length, 1);
+  assert.equal(lanes.filter((x) => x === "search").length, 8);
+  await db.exec("set role service_role");
   limit = false;
   assert.equal((await call("start")).http, 429);
   for (const [name, family] of [

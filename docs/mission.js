@@ -362,6 +362,11 @@ function render(data) {
             ),
           ]
         : []),
+      ...(d.control_reviews == null ? [] : [
+        line("Known-system reviews · separate", number(d.control_reviews)),
+        line("Previously rejected signals revisited", number(d.recheck_reviews)),
+        line("Catalog candidate reviews", number(d.candidate_reviews)),
+      ]),
       node("p", "Kepler " + d.kepler + " · TESS " + d.tess + " · K2 " + d.k2),
       node(
         "p",

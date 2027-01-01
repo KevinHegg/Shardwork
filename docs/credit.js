@@ -80,7 +80,7 @@ async function verify(p, proof, body) {
   if (offered === verified) $("creditOffer").hidden = true;
   show(
     "Email verified · " + shardLabel(p),
-    "Your reply is linked. These contributions may receive recognition if independent checks lead to a discovery. Credit isn’t guaranteed.",
+    "Your reply is linked. Your contributions include research checks. A receipt records participation and makes no discovery claim.",
   );
   for (const item of linked.contributions) {
     const li = document.createElement("li");
@@ -88,7 +88,7 @@ async function verify(p, proof, body) {
       shardLabel(item) +
       " · " +
       new Date(item.saved).toLocaleDateString() +
-      " · Possible transit · Receipt " +
+      " · Brightness review · Receipt " +
       item.receipt;
     $("creditList").append(li);
   }
@@ -128,12 +128,15 @@ export function offerCredit(r, proof) {
   offered = r.receipt;
   details.hidden = r.verdict !== "transit" || verified === r.receipt;
   if (details.hidden) return;
+  details.querySelector("summary").textContent = r.catalog
+    ? "Get credit for this review (optional)"
+    : "Get credit for this lead (optional)";
   details.open = false;
   $("creditForm").reset();
   $("creditReason").textContent =
     "Link only " +
     shardLabel(r) +
-    " to a private Shardwork account so we can recognize your contribution if this leads to a discovery. We’ll create an account if needed. Your email stays out of the scientific report. Skip this to remain anonymous.";
+    " to a private Shardwork account to record your contribution. We’ll create an account if needed. Your email stays out of the scientific report. Skip this to remain anonymous.";
   $("creditStatus").textContent = "";
   $("creditCodeForm").hidden = true;
   const email = $("creditEmail");

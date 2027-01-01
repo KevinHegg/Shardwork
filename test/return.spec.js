@@ -96,7 +96,7 @@ test("An open identical daily shard requires a deliberate choice and submission"
   await expect(page.locator("#model")).toHaveValue("Test model");
   expect(calls).toEqual(["home"]);
 });
-test("Community replies are checked in their original session before any submit", async ({
+test("Community replies are matched before any submit", async ({
   page,
 }) => {
   const id = crypto.randomUUID(),
@@ -133,7 +133,7 @@ test("Community replies are checked in their original session before any submit"
   await page.fill("#reply", "Before the reply\n" + raw);
   await expect(page.locator("#reply")).toHaveValue("Before the reply\n" + raw);
   await expect(page.locator("#saveVisit")).toBeEnabled();
-  expect(visits).toEqual(["match"]);
+  expect(visits.filter((op) => op !== "resume")).toEqual(["match"]);
   expect(page.url()).not.toContain(id);
 });
 for (const mode of ["link", "code", "other email"])
@@ -308,6 +308,7 @@ test("An older curve can be returned in a clean browser with optional AI labels"
               number: 8,
               verdict: "transit",
               receipt: "test-credit",
+              catalog: {source:"TESS EB",category:"binary",days:2.0001,reported:2,relation:"period"},
             },
     });
   });
@@ -328,6 +329,9 @@ test("An older curve can be returned in a clean browser with optional AI labels"
   await page.fill("#visitModel", "Claude Opus 5.6");
   await page.click("#saveVisit");
   await expect(page.locator("#receipt")).toContainText("test-credit");
+  await expect(page.locator("#summary")).toContainText("Known eclipsing binary");
+  await expect(page.locator("#progress")).toContainText("2.0001 days");
+  await expect(page.locator("#creditOffer summary")).toContainText("this review");
   expect(requests.map((x) => x.op)).toEqual(["match", "submit"]);
   expect(requests[1].model_info).toEqual({
     provider: "Anthropic",

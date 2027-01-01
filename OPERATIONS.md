@@ -256,3 +256,11 @@ order by leads desc, uncertain desc, last_report;
 ```
 
 For each lead, preserve the original report and timing in the private ticket record. Check the full-resolution source independently, account for alias periods, blending and variability, and freeze predictions before looking at held-out observations. Do not give the prior answer to a blind reviewer. Never treat more anonymous replies as proof of independence. The initial review queue is manual.
+
+### Catalog context and blind controls
+
+Apply migration 20270101001100 before the catalog-aware website. Import ephemerides in the owner SQL editor only. Use verified numeric target IDs with their archive, positive periods in days and epochs in the same time base as the first sample. Kepler and K2 use BJD minus 2454833, TESS uses BJD minus 2457000. Use a null epoch if absent. Record the source and date. Keep the real join keys and special supply manifest outside Git and public downloads. Refresh before adding a new archive or survey population. A missing entry never demonstrates novelty.
+
+The private sw_curve_roles view joins by archive and target at allocation and receipt time, including for earlier tickets. Each stream aims for one known system per ten new curve assignments. The fifth slot can recheck a previously rejected signal. Remaining slots search unlisted stars. When a special slot lacks work, ordinary search fills it. Copies, resumes and previous receipts stay valid. Public sky images, practice, training and explicitly assigned work are separate. Known candidates are held out. Use sw_special_supply only for selected Kepler Q5 products after checking for previous use. Its community flag isolates new public examples at import. The normal archive limits, database budget and scheduler remain in force.
+
+Only a saved return exposes a catalog description. A period within 0.5 percent is a possible correspondence. A timing comparison also checks the first and last predicted centers within half a duration capped at 5 percent of a cycle, with drift bounded by twice that allowance. Half and double periods are flagged as aliases. Different periods, mismatched epochs, and additional signals warrant separate review. Cataloged stars have separate review counts. No control or previous rejection is automatically promoted. Verify independent observations before any scientific claim.
