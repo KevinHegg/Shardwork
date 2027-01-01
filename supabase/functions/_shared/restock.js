@@ -3,7 +3,7 @@ import { header, lightcurve, median } from "./curves.js";
 import { rpc } from "./server.js";
 
 const base = "https://stpubdata.s3.amazonaws.com/";
-export function unpack(bytes, job) {
+export function verifiedRows(bytes, job, segment) {
   const primary = header(bytes),
     p = primary.h;
   const { h } = header(bytes, primary.offset);
@@ -16,9 +16,10 @@ export function unpack(bytes, job) {
       +h.BJDREFI === (tess ? 2457000 : 2454833) &&
       +h.BJDREFF === 0 &&
       (tess
-        ? +p.SECTOR === 1
-        : (k2 ? +p.CAMPAIGN === 5 : +p.QUARTER === 5) &&
-          p.OBSMODE === "long cadence"),
+        ? +p.SECTOR === (segment ?? 1)
+        : (k2
+            ? +p.CAMPAIGN === (segment ?? 5)
+            : +p.QUARTER === (segment ?? 5)) && p.OBSMODE === "long cadence"),
     "Observation mismatch",
   );
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -43,7 +44,12 @@ export function unpack(bytes, job) {
     start = end;
   }
   check(start === bytes.length && units >= 2, "Missing HDU");
-  let rows = lightcurve(bytes, job.target);
+  return lightcurve(bytes, job.target);
+}
+export function unpack(bytes, job) {
+  const tess = job.archive === "TESS",
+    k2 = job.archive === "K2";
+  let rows = verifiedRows(bytes, job);
   const origin = rows[0][0];
   if (
     rows.length < (tess ? 11000 : k2 ? 2300 : 3300) ||
@@ -90,7 +96,7 @@ export function unpack(bytes, job) {
     .join("");
   return data.length < 80000 ? { data, origin: rows[0][0] } : null;
 }
-export async function collect(job) {
+export async function product(job) {
   check(
     /^(kepler|tess|k2)\/public\/[a-zA-Z0-9_./-]+\.fits$/.test(job.product) &&
       !job.product.includes("..") &&
@@ -134,6 +140,12 @@ export async function collect(job) {
   const bytes = buffer.subarray(0, n),
     source_sha = await digest(bytes);
   check(!job.expected || source_sha === job.expected, "Product changed");
+  return { bytes, source_sha };
+}
+export async function collect(job) {
+  const file = await product(job);
+  if (file.result) return file;
+  const { bytes, source_sha } = file;
   const curve = unpack(bytes, job);
   if (!curve) return { result: "skip" };
   return {

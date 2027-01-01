@@ -1,3 +1,4 @@
+import { replay } from "./replay.js";
 import { restock } from "./restock.js";
 import { investigate } from "./investigate.js";
 import { gemini, googleChallenge, googleConnected } from "./gemini.js";
@@ -325,7 +326,12 @@ export async function handler(req) {
     if (path === "nightly") {
       check(
         token === root.scheduler &&
-          ["score_due", "investigate_due", "restock_due"].includes(tool),
+          [
+            "score_due",
+            "investigate_due",
+            "restock_due",
+            "replay_due",
+          ].includes(tool),
         "Scheduler denied",
       );
       role = "scorer";
@@ -434,11 +440,13 @@ export async function handler(req) {
       role = "owner";
     } else if (path === "nightly")
       data =
-        tool === "restock_due"
-          ? await restock()
-          : tool === "investigate_due"
-            ? await investigate()
-            : await nightly();
+        tool === "replay_due"
+          ? await replay()
+          : tool === "restock_due"
+            ? await restock()
+            : tool === "investigate_due"
+              ? await investigate()
+              : await nightly();
     else if (u) data = await access(tool, args, u, root);
     else if (discover)
       data = {

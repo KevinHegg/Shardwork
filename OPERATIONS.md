@@ -290,3 +290,57 @@ retain their original behavior. Remove the registration from this table to
 resume ordinary routing. Review any unexpired held jobs before removal.
 The restriction gives no new access, work budget or time extension. The
 researcher's own host still has to check in during an authorized window.
+
+### Planet search runs and private follow-up
+
+Apply migrations 01900 and 02000, deploy the agents gateway, then apply
+supabase/search_tick.sql on a project already running the five-minute restock
+schedule. This replaces the worker selector in place. The scheduler credential
+remains in the database. No researcher login or new scheduled task is needed.
+
+Use the existing signed owner dispatch request. The board includes search_players
+(eligible registration id, ceiling and until_at) and search_runs (one entry per
+agent with batch, launched, deadline, stopped, requested, issued, saved, stalled).
+Match agent IDs to the roster. Offer only eligible players and require explicit
+selection. Use the same UUID after an uncertain response and refresh first.
+
+    {"tool":"dispatch","args":{"op":"launch","batch":"<new UUID>","recipients":["<player UUID>"],"count":25}}
+    {"tool":"dispatch","args":{"op":"stop_search","batch":"<same UUID>"}}
+
+Count must be 25 or 50 per player. The launched field counts enrolled recipients.
+Zero on a successful retry means that batch already exists. A run lasts up to
+24 hours within existing consent and quota windows. It directs the next automatic
+draws to private search work. Existing manual assignments keep priority.
+No stars are reserved for idle agents. Each assignment uses one slot even if
+interrupted. At the limit the run pauses automatic draws until its deadline.
+Stopping releases the run restriction and resumes normal routing. To stop
+automatic work entirely, pause the enrollment. Already issued work keeps its
+original deadline. A run never starts a host session.
+
+The warehouse target is 1,000 enabled search curves with no dispatch history.
+New stock and follow-ups share the existing daily cap, pauses, and storage
+guard. Up to 24 archive attempts per rolling day can go to private follow-up.
+Check sw_supply_policy before intervening. A stale lease pauses the worker.
+Reconcile the lease and the measured parts before re-enabling. The SQL tick
+freezes submitted transit predictions independently of download availability.
+Only committed private search receipts enter this queue. One later file per
+lease, no parameter search or new fit. TESS S2 and K2 C18 provide only one
+later visit each and cannot pass the two-visit screen. Kepler uses Q6–Q9.
+Review requires at least six usable events across two visits, mean depth above
+four event standard errors, two positive halves, positive median and positive
+mean after removing the strongest event. Check the source, uncertainty, stellar
+variability, neighboring stars, aliases, catalogs and multiple trials manually.
+No approval, new credit, or publication follows from a repeat.
+
+Mission Control payload.search_checks reports counts of frozen predictions
+(pending, review, failed, inconclusive). A review means a repeat needing human
+assessment. Failed means the predicted dips did not pass. Inconclusive includes
+unsupported timings and missing or inadequate data. Counts are per prediction,
+not distinct objects. Keep the older checks object separate for method testing.
+
+For curator-to-player handoffs, preserve both registrations. Finish or expire the
+curation window, verify there is no unfinished job and stop curator scheduling
+before connecting the existing player registration. Verify identity and role
+in the host. Use qualification only while in trial, then enroll the qualified
+player. Never carry curator-only data, previously seen targets or credentials
+into the blind reviewer session.

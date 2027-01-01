@@ -495,11 +495,27 @@ export async function owner(req, msg, u, root, dispatch) {
 
 async function runOwnerAction(tool, args, dispatch) {
   if (tool === "dispatch") {
-    const { op, batch, kind, recipients, note = "", id, curator } = args;
-    check(
-      ["board", "send", "cancel", "rule"].includes(op),
-      "Check dispatch action",
-    );
+    const { op, batch, kind, recipients, note = "", id, curator, count } = args;
+    if (["launch", "stop_search", "board"].includes(op)) {
+      if (op !== "board") check(uuid(batch), "Choose a search run");
+      if (op === "launch")
+        check(
+          [25, 50].includes(count) &&
+            Array.isArray(recipients) &&
+            recipients.length > 0 &&
+            recipients.length <= 100 &&
+            recipients.every(uuid) &&
+            new Set(recipients).size === recipients.length,
+          "Choose 25 or 50 and distinct players",
+        );
+      const result = await rpc("search_admin", {
+        op,
+        p: { batch, recipients, count },
+      });
+      check(!result.error, result.error);
+      return result;
+    }
+    check(["send", "cancel", "rule"].includes(op), "Check dispatch action");
     if (op === "send") {
       check(
         uuid(batch) &&

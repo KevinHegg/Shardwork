@@ -49,7 +49,13 @@ export function fit(data, p, masks = []) {
   return prediction;
 }
 // One locally normalized depth per observed transit. Require data on both sides.
-export function measure(rows, origin, [p, e, h], masks = []) {
+export function measure(
+  rows,
+  origin,
+  [p, e, h],
+  masks = [],
+  cadence = 0.020434,
+) {
   const events = new Map(),
     width = h / 24;
   for (const [absolute, f] of rows) {
@@ -64,7 +70,7 @@ export function measure(rows, origin, [p, e, h], masks = []) {
   const depths = [];
   for (const [inside, left, right] of events.values()) {
     if (
-      inside.length < Math.max(2, (0.55 * width) / 0.020434) ||
+      inside.length < Math.max(2, (0.55 * width) / cadence) ||
       left.length < 2 ||
       right.length < 2
     )
