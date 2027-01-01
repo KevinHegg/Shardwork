@@ -4,7 +4,7 @@ create or replace function public.sw_restock_tick() returns bigint language plpg
 begin
  perform 1 from sw_supply_policy for update;
  if exists(select from sw_supply where state='leased' and attempted<now()-interval '10 minutes') then
-   update sw_supply_policy set enabled=false,reason='interrupted';
+   update sw_supply_policy set enabled=false,reason='interrupted' where singleton=true;
    return null;
  end if;
  if sw_restock_due() and not exists(select from sw_supply where state='leased') then

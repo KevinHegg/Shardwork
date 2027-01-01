@@ -156,12 +156,22 @@ export async function restock() {
   } catch {
     out = { result: "retry" };
   }
-  const loaded = await rpc("restock_finish", {
-    ticket: job.lease,
-    packet: null,
-    delay_seconds: 0,
-    ...out,
-  });
+  let loaded;
+  try {
+    loaded = await rpc("restock_finish", {
+      ticket: job.lease,
+      packet: null,
+      delay_seconds: 0,
+      ...out,
+    });
+  } catch (e) {
+    await rpc("restock_error", {
+      ticket: job.lease,
+      stage: out.result,
+      category: e.category || "transport",
+    });
+    throw Error("Warehouse receipt unavailable");
+  }
   return {
     status: loaded ? "loaded" : out.result === "loaded" ? "skip" : out.result,
   };

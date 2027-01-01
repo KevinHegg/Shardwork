@@ -140,6 +140,31 @@ test("Network limits, opt-out, priority, attribution, blind review and warehouse
   await assert.rejects(finish(first.lease, packet));
   const next = await claim();
   await one("select sw_restock_finish($1,'pause',3600,null)", next.lease);
+  const worker = await one(
+    "select pg_get_functiondef('sw_restock_finish(uuid,text,int,jsonb)'::regprocedure)",
+  );
+  assert.match(worker, /failures>=2\)\) where singleton=true/);
+  // Simulate independent accounts and a large catalog. This tests routing
+  // and aggregation, not simultaneous connections or external API speed.
+  await db.exec(`reset role;
+   insert into auth.users select gen_random_uuid() from generate_series(1,1000);
+   insert into sw_agents(sponsor,role,wing,name,family,model,status,level)
+   select id,'player','lightshard','Test'||row_number() over(),'OpenAI','test','active',2
+    from auth.users u where not exists(select from sw_agents a where a.sponsor=u.id);
+   insert into sw_enrollment(agent,ceiling) select id,50 from sw_agents where name like 'Test%';
+   insert into sw_discovery_pool(archive,target,segment,source_sha,origin,reserved,data,sha,enabled)
+    select 'Kepler',i::text,'Q5',lpad(i::text,64,'0'),0,'["Q6"]',repeat('x',1024)||i||chr(10),encode(sha256(convert_to(repeat('x',1024)||i||chr(10),'UTF8')),'hex'),true from generate_series(1001,10919) i;
+   set role service_role;`);
+  const newAgents = (
+    await db.query("select id from sw_agents where name like 'Test%' limit 20")
+  ).rows;
+  const allocated = new Set();
+  for (const { id } of newAgents) allocated.add(await seq(await issue(id)));
+  assert.equal(allocated.size, 20);
+  await db.exec("reset role;select sw_refresh_mission()");
+  const scale = await one("select payload from sw_mission_public");
+  assert.equal(scale.discovery.total, 10000);
+  assert.equal(scale.crew.length, 1004);
   assert.equal(await claim(), null);
 });
 test("Archive refusal pauses import, malformed FITS never produces a shard", async (t) => {
@@ -152,4 +177,40 @@ test("Archive refusal pauses import, malformed FITS never produces a shard", asy
     { result: "pause", delay_seconds: 7200 },
   );
   assert.throws(() => unpack(new Uint8Array(2880), {}));
+});
+test("Receipt errors preserve only the failed stage and database category", async (t) => {
+  const { restock } = await import("../supabase/functions/_shared/restock.js");
+  const prior = global.fetch,
+    deno = global.Deno;
+  t.after(() => {
+    global.fetch = prior;
+    global.Deno = deno;
+  });
+  global.Deno = { env: { get: () => "" } };
+  let captured;
+  global.fetch = async (url, opt) => {
+    if (url.endsWith("sw_restock_claim"))
+      return Response.json({
+        lease: "ticket",
+        archive: "Kepler",
+        product: "kepler/public/123.fits",
+      });
+    if (url.endsWith(".fits")) return new Response("", { status: 404 });
+    if (url.endsWith("sw_restock_finish"))
+      return Response.json(
+        { code: "22000", message: "private target info" },
+        { status: 400 },
+      );
+    if (url.endsWith("sw_restock_error")) {
+      captured = JSON.parse(opt.body);
+      return Response.json(true);
+    }
+    throw Error("Unexpected request");
+  };
+  await assert.rejects(restock(), /receipt unavailable/);
+  assert.deepEqual(captured, {
+    ticket: "ticket",
+    stage: "skip",
+    category: "22000",
+  });
 });

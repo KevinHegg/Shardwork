@@ -47,6 +47,16 @@ export async function db(path, body, method = body ? "POST" : "GET") {
   });
   if (!r.ok) {
     const cause = await r.json().catch(() => ({}));
+    if (path === "rpc/sw_restock_finish") {
+      const err = new Error("Warehouse receipt unavailable");
+      err.category =
+        cause.message === "Invalid supply"
+          ? "integrity"
+          : /^[A-Z0-9]{5,10}$/.test(cause.code || "")
+            ? cause.code
+            : "HTTP" + r.status;
+      throw err;
+    }
     throw Error(
       cause.code === "23505"
         ? "Already recorded. Check your logbook."
