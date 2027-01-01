@@ -339,7 +339,24 @@ test("Guest review is resumable, bound, single-use and isolated from blind work"
   assert.deepEqual(await attach(session, receipt.receipt), linked);
   await assert.rejects(attach(issuer, moved.receipt));
   assert.equal((await attach(receiver, moved.receipt)).contributions.length, 2);
+  const mine = (key, ids, prefs=null) =>
+    one("select sw_my_discoveries($1,$2::uuid[],$3)", key, ids, prefs);
+  await assert.rejects(mine(issuer, [savedPlate.receipt]));
+  await db.exec("reset role");
+  assert.equal(await one("select sw_public_refill()"),0);
+  await db.exec("set role anon");
+  assert.equal((await one("select sw_news()")).images,1);
+  await assert.rejects(one("select sw_news_tick(true)"));
+  await db.exec("reset role; set role authenticated");
+  const combined = await mine(receiver,[savedPlate.receipt,moved.receipt], {byline:"Nova",alerts:true});
+  assert.equal(combined.contributions.length,3);
+  assert.ok(combined.contributions.some(x=>x.kind==="plates"));
+  assert.deepEqual(await one("select sw_public_credits()"),[]);
+  await assert.rejects(mine(receiver,[],{byline:"private@example.org",alerts:false}));
+  assert.equal((await mine(session,[noTransit.receipt])).contributions.length,4);
   await db.query("select set_config('test.uid',$1,false)", [second]);
+  await assert.rejects(mine(receiver,[savedPlate.receipt]));
+  assert.equal((await mine(null,[])).contributions.length,0);
   await assert.rejects(attach(session, receipt.receipt));
   await db.exec("reset role;set role service_role");
   // A new public batch gets a blind recheck and a control per ten draws.
@@ -372,6 +389,23 @@ test("Guest review is resumable, bound, single-use and isolated from blind work"
   assert.equal(lanes.filter((x) => x === "recheck").length, 1);
   assert.equal(lanes.filter((x) => x === "search").length, 8);
   await db.exec("set role service_role");
+  await db.exec("reset role; set role anon");
+  const token=crypto.randomUUID();
+  const pack=(op,b)=>one("select sw_pack($1,$2,$3::jsonb,$4)",other(9),op,JSON.stringify(b),token);
+  const draw=Array(5).fill({kind:'mix'});
+  const first=(await pack('start',draw)).results;
+  assert.equal(new Set(first.map(x=>x.id)).size,5);
+  assert.deepEqual((await pack('start',draw)).results.map(x=>x.id),first.map(x=>x.id));
+  const curves=first.filter(x=>x.kind!=='plates').map(x=>({id:x.id,hash:x.hash,kind:"curve",report:
+    ["SHARD_ID: "+x.id,"SHARD_HASH: "+x.hash,"VERDICT: no-transit","PERIOD_DAYS: none","EPOCH_DAY: none","DURATION_HOURS: none","DEPTH_PPM: none","EVENTS: none"].join("\n")}));
+  curves[1].hash="0".repeat(64);
+  const submitted=(await pack('submit',curves)).results;
+  assert.ok(submitted[0].receipt);
+  assert.equal(submitted[1].error,'mismatch');
+  assert.equal((await pack('submit',curves)).results[0].receipt,submitted[0].receipt);
+  assert.equal((await pack('start',Array(6).fill({kind:'mix'}))).error,'invalid');
+  await assert.rejects(mine(null,[]));
+  await db.exec("reset role;set role service_role");
   limit = false;
   assert.equal((await call("start")).http, 429);
   for (const [name, family] of [
