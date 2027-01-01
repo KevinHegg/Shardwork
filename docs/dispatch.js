@@ -1,4 +1,4 @@
-import { showResearchers } from "./owner-activity.js?v=1";
+import { showResearchers } from "./owner-activity.js?v=2";
 import { shiftPrompt } from "./shift.js?v=search1";
 import { url, publishable } from "./config.js";
 import {
@@ -51,6 +51,8 @@ function showPrompt() {
   $("dispatchCopy").disabled = !valid;
   $("oneRun").hidden = role !== "player" || name === "FinchPlayer";
   $("oneRun").disabled = !valid;
+  $("sprintCopy").hidden = $("oneRun").hidden;
+  $("sprintCopy").disabled = !valid;
   $("oneRun").textContent = "Copy one-time prompt · up to " + Math.min(n,10);
   $("dispatchText").setAttribute("aria-label","Standing prompt");
   $("dispatchText").value = valid
@@ -74,6 +76,36 @@ $("oneRun").onclick = async () => {
     $("dispatchText").setAttribute("aria-label","One-time prompt");
     $("dispatchText").select();
     $("dispatchCopied").textContent="Select Copy for the one-time prompt below.";
+  }
+};
+$("sprintCopy").onclick = async () => {
+  showPrompt();
+  if ($("sprintCopy").hidden || $("sprintCopy").disabled) return;
+  const name = $("dispatchAgent").value;
+  const [family,role] = promptFor[name];
+  const id = board?.roster?.find(a => a.alias === name)?.id;
+  const run = board?.search_runs?.find(r => r.agent === id && r.requested === 240 && !r.stopped);
+  const now = Date.now();
+  const supplied = new URLSearchParams(location.search).get("until");
+  const end = Math.min(now + 86400000, run ? Date.parse(run.deadline) : supplied === null ? Infinity : Number(supplied));
+  if (!(end > now)) {
+    $("dispatchCopied").textContent = "This sprint has ended. Check Dispatch for a current search.";
+    return;
+  }
+  const stop = new Date(end).toISOString();
+  const prompt = "Set up one temporary hourly Shardwork task starting now, ending at " + stop +
+    " (UTC), at most 24 runs. Use the existing connection and included usage only. Do not duplicate existing runs or change other tasks. " +
+    "If you cannot schedule with that end time and connector, run just once and tell me. Confirm the schedule and end time. " +
+    "Each run must stop by " + stop + " and only accept active private live discovery, never a public job or practice. Per-run instructions: " +
+    shiftPrompt(name,family,role,Math.min(10,Number($("dispatchLimit").value)));
+  try {
+    await copyText(prompt);
+    $("dispatchCopied").textContent = "Paste into " + name + "’s connected chat. Verify the schedule ends by " + new Date(end).toLocaleString() + ".";
+  } catch {
+    $("dispatchText").value = prompt;
+    $("dispatchText").setAttribute("aria-label","Hourly sprint prompt");
+    $("dispatchText").select();
+    $("dispatchCopied").textContent = "Copy the hourly sprint prompt below.";
   }
 };
 $("dispatchCopy").onclick = async () => {
@@ -220,6 +252,7 @@ function renderSearch() {
     const group = make("article", "");
     group.append(make("strong", r.stopped ? "Stopped " + when(r.stopped) :
       (live ? "Ends " : "Ended ") + when(r.deadline)));
+    if (r.requested === 240) group.append(make("p", "24-hour sprint · up to 10 per hour per researcher, subject to shared limits. Each AI app must check in."));
     for (const item of runs) {
       if (live) active.add(item.agent);
       group.append(make("p", idName(item.agent) + " · " + item.issued + " of " + item.requested +

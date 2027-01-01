@@ -1,4 +1,4 @@
-import { showActivity, showResearchers } from "./owner-activity.js?v=1";
+import { showActivity, showResearchers } from "./owner-activity.js?v=2";
 import {
   authorization,
   loadSession,

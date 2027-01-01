@@ -963,3 +963,13 @@
 #creditBar:not(.verified) #openMine{border:none;color:var(--mint);background:none}
 #participate{padding-bottom:12px}
 #participate #counters{margin-block:12px}
+
+#workshop #sizePicker {margin:10px 0 4px;}
+#workshop #sizePicker legend {margin-bottom:6px;}
+#workshop #sizePicker button {min-height:44px; padding:6px 0; font-size:16px;}
+#workshop #sizePicker .segments {gap:5px;}
+@media(max-width:360px) {
+  #participate .lead {margin-bottom:8px;}
+  #participate #workshop {padding:12px;}
+  #participate #workshop #sizePicker {margin-top:6px;}
+}

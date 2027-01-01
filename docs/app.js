@@ -13,7 +13,7 @@ import {
 import { copyText } from "./clipboard.js";
 import { cleanFields, identifyReply, reviewReply } from "./return-reply.js?v=audit2";
 import { creditLink } from "./credit.js?v=audit2";
-import { visitor } from "./participate.js?v=audit2";
+import { visitor } from "./participate.js?v=ten1";
 import { streak, check, digest } from "./core.js";
 import { example } from "./practice.js";
 import { url, publishable } from "./config.js?v=beta1";

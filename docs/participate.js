@@ -679,15 +679,16 @@ for (const [id, mode] of [
   };
 setKind(kind);
 function stockButtons() {
-  const limit = Math.min(5, stock?.[kind] ?? 5);
+  const maximum = sizes.length;
+  const limit = Math.min(maximum, stock?.[kind] ?? maximum);
   const busy = packing || saving;
   if (!open.length && !busy && !token)
     size = Math.min(size, Math.max(1, limit));
-  $("stock").hidden = limit === 5 || !!open.length;
+  $("stock").hidden = limit === maximum || !!open.length;
   $("stock").textContent =
     limit === 0
       ? stock?.mix === 0 ? "We’re out of stars for now. Please check back later." : "No shards available. Try another type."
-      : limit < 5
+      : limit < maximum
         ? "Only " +
           limit +
           (limit === 1 ? " shard" : " shards") +

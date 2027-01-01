@@ -138,3 +138,17 @@ test("Owner targets individuals and families, cancels deliveries and chooses a c
   await expect(loc("dispatchBoard")).toBeHidden();
   await expect(loc("dispatchJobs")).toHaveText("");
 });
+test("Sprint prompt uses the linked deadline, researcher and hourly ceiling", async ({page}) => {
+  await page.addInitScript(() => {document.execCommand = () => false});
+  await page.addInitScript(() => Object.defineProperty(navigator,"clipboard",{value:{writeText:async v=>{window.copied=v}}}));
+  const end = Date.now()+3600000;
+  await page.goto("http://127.0.0.1:4173/dispatch.html?until="+end+"#duet");
+  await page.locator("#sprintCopy").click();
+  const prompt = await page.evaluate(()=>window.copied);
+  expect(prompt).toContain("Duet / Anthropic / player");
+  expect(prompt).toContain("Maximum 10 assignments");
+  expect(prompt).toContain(new Date(end).toISOString());
+  await page.goto("http://127.0.0.1:4173/dispatch.html?until=1#gemini");
+  await page.locator("#sprintCopy").click();
+  await expect(page.locator("#dispatchCopied")).toContainText("ended");
+});

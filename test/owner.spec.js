@@ -71,7 +71,7 @@ for (const legacy of [true, false])
               {alias:"Duet",role:"player",status:"active",id:"b"}],
             search_players:[{id:"a",ceiling:50,until_at:"2027-01-02T12:00:00Z"},{id:"b",ceiling:50}],
             search_runs:[{agent:"a",launched:"2027-01-01T13:00:00Z",deadline:"2027-01-02T13:00:00Z",requested:25,saved:0}],
-            activity:{as_of:"2027-01-01T21:00:00Z",candidates:0,confirmed:0,members:[{agent:"a",day:"2027-01-01",reports:10}],
+            activity:{worker:{screened:6,flagged:1,ends:"2027-01-02T21:00:00Z"},as_of:"2027-01-01T21:00:00Z",candidates:0,confirmed:0,members:[{agent:"a",day:"2027-01-01",reports:10}],
               days:[{day:"2027-01-01",scope:"total",shards:12,reports:14},{day:"all",scope:"claude",reports:9,shards:8},{day:"2026-12-31",scope:"claude",reports:2,shards:1}]}
           });
         }
@@ -608,6 +608,8 @@ for (const legacy of [true, false])
           expect(await reopened.locator("#researchNow .activityPair b").evaluateAll(links=>links.every(el=>el.offsetHeight<30 && el.scrollWidth<=el.clientWidth))).toBe(true);
         }
         await expect(reopened.locator("#researchNow")).toContainText("1 working");
+        await expect(reopened.locator("#researchNow")).toContainText("Stars screened6");
+        await expect(reopened.locator("#researchNow")).toContainText("Flagged for blind review1");
         await expect(reopened.locator('[data-state=Queued]')).toContainText("10 saved today");
         await expect(reopened.locator('[data-state=Working]')).toContainText("Duet");
         await reopened.locator(".reportsLink").click();

@@ -177,7 +177,7 @@ test("A five-shard prompt issues only on copy and supports partial returns, dupl
     "2",
     "3",
     "4",
-    "5",
+    "5", "6", "7", "8", "9", "10",
   ]);
   expect(
     await page.evaluate(() =>
@@ -611,7 +611,7 @@ test("One mobile selection copies exactly one prompt of the chosen size and rese
   await expect(page.locator("#copyVisit")).toBeDisabled();
   await page.click("#curves");
   await expect(page.locator("#copyVisit")).toHaveText("Copy task for my AI");
-  for (let n = 1; n <= 5; n++) {
+  for (const n of [1,2,3,4,5,6,7,8,9,10]) {
     if (!(await page.locator("#taskOptions").evaluate(e => e.open))) await page.click("#taskOptions summary");
     await page
       .locator("#sizePicker button")
@@ -632,11 +632,11 @@ test("One mobile selection copies exactly one prompt of the chosen size and rese
       ),
     ).toHaveLength(n);
   }
-  expect(issued).toHaveLength(15);
+  expect(issued).toHaveLength(55);
   await page.reload();
   await expect(page.locator("#copyVisit")).toHaveText("Copy task for my AI");
   await expect(page.locator("#prompt")).toHaveValue("");
-  expect(issued).toHaveLength(15);
+  expect(issued).toHaveLength(55);
   expect(errors).toEqual([]);
 });
 

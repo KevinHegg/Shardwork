@@ -69,7 +69,7 @@ export function showResearchers(root, board) {
         "small",
         membership +
           (run
-            ? " · In search · " + run.saved + " of " + run.requested + " saved"
+            ? (run.requested === 240 ? " · Sprint · " : " · In search · ") + run.saved + " of " + run.requested + " saved"
             : " · No current search"),
       ),
     );
@@ -127,7 +127,8 @@ export function showResearchers(root, board) {
       ["Dot", "Duet", "Gemini"].includes(a.alias)
     ) {
       const prompt = node("a", "Get " + a.alias + "’s check-in prompt →");
-      prompt.href = "./dispatch.html#" + a.alias.toLowerCase();
+      const until = run?.requested === 240 ? "?until=" + Date.parse(run.deadline) : "";
+      prompt.href = "./dispatch.html" + until + "#" + a.alias.toLowerCase();
       row.append(prompt);
     }
     cards.append(row);
@@ -156,6 +157,19 @@ export function showResearchers(root, board) {
     node("small", "Updated " + timestamp(now) + " ET"),
     cards,
   );
+  const w = board.activity?.worker;
+  if (w) {
+    const ended = Date.parse(w.ends) <= Date.parse(now);
+    root.append(
+      node("h3", "Automated screening"),
+      pair("Stars screened", w.screened),
+      pair("Flagged for blind review", w.flagged),
+      node("small", (ended ? "Ended " : "Scheduled through ") + timestamp(w.ends) + " ET" +
+        (w.last ? " · Last scan " + timestamp(w.last) : " · No scans yet")),
+      node("small", "Sprint totals only. These scans are separate from researcher reports. A flag is not a confirmed planet."),
+    );
+    if (w.invalid) root.append(node("small", w.invalid + " skipped for data quality"));
+  }
 }
 
 let selected = "today",
