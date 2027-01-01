@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="./sky.css?v=activity5" />
     <link rel="icon" href="./mark.svg" />
     <link rel="stylesheet" href="./controls.css?v=1" />
-    <link rel="stylesheet" href="./visitor.css?v=return8" />
+    <link rel="stylesheet" href="./visitor.css?v=launch1" />
     <link rel="stylesheet" href="./navigation.css?v=1" />
   </head>
   <body>
@@ -30,53 +30,28 @@
     </header>
     <main class="wrap">
       <section id="participate" class="visit">
-        <div class="eyebrow">Community research · Sign-in optional</div>
-        <h1>Help explore the sky</h1>
-        <p class="lead">Look for planets crossing distant stars or compare sky images to spot changes in brightness.</p>
-        <section id="creditBar" aria-label="Research credit">
-          <div role="status">
-            <strong id="creditIdentity">Participating anonymously?</strong>
-            <span id="creditDetail"></span>
-          </div>
-          <div class="creditActions">
-            <button id="openMine">Enable attribution for your research</button>
-            <button id="switchCredit" hidden>Switch email</button>
-            <button id="endCredit" hidden>End visit</button>
-          </div>
-        </section>
-        <a id="updatesLink" href="#participate" role="status" hidden></a>
-        <section id="creditHistory" tabindex="-1" hidden>
-          <h2 id="creditTitle">Your contributions</h2>
-          <p id="creditMessage" role="status"></p>
-          <button class="primary" id="confirmCredit" hidden>Verify email and link this reply</button>
-          <ul id="creditList"></ul>
-          <form id="creditPrefs" hidden>
-            <h3>Recognition and updates</h3>
-            <label>Public name or nickname (optional)<input id="byline" maxlength="48" placeholder="Anonymous" autocomplete="off"></label>
-            <p class="fine">Only approved candidate reports linked to your work can show this name. Leave it blank to keep your identity private. Never enter your email here.</p>
-            <label class="checkRow"><input type="checkbox" id="newsOpt"> Alert me here when a review advances. I’ll see updates while this page is open or when I next verify my email.</label>
-            <button>Save preferences</button>
-            <span id="prefStatus" role="status"></span>
-          </form>
-          <button id="closeCredit">Close private history</button>
-        </section>
+        <div class="eyebrow">Free. No account needed.</div>
+        <h1>Use your AI to help look for planets</h1>
+        <p class="lead">We give you real telescope data. Your AI chat looks for signs of a planet. You bring its answer back.</p>
         <div class="joinGrid">
           <section id="workshop">
-            <div class="eyebrow">01 &nbsp; Get observations</div>
-            <h2>Ask your AI to look</h2>
+            <h2>Step 1. Copy the task</h2>
+            <details id="taskOptions"><summary>Options · <span id="taskChoice">1 star · Brightness</span></summary>
             <fieldset id="visitKind">
-              <legend>Choose your observations</legend>
+              <legend>What should your AI look at?</legend>
               <button id="curves" aria-pressed="true">Star brightness</button>
               <button id="plates" aria-pressed="false">Sky images</button>
               <button id="surprise" aria-pressed="false">Surprise me</button>
             </fieldset>
             <p id="kindHelp">Look for repeating dips in a star’s brightness.</p>
             <fieldset id="sizePicker">
-              <legend>Shards in one prompt</legend>
+              <legend>How many stars?</legend>
               <button aria-pressed="true">1</button><button aria-pressed="false">2</button><button aria-pressed="false">3</button><button aria-pressed="false">4</button><button aria-pressed="false">5</button>
             </fieldset>
+            </details>
             <p class="fine" id="stock" role="status" hidden></p>
-            <button class="primary" id="copyVisit">Copy 1 shard</button>
+            <button class="primary" id="copyVisit">Copy task for my AI</button>
+            <p class="nextTask">Step 2. Paste the task into a new AI chat.</p>
             <div id="copyStatus" role="status"></div>
             <div hidden id="issued">
               <p id="info"></p>
@@ -95,16 +70,18 @@
             </details>
           </section>
           <section id="returnBox">
-            <div class="eyebrow">02 &nbsp; Return a result</div>
             <div class="replyHeader">
-              <h2><label for="reply" id="returnAI">Paste an AI reply</label></h2>
+              <h2><label for="reply" id="returnAI">Step 3. Return the reply</label></h2>
               <button type="button" id="clearReply" aria-label="Clear reply" aria-controls="reply" disabled>Clear</button>
             </div>
-            <p>Paste one or more replies, then submit to see your results. Only the research team sees your notes.</p>
-            <textarea id="reply" aria-label="Paste an AI reply" spellcheck="false" autocomplete="off" placeholder="Include SHARD_ID and SHARD_HASH…"></textarea>
+            <p>Paste your AI’s full reply here. You’ll see the results after you submit. Notes stay private to the research team.</p>
+            <textarea id="reply" aria-label="Paste an AI reply" spellcheck="false" autocomplete="off" placeholder="Paste the whole reply here"></textarea>
             <div id="foundReply" role="status"></div>
             <div id="reviewActions"></div>
+            <button type="button" id="fixReply" hidden>Copy a fix request for your AI</button>
+            <div id="fixStatus" role="status"></div>
             <div id="reviewNotes"></div>
+            <p id="creditWarning" role="status" hidden>Your credit session ended. You can submit anonymously or verify your email again for credit.</p>
             <button class="primary" id="saveVisit" disabled>Submit for review</button>
             <div id="saveStatus" role="alert"></div>
             <details id="modelInfo" hidden>
@@ -129,7 +106,7 @@
                 <label for="creditEmail">Your email</label>
                 <input id="creditEmail" type="email" autocomplete="email" required maxlength="254">
                 <label class="checkRow"><input id="keepCredit" type="checkbox">Remember me on this device for 30 days</label>
-                <p class="fine">On a shared computer, leave this unchecked and sign out before you leave. Without “Remember me,” the visit ends after 30 minutes of inactivity.</p>
+                <p class="fine">On a shared computer, leave this unchecked and sign out before you leave. Without “Remember me,” automatic credit ends after 30 minutes of inactivity. Your pasted reply stays here.</p>
                 <button id="sendCredit">Email me a verification link</button>
               </form>
               <form id="creditCodeForm" hidden>
@@ -184,7 +161,34 @@
             </details>
           </section>
         </div>
-        <p class="fine">Return the reply within 24 hours on any Shardwork site connected to this project. Each shard accepts one reply per ticket. Paste replies together or separately. Claim credit before closing this tab or leaving it idle for 30 minutes. Leave out personal details. Community reports help prioritize follow-up. Researchers check promising results independently. <a href="./mission.html">See Mission Control →</a></p>
+        <section id="creditBar" aria-label="Research credit">
+          <div role="status">
+            <strong id="creditIdentity">Participating anonymously?</strong>
+            <span id="creditDetail"></span>
+          </div>
+          <div class="creditActions">
+            <button id="openMine">Enable attribution for your research</button>
+            <button id="switchCredit" hidden>Switch email</button>
+            <button id="endCredit" hidden>End visit</button>
+          </div>
+        </section>
+        <a id="updatesLink" href="#participate" role="status" hidden></a>
+        <section id="creditHistory" tabindex="-1" hidden>
+          <h2 id="creditTitle">Your contributions</h2>
+          <p id="creditMessage" role="status"></p>
+          <button class="primary" id="confirmCredit" hidden>Verify email and link this reply</button>
+          <ul id="creditList"></ul>
+          <form id="creditPrefs" hidden>
+            <h3>Recognition and updates</h3>
+            <label>Public name or nickname (optional)<input id="byline" maxlength="48" placeholder="Anonymous" autocomplete="off"></label>
+            <p class="fine">Only approved candidate reports linked to your work can show this name. Leave it blank to keep your identity private. Never enter your email here.</p>
+            <label class="checkRow"><input type="checkbox" id="newsOpt"> Alert me here when a review advances. I’ll see updates while this page is open or when I next verify my email.</label>
+            <button>Save preferences</button>
+            <span id="prefStatus" role="status"></span>
+          </form>
+          <button id="closeCredit">Close private history</button>
+        </section>
+        <p class="fine">Return the reply within 24 hours on any Shardwork site connected to this project. Each shard accepts one reply per ticket. Paste replies together or separately. For optional credit, link your last 50 saved replies within seven days, before closing this tab or ending your visit. Leave out personal details. Community reports help prioritize follow-up. Researchers check promising results independently. <a href="./mission.html">See Mission Control →</a></p>
         <section id="counters" aria-label="Shardwork progress and worldwide planet counts">
           <h2>What has Shardwork found?</h2>
           <div id="statsGrid"></div><p class="fine" id="counterDate"></p>
@@ -450,6 +454,6 @@
       </div>
       <div id="body"></div>
     </dialog>
-    <script type="module" src="./app.js?v=return8"></script>
+    <script type="module" src="./app.js?v=launch1"></script>
   </body>
 </html>

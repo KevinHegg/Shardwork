@@ -20,6 +20,21 @@ let current,
   lastInput = Date.now(),
   channel;
 const linkedReceipts = new Set();
+// A verification link can open a second tab while a new reply is in progress.
+// Adopt only the same visit, preserving the original tab's unsent text.
+function resumeCredit(device, proof) {
+  if (!device?.device || !proof || current || ending || proof !== identity() ||
+      !Number.isFinite(device.until) || device.until <= Date.now()) return;
+  if (device.remember) forget(sessionStorage);
+  current = device;
+  lastInput = Date.now();
+  visitStore().setItem(key, JSON.stringify(current));
+  visitStore().setItem(idleKey, String(lastInput));
+  $("creditOffer").hidden = true;
+  $("creditIdentity").textContent = "Checking research credit…";
+  arm();
+  refreshDevice();
+}
 function syncVerified(proof) {
   if (!("BroadcastChannel" in window) || !proof) return;
   channel?.close();
@@ -33,8 +48,7 @@ function syncVerified(proof) {
       !data?.device
     )
       return;
-    sessionStorage.setItem(key, JSON.stringify(data));
-    location.reload();
+    resumeCredit(data, proof);
   };
 }
 // Remove obsolete saved plans without affecting verified credit or receipts.
@@ -88,8 +102,16 @@ export function identity(create = false) {
   $("endCredit").hidden = false;
   return proof;
 }
+function placeCredit(verified) {
+  const grid = document.querySelector(".joinGrid");
+  const group = [$("creditBar"), $("updatesLink"), $("creditHistory")];
+  if (verified) grid.before(...group);
+  else grid.after(...group);
+}
 function display(info) {
+  if (!$("creditBar").classList.contains("verified")) placeCredit(true);
   $("creditBar").classList.add("verified");
+  if ($("creditWarning")) $("creditWarning").hidden = true;
 
   $("creditDetail").textContent =
     info.masked +
@@ -123,18 +145,17 @@ function applied(info) {
 }
 function arm() {
   clearTimeout(idleTimer);
-  const end = current?.remember ? current.until : lastInput + idle;
+  if (!current) return;
+  const end = current.remember ? current.until : Math.min(current.until, lastInput + idle);
   idleTimer = setTimeout(
     checkExpiry,
     Math.max(1, Math.min(end - Date.now(), 86400000)),
   );
 }
 function checkExpiry() {
-  if (ending) return;
-  if (Date.now() >= (current?.remember ? current.until : lastInput + idle)) {
-    if (current || identity()) return leave("expired");
-    return;
-  }
+  if (ending || !current) return;
+  if (Date.now() >= current.until || (!current.remember && Date.now() >= lastInput + idle))
+    return leave("expired");
   arm();
 }
 async function callDevice(action, extra = {}) {
@@ -169,6 +190,7 @@ async function refreshDevice() {
   try {
     await callDevice("status");
   } catch {
+    if (!current) return;
     $("creditIdentity").textContent = "Couldn’t verify this visit";
     $("creditDetail").textContent =
       "Retry in My Discoveries before submitting.";
@@ -177,7 +199,7 @@ async function refreshDevice() {
 function onActivity(ev) {
   if (!ev.isTrusted || ending || current?.remember || $("participate").hidden)
     return;
-  if (Date.now() >= lastInput + idle && (current || identity()))
+  if (current && (Date.now() >= lastInput + idle || Date.now() >= current.until))
     return leave("expired");
   lastInput = Date.now();
   if (identity())
@@ -207,7 +229,7 @@ function install(data, proof) {
   applied(data);
   arm();
 }
-function clearScreen() {
+function clearScreen(keepWork) {
   stopUpdates();
   $("creditHistory").hidden =
     $("creditOffer").hidden =
@@ -219,7 +241,14 @@ function clearScreen() {
   $("creditPrefs").reset();
   $("creditDetail").textContent = "";
   $("creditIdentity").textContent = "Ending visit…";
-  for (const id of ["reply", "prompt", "creditEmail", "creditCode", "byline"])
+  $("creditSelection").replaceChildren();
+  $("creditMessage").replaceChildren();
+  $("creditStatus").replaceChildren();
+  $("creditSaved").replaceChildren();
+  $("creditTitle").textContent = "Your contributions";
+  $("confirmCredit").onclick = null;
+  $("confirmCredit").hidden = true;
+  for (const id of keepWork ? ["creditEmail", "creditCode", "byline"] : ["reply", "prompt", "creditEmail", "creditCode", "byline"])
     $(id).value = "";
 }
 function leave(reason, remote = false) {
@@ -246,7 +275,7 @@ function leave(reason, remote = false) {
   }
   ending = true;
   clearTimeout(idleTimer);
-  clearScreen();
+  clearScreen(reason === "expired");
   if (c && !remote && proof)
     api(rpc, { action: "logout", proof, device: c.device }, null, true).catch(
       () => {},
@@ -261,9 +290,27 @@ function leave(reason, remote = false) {
         exitKey,
         JSON.stringify({ id: proof.slice(0, 16), at: Date.now() }),
       );
-    sessionStorage.setItem("sw-credit-next", reason);
+    if (reason !== "expired") sessionStorage.setItem("sw-credit-next", reason);
   } catch {}
   current = null;
+  if (reason === "expired") {
+    // Discard the verified identity and its receipts, never the work in progress.
+    fallback = offered = undefined;
+    channel?.close();
+    linkedReceipts.clear();
+    lastInput = Date.now();
+    retryAt = 0;
+    ending = false;
+    placeCredit(false);
+    $("creditBar").classList.remove("verified");
+    $("creditIdentity").textContent = "Participating anonymously?";
+    $("creditDetail").textContent = "Credit expired. Verify again to resume credit.";
+    if ($("creditWarning")) $("creditWarning").hidden = false;
+    $("openMine").textContent = "Enable attribution for your research";
+    $("switchCredit").hidden = $("endCredit").hidden = true;
+    $("endCredit").textContent = "End visit";
+    return;
+  }
   if (
     !$("participate").hidden ||
     location.hash === "#participate" ||
@@ -277,6 +324,10 @@ $("switchCredit").onclick = () => leave("switch");
 export async function submitCredited(proof, items) {
   if (ending) throw Error("Visit ended. Reload to continue.");
   if (!current) return null;
+  if (!current.remember && Date.now() >= lastInput + idle) {
+    leave("expired");
+    throw Error("Credit expired. Please check attribution before submitting.");
+  }
   if (proof !== identity())
     throw Error("Visit changed. Review the reply again.");
   const data = await callDevice("submit", { items });
@@ -302,10 +353,9 @@ function setupVisit() {
     if (prior && proof) lastInput = prior;
     if (
       (current && (!proof || !current.until || Date.now() >= current.until)) ||
-      (!current?.remember && proof && Date.now() - lastInput >= idle)
+      (current && !current.remember && proof && Date.now() - lastInput >= idle)
     ) {
       leave("expired");
-      return;
     }
     if (current) {
       for (const id of current.linked || []) linkedReceipts.add(id);
@@ -324,7 +374,7 @@ function setupVisit() {
     if (next === "out")
       $("creditDetail").textContent = "Signed out. Previous credit is saved.";
     pending();
-    if (!current) syncVerified(proof);
+    if (!current) syncVerified(identity());
     addEventListener("storage", (ev) => {
       if (ending) return;
       if (
@@ -344,10 +394,13 @@ function setupVisit() {
         !current &&
         identity() === localStorage.getItem(storage)
       )
-        location.reload();
+        resumeCredit(read(localStorage, key), identity());
     });
     addEventListener("pageshow", (e) => {
-      if (e.persisted) location.reload();
+      if (!e.persisted) return;
+      if (current && read(visitStore(), key)?.device !== current.device) return leave("expired", true);
+      checkExpiry();
+      if (current) refreshDevice();
     });
     for (const e of ["pointerdown", "keydown", "touchstart", "wheel"])
       addEventListener(e, onActivity, { passive: true });

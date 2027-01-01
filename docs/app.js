@@ -10,9 +10,9 @@ import {
   isOwnerSession,
 } from "./passkeys.js?v=device1";
 import { copyText } from "./clipboard.js";
-import { identifyReply, reviewReply } from "./return-reply.js?v=community2";
-import { creditLink } from "./credit.js?v=prompt7";
-import { visitor } from "./participate.js?v=return8";
+import { cleanFields, identifyReply, reviewReply } from "./return-reply.js?v=launch1";
+import { creditLink } from "./credit.js?v=launch1";
+import { visitor } from "./participate.js?v=launch1";
 import { streak, check, digest } from "./core.js";
 import { example } from "./practice.js";
 import { url, publishable } from "./config.js?v=beta1";
@@ -159,15 +159,15 @@ function matchIncoming() {
       try {
         await review();
       } catch (err) {
-        status.textContent = err.message;
+        visitor.replyError(err.message);
       }
     };
     actions.append(btn);
   }
   try {
     check(raw.length <= 140000, "Paste up to 50 short replies at once.");
-    const blocks = raw.replaceAll("**","").replaceAll("`","").split(/(?=^[ \t]*SHARD_ID\s*:)/im).filter(x=>/^[ \t]*SHARD_ID\s*:/im.test(x));
-    if (blocks.length > 1) {
+    const blocks = cleanFields(raw).split(/(?=^[ \t]*SHARD_ID\s*:)/im).filter(x=>/^[ \t]*SHARD_ID\s*:/im.test(x));
+    if (blocks.length > 1 && new Set(blocks.map(b => b.split("\n")[0].split(":")[1]?.trim())).size > 1) {
       check(blocks.length <= 50, "Paste up to 50 replies at once.");
       visitor.checkSet(blocks, identifyReply, raw);
       return;
@@ -190,6 +190,7 @@ function matchIncoming() {
     const target = i >= 0 ? catalog[i] : openShard;
     const review = reviewReply(target, raw);
     $("#saveVisit").hidden = true;
+    status.dataset.state = "ok";
     status.textContent = "✓ Matched " + id + " · " + review.summary;
     if (i >= 0)
       offer("Review practice reply →", () =>
@@ -203,7 +204,7 @@ function matchIncoming() {
       status.textContent +=
         " Choose the mode you copied from. Saving practice rules out daily submission on this device.";
   } catch (err) {
-    status.textContent = err.message;
+    visitor.replyError(err.message);
   }
 }
 $("#clearReply").onclick = () => {

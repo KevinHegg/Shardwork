@@ -1,4 +1,4 @@
-import { shiftPrompt } from "./shift.js?v=6";
+import { shiftPrompt } from "./shift.js?v=search1";
 import { url, publishable } from "./config.js";
 import {
   loadSession,
@@ -26,6 +26,11 @@ const promptFor = {
     "curator",
     "Ask Muse to run a recurring task every two hours using the Finch curator connection. Ask it to list the schedule after saving.",
   ],
+  FinchPlayer: [
+    "Meta",
+    "player",
+    "After curation ends, check for unfinished jobs and pause the curator schedule. Use Finch’s separate player connection in a fresh chat. Run this once for up to five qualifications. Keep curator data out of the chat.",
+  ],
   Gemini: [
     "Google",
     "player",
@@ -36,13 +41,16 @@ function showPrompt() {
   const name = $("dispatchAgent").value;
   const [family, role, guide] = promptFor[name];
   $("dispatchGuide").textContent = guide;
+  $("dispatchCopy").textContent = name === "FinchPlayer" ? "Copy qualification prompt" : "Copy standing prompt";
+  $("dispatchLimit").max = name === "FinchPlayer" ? "5" : "50";
+  if (name === "FinchPlayer" && Number($("dispatchLimit").value) > 5) $("dispatchLimit").value = "5";
   $("dispatchCopied").textContent = "";
   const n = Number($("dispatchLimit").value);
-  const valid = Number.isInteger(n) && n >= 1 && n <= 50;
+  const valid = Number.isInteger(n) && n >= 1 && n <= Number($("dispatchLimit").max);
   $("dispatchCopy").disabled = !valid;
   $("dispatchText").value = valid
-    ? shiftPrompt(name, family, role, n)
-    : "Choose a whole number from 1 to 50.";
+    ? name === "FinchPlayer" ? shiftPrompt("Finch", family, role, Math.min(5, n), true) : shiftPrompt(name, family, role, n)
+    : "Choose a whole number from 1 to " + $("dispatchLimit").max + ".";
 }
 $("dispatchLimit").oninput = showPrompt;
 $("dispatchAgent").onchange = showPrompt;
@@ -158,6 +166,76 @@ $("dispatchGroup").onchange = people;
 $("dispatchKind").onchange = people;
 const idName = (id) =>
   board.roster.find((a) => a.id === id)?.alias || "Inactive registration";
+let pendingSearch;
+const searchSelection = () =>
+  Array.from($("searchPeople").querySelectorAll("input:checked"), i => i.value);
+function searchButtons() {
+  $("launchSearch").disabled = busy || !searchSelection().length;
+  for (const b of $("planetSearch").querySelectorAll("select, input, #searchRuns button"))
+    b.disabled = busy;
+}
+function searchMessage(text, state = "ok") {
+  $("searchNotice").textContent = text;
+  $("searchNotice").dataset.state = state;
+}
+function renderSearch() {
+  const section = $("planetSearch");
+  section.hidden = !Array.isArray(board.search_players);
+  if (section.hidden) return;
+  const list = $("searchPeople"), history = $("searchRuns");
+  const selected = searchSelection();
+  list.replaceChildren();
+  history.replaceChildren();
+  const active = new Set(), groups = new Map();
+  for (const r of board.search_runs || []) {
+    if (!groups.has(r.batch)) groups.set(r.batch, []);
+    groups.get(r.batch).push(r);
+  }
+  for (const [batch, runs] of groups) {
+    const r = runs[0], live = !r.stopped && Date.parse(r.deadline) > Date.now();
+    const group = make("article", "");
+    group.append(make("strong", r.stopped ? "Stopped " + when(r.stopped) :
+      (live ? "Ends " : "Ended ") + when(r.deadline)));
+    for (const item of runs) {
+      if (live) active.add(item.agent);
+      group.append(make("p", idName(item.agent) + " · " + item.issued + " of " + item.requested +
+        " issued · " + item.saved + " saved · " + item.stalled + " blocked or expired"));
+    }
+    if (live) {
+      const stop = make("button", "Stop this search");
+      stop.onclick = () => {
+        if (!busy && confirm("Stop this search for " + runs.map(x => idName(x.agent)).join(", ") +
+            "? Work already issued stays in place. Normal Dispatch rules resume."))
+          run({op:"stop_search", batch});
+      };
+      group.append(stop);
+    }
+    history.append(group);
+  }
+  for (const p of board.search_players) {
+    if (active.has(p.id) || !board.roster.some(a => a.id === p.id && a.role === "player" && a.status === "active")) continue;
+    const label = make("label", ""), input = document.createElement("input");
+    input.type = "checkbox";
+    input.value = p.id;
+    input.checked = selected.includes(p.id);
+    input.onchange = searchButtons;
+    label.append(input, make("span", idName(p.id) + " · Up to " + p.ceiling + " per two hours" +
+      (p.until_at ? " · Enrolled until " + when(p.until_at) : "")));
+    list.append(label);
+  }
+  if (!list.children.length)
+    list.append(make("p", "No additional agents are eligible. Check enrollment under My researchers."));
+  searchButtons();
+}
+$("launchSearch").onclick = () => {
+  const recipients = searchSelection(), count = Number($("searchSize").value);
+  if (busy || !recipients.length || ![25,50].includes(count)) return;
+  if (!confirm("Offer up to " + count + " private search shards each to " +
+      recipients.map(idName).join(", ") + " over 24 hours? Availability and enrollment limits apply.")) return;
+  const key = JSON.stringify([recipients.sort(), count]);
+  if (pendingSearch?.key !== key) pendingSearch = {key, batch:crypto.randomUUID()};
+  run({op:"launch", batch:pendingSearch.batch, recipients, count});
+};
 function render(reset = false) {
   const group = $("dispatchGroup"),
     curator = $("dispatchCurator");
@@ -186,6 +264,7 @@ function render(reset = false) {
       " until " +
       when(board.rule.until_at)
     : "Automatic follow-ups are off.";
+  renderSearch();
   showJobs();
 }
 let maxJobs = 6;
@@ -262,6 +341,12 @@ function showJobs() {
 }
 function hide() {
   epoch++;
+  pendingSearch = null;
+  $("searchPeople").replaceChildren();
+  $("searchRuns").replaceChildren();
+  $("planetSearch").hidden = true;
+  $("searchSize").value = "25";
+  searchMessage("");
   session = null;
   board = null;
   pending = null;
@@ -305,11 +390,15 @@ async function run(args) {
   if (busy || !session) return;
   const stamp = epoch;
   busy = true;
+  const searchOp = ["launch","stop_search"].includes(args.op);
+  searchButtons();
+  if (searchOp) searchMessage("Checking the search request…", "busy");
   counts();
   const button = $(
     {
       board: board ? "reloadDispatch" : "openDispatch",
       send: "dispatchSend",
+      launch: "launchSearch",
       rule: "dispatchRule",
     }[args.op],
   );
@@ -362,7 +451,16 @@ async function run(args) {
           ]),
         ) ||
       args.op === "send";
-    board = data;
+    if (searchOp && (!Array.isArray(data.search_runs) || !data.search_runs.some(r =>
+        r.batch === args.batch && (args.op === "launch" ? !r.stopped : !!r.stopped))))
+      throw Error("Search status could not be verified.");
+    // Ordinary Dispatch actions return a smaller board without search metadata.
+    board = { search_players: board?.search_players, search_runs: board?.search_runs, ...data };
+    if (args.op === "launch") {
+      pendingSearch = null;
+      searchMessage(data.launched ? "Search scheduled for upcoming check-ins. Refresh for saved results." : "This search was already scheduled.");
+    } else if (args.op === "stop_search") searchMessage("Search stopped. Previously issued assignments remain available.");
+    else if (args.op === "board") searchMessage("");
     $("dispatchBoard").hidden = false;
     $("openDispatch").hidden = true;
     if (args.op === "send") {
@@ -381,12 +479,14 @@ async function run(args) {
         : "Owner console updated. Times are local to this device.",
     );
   } catch (e) {
+    if (stamp === epoch && searchOp) searchMessage(e.message + " Refresh before retrying.", "error");
     if (stamp === epoch)
       notice(e.message + " Check deliveries before retrying.");
   } finally {
     button?.removeAttribute("aria-busy");
     $("reloadDispatch").disabled = $("dispatchRule").disabled = false;
     busy = false;
+    searchButtons();
     counts();
   }
 }

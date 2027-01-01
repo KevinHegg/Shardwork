@@ -1,4 +1,4 @@
-import { notesFor, noteEditor } from "./review-notes.js?v=2";
+import { notesFor, noteEditor } from "./review-notes.js?v=launch1";
 import { digest } from "./core.js";
 import { assetURL } from "./beta.js";
 import { url, publishable } from "./config.js?v=beta1";
@@ -8,7 +8,7 @@ import {
   shardLabel,
   identity,
   submitCredited,
-} from "./credit.js?v=prompt7";
+} from "./credit.js?v=launch1";
 const $ = (id) => document.getElementById(id);
 let stock,
   stockRequest = 0;
@@ -370,7 +370,7 @@ async function copyGroup() {
   if (packing || saving) return;
   packing = true;
   issuing(true);
-  $("copyStatus").textContent = "Preparing your prompt…";
+  feedback("copyStatus", "busy", "Preparing your prompt…");
   try {
     const requested = size;
     const ready = preparePack();
@@ -403,6 +403,7 @@ async function copyGroup() {
         return;
       }
     }
+    $("copyStatus").dataset.state = "ok";
     $("copyStatus").textContent =
       (group.length < requested
         ? "Only " + group.length + " available. "
@@ -410,9 +411,9 @@ async function copyGroup() {
       "Copied " +
       group.length +
       (group.length === 1 ? " shard." : " shards.") +
-      " Paste into a new AI chat.";
+      " Now paste into a new chat with ChatGPT, Claude, Gemini or another AI.";
   } catch (e) {
-    $("copyStatus").textContent = e.message;
+    feedback("copyStatus", "error", e.message);
   } finally {
     packing = false;
     issuing(false);
@@ -459,7 +460,7 @@ async function checkSet(blocks, parse, raw) {
   const v = revision;
   const status = $("foundReply"),
     btn = $("saveVisit");
-  status.textContent = "Checking each reply…";
+  feedback("foundReply", "busy", "Checking each reply…");
   await new Promise((done) => setTimeout(done, 250));
   if (v !== revision) return;
   const parsed = [],
@@ -523,7 +524,7 @@ async function checkSet(blocks, parse, raw) {
       });
     }
   } catch (e) {
-    if (v === revision) status.textContent = e.message;
+    if (v === revision) feedback("foundReply", "error", e.message);
     return;
   }
   if (v !== revision) return;
@@ -534,6 +535,8 @@ async function checkSet(blocks, parse, raw) {
   ]
     .filter(Boolean)
     .join("\n");
+  if (problems.length) replyError(status.textContent);
+  else status.dataset.state = "ok";
   if (saved.length) track(saved);
   const showSaved = (newCount) => {
     if (!saved.length) return;
@@ -593,7 +596,7 @@ async function checkSet(blocks, parse, raw) {
         if (values[i]) x.note = values[i];
       });
     } catch (e) {
-      $("saveStatus").textContent = e.message;
+      feedback("saveStatus", "error", e.message);
       return;
     }
     saving =
@@ -603,7 +606,7 @@ async function checkSet(blocks, parse, raw) {
         true;
     issuing(true);
     $("reviewNotes").inert = true;
-    $("saveStatus").textContent = "Saving replies…";
+    feedback("saveStatus", "busy", "Saving replies…");
     let count = 0;
     try {
       for (let i = 0; i < ready.length; i += 10) {
@@ -627,7 +630,7 @@ async function checkSet(blocks, parse, raw) {
       $("saveStatus").textContent = "";
       track(saved);
       showSaved(count);
-      status.textContent = problems.join("\n");
+      feedback("foundReply", problems.length ? "error" : "ok", problems.join("\n"));
       if (!problems.length) $("reply").value = "";
       btn.hidden = true;
       saving = $("reply").readOnly = $("clearReply").disabled = false;
@@ -686,6 +689,8 @@ function stockButtons() {
       String(selected && (limit > 0 || !!open.length || !!token)),
     );
   }
+  if ($("taskChoice")) $("taskChoice").textContent =
+    size + (size === 1 ? " star" : " stars") + " · " + ({curve:"Brightness", plates:"Photos", mix:"Surprise me"})[kind];
   $("another").hidden = !limit;
   $("another").textContent = "Start a new prompt →";
   $("copyVisit").disabled = busy || (!limit && !open.length && !token);
@@ -693,7 +698,7 @@ function stockButtons() {
     ? "Copy again · " +
       (open.length === 1 ? shardLabel(open[0]) : open.length + " shards")
     : limit || token
-      ? "Copy " + size + (size === 1 ? " shard" : " shards")
+      ? size === 1 ? "Copy task for my AI" : "Copy " + size + " shards"
       : "No shards available";
 }
 function spend(tickets) {
@@ -750,7 +755,43 @@ $("repeat").onclick = () => {
   $("hint").textContent =
     "Exactly. Star B dims at regular intervals, like a planet crossing its star once each orbit. Copy a real prompt above to try it.";
 };
+function feedback(id, state, message) {
+  const el = $(id);
+  el.dataset.state = state;
+  el.textContent = message;
+}
+function replyError(message) {
+  feedback("foundReply", "error", message);
+  const fix = $("fixReply");
+  if (!fix) return;
+  fix.hidden = false;
+  fix.onclick = async () => {
+    // Send only format guidance and validation errors, never the visitor's paste.
+    const request = [
+      "Please correct the format of your Shardwork reply. The form reported the following error.",
+      message,
+      "Return one plain FIELD: value line per required field, one block per star. Copy SHARD_ID and SHARD_HASH unchanged from each original task. Preserve the evidence and do not guess or invent values.",
+      "Brightness fields after the identifiers",
+      "VERDICT: transit / no-transit / uncertain (choose one)",
+      "PERIOD_DAYS: number or none", "EPOCH_DAY: number or none", "DURATION_HOURS: number or none",
+      "DEPTH_PPM: number or none", "EVENTS: integer or none",
+      "Use plain numbers without units. Use none for all five measurements unless reporting a transit. If measurements cannot be supported, use uncertain.",
+      "For photos use these fields instead after the identifiers",
+      "VERDICT: variable / transient-outburst / no-change / artifact / uncertain (choose one)",
+      "TARGET_VERIFIED: yes or no", "RANKING_BRIGHT_TO_FAINT: all letters separated by > or none", "CONFIDENCE: integer 0 to 100"
+    ].join("\n");
+    try {
+      await copyText(request);
+      feedback("fixStatus", "ok", "Copied. Paste this in the same AI chat.");
+    } catch {
+      feedback("fixStatus", "error", "Copy this request manually. " + request);
+    }
+  };
+}
 function clearReview() {
+  if ($("fixReply")) $("fixReply").hidden = true;
+  if ($("fixStatus")) $("fixStatus").textContent = "";
+  $("foundReply").dataset.state = "ok";
   revision++;
   $("reviewNotes").replaceChildren();
   $("batchOutcomes").replaceChildren();
@@ -1037,7 +1078,7 @@ function lookup(id, hash, mode) {
 }
 async function checkReply({ id, hash, report, kind: mode, modelInfo, raw }) {
   const generation = revision;
-  $("foundReply").textContent = "Checking the original prompt…";
+  feedback("foundReply", "busy", "Checking the original prompt…");
   try {
     if (current?.id !== id) {
       await new Promise((resolve) => setTimeout(resolve, 180));
@@ -1051,6 +1092,7 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo, raw }) {
     if ((r.kind || "curve") !== mode)
       throw Error("Use the answer format from the original prompt.");
     if (r.status === "saved") {
+      $("foundReply").dataset.state = "ok";
       $("foundReply").textContent =
         "This shard already has your reply. No changes made.";
       return receipt(r);
@@ -1062,7 +1104,7 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo, raw }) {
         "The fingerprint doesn’t match. Check SHARD_HASH in the original prompt.",
       );
     const description = explain(r, report);
-    $("foundReply").textContent = "✓ Matched " + shardLabel(r);
+    feedback("foundReply", "ok", "✓ Matched " + shardLabel(r));
     setModel(modelInfo);
     const readNotes = noteEditor($("reviewNotes"), [
       { label: shardLabel(r), note: notesFor(raw, 1)[0] },
@@ -1075,7 +1117,7 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo, raw }) {
         info = modelData();
         [note] = readNotes();
       } catch (e) {
-        $("saveStatus").textContent = e.message;
+        feedback("saveStatus", "error", e.message);
         return;
       }
       for (const field of Object.values(fields)) $(field).readOnly = true;
@@ -1083,7 +1125,7 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo, raw }) {
       saving = $("reply").readOnly = $("saveVisit").disabled = true;
       issuing(true);
       $("reviewNotes").inert = true;
-      $("saveStatus").textContent = "Saving your reply…";
+      feedback("saveStatus", "busy", "Saving your reply…");
       try {
         const result = await request(
           "submit",
@@ -1106,7 +1148,7 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo, raw }) {
             "";
         $("saved").scrollIntoView({ block: "nearest" });
       } catch (e) {
-        $("saveStatus").textContent = "Save unconfirmed. " + e.message + " ";
+        feedback("saveStatus", "error", "Save unconfirmed. " + e.message + " ");
         const retry = document.createElement("button");
         retry.textContent = "Check for receipt";
         retry.onclick = () => {
@@ -1123,10 +1165,14 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo, raw }) {
       }
     };
   } catch (e) {
-    if (generation === revision) $("foundReply").textContent = e.message;
+    if (generation === revision) {
+      if (/^(Check the five|Use none|Rank each|Check verdict|Use the answer format)/.test(e.message)) replyError(e.message);
+      else feedback("foundReply", "error", e.message);
+    }
   }
 }
 export const visitor = {
+  replyError,
   checkReply,
   checkSet,
   clearReview,

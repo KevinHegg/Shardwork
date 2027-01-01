@@ -48,10 +48,29 @@ export function reviewReply(shard, raw) {
   return { text, parsed, summary: details.join(" · "), note };
 }
 
+// Strip only list markers that immediately precede named fields.
+export function cleanFields(raw) {
+  return raw.replaceAll("**", "").replaceAll("`", "")
+    .replace(/^[ \t]*(?:[-*+•]|\d+[.)])[ \t]+(?=[a-z_]+\s*:)/gim, "");
+}
+const units = {
+  PERIOD_DAYS: /[ \t]*(?:days?|d)$/i,
+  EPOCH_DAY: /[ \t]*(?:days?|d)$/i,
+  DURATION_HOURS: /[ \t]*(?:hours?|hrs?|h)$/i,
+  DEPTH_PPM: /[ \t]*ppm$/i,
+  EVENTS: /[ \t]*events?$/i,
+};
+function measurement(key, value) {
+  if (/^none$/i.test(value)) return "none";
+  let n = value.replace(units[key], "");
+  if (/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(n)) n = n.replaceAll(",", "");
+  check(/^\d*\.?\d+$/.test(n) && (key !== "EVENTS" || /^\d+$/.test(n)),
+    "Check " + key + ". Use one exact number in the requested units or none. Leave out ranges and estimates.");
+  return n.startsWith(".") ? "0" + n : n;
+}
+
 export function identifyReply(raw) {
-  const lines = raw
-    .replaceAll("**", "")
-    .replaceAll("`", "")
+  const lines = cleanFields(raw)
     .split(/\r?\n/)
     .map((line) =>
       line
@@ -60,13 +79,10 @@ export function identifyReply(raw) {
     );
   const field = (key) => {
     const found = lines.filter((line) => line.startsWith(key + ":"));
-    check(
-      found.length === 1,
-      found.length
-        ? "Paste only one reply at a time."
-        : "Include the " + key + " line from your AI’s reply.",
-    );
-    return found[0].slice(key.length + 1).trim();
+    const values = new Set(found.map(line => line.slice(key.length + 1).trim()));
+    check(values.size, "Include the " + key + " line from your AI’s reply.");
+    check(values.size === 1, "Conflicting " + key + " values. Keep one answer for this shard.");
+    return [...values][0];
   };
   const id = field("SHARD_ID"),
     hash = field("SHARD_HASH");
@@ -110,6 +126,7 @@ export function identifyReply(raw) {
     const report = keys
       .map((key) => {
         let v = field(key);
+        if (key === "VERDICT") v = v.toLowerCase().replace(/[ \t]+/g, "-");
         if (photo && key === "RANKING_BRIGHT_TO_FAINT")
           v = v.replace(/\s/g, "").toUpperCase();
         if (photo) {
@@ -123,13 +140,9 @@ export function identifyReply(raw) {
         if (key === "VERDICT")
           check(
             /^(transit|no-transit|uncertain)$/i.test(v),
-            "Check the community verdict.",
+            "Use one verdict. Choose transit, no-transit or uncertain.",
           );
-        else if (!key.startsWith("SHARD_"))
-          check(
-            /^(none|\d*\.?\d+)$/i.test(v),
-            "Check " + key + " in the community reply.",
-          );
+        else if (!key.startsWith("SHARD_")) v = measurement(key, v);
         return key + ": " + v;
       })
       .join("\n");

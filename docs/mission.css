@@ -447,10 +447,10 @@ button {
 #tile-again {
   --accent: #ffca90;
 }
-#tile-published {
+#tile-failed {
   --accent: #bfb4ff;
 }
-#tile-known {
+#tile-unclear {
   --accent: #91caff;
 }
 .tiles button:hover {
@@ -1014,3 +1014,19 @@ footer p {
   .refresh { font-size: 12px; }
   .heading { margin-top: 10px; }
 }
+
+#planetSearch {
+  margin: 18px 0 26px;
+  padding: clamp(12px, 3vw, 24px);
+  border: 1px solid #39716e;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #103436, #0d1a2c);
+}
+#planetSearch fieldset { padding: 0; border: 0; margin: 16px 0; min-width: 0; }
+#planetSearch legend { font-weight: 600; }
+#searchPeople label { display: flex; align-items: center; gap: 12px; min-height: 48px; font-size: 15px; }
+#searchPeople input { flex-shrink: 0; }
+#searchRuns article { border-top: 1px solid var(--line); }
+#searchRuns button, #launchSearch { min-height: 44px; }
+#searchNotice:not(:empty) { color: var(--mint); }
+#searchNotice[data-state="error"] { color: var(--critical); }

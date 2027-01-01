@@ -137,9 +137,9 @@ function compare(a) {
 }
 const events = {
   answers: ["benchmark reply", "benchmark replies"],
-  control: ["known signal recovered", "known signals recovered"],
-  repeat: ["unexpected signal repeated", "unexpected signals repeated"],
-  failed: ["signal did not repeat", "signals did not repeat"],
+  control: ["missed control recovered", "missed controls recovered"],
+  repeat: ["method check repeated", "method checks repeated"],
+  failed: ["method check did not repeat", "method checks did not repeat"],
   closed: ["live round closed", "live rounds closed"],
   registry: ["candidate report approved", "candidate reports approved"],
 };
@@ -157,67 +157,29 @@ const verdicts = {
 };
 let selected = "strong";
 function findings(data) {
-  const { checks: s, activity: a, registry } = data;
+  // The older checks mix benchmark and scored rounds. Never use them as
+  // fallback counts for private discovery, even during a snapshot rollout.
+  const { search_checks: search, discovery: d, registry } = data;
   el("conclusion").textContent = registry
-    ? "The Candidates page lists " +
-      count(registry, "reviewed report") +
-      ". A candidate still needs independent confirmation."
-    : "No published candidates yet. " +
-      (s.repeated
-        ? "Some dips have repeated and need scientific review."
-        : "No unexpected dip has passed the repeat check.");
+    ? count(registry, "published candidate report") + " across Shardwork. Candidates still need independent confirmation."
+    : "No published candidates yet.";
   const progress = el("reviewProgress");
-  if (progress) {
-    const d = data.discovery;
-    const items = [];
-    if (d?.total) items.push(count(d.reviewed, "star") + " reviewed in the discovery search");
-    if (a.followups) items.push(count(a.followups, "separate follow-up") + " queued");
-    progress.hidden = !items.length;
-    const link = node("a", "See shards →");
-    link.href = "#shards";
-    progress.replaceChildren(items.join(" · ") + ". ", link);
-  }
+  const message = search
+    ? "We record the predicted timing before checking later observations. Several predictions can refer to the same star."
+    : "Follow-up counts for this search are unavailable in this snapshot.";
+  const link = node("a", "See search details →");
+  link.href = "#shards";
+  progress.hidden = false;
+  progress.replaceChildren((d?.total ? count(d.reviewed, "star") + " reviewed. " : "") + message + " ", link);
   const cards = [
-    [
-      "strong",
-      s.repeated,
-      "Strong leads",
-      "Unexpected dips that repeated",
-      s.repeated
-        ? "These dips returned at the predicted times. We still need to rule out known planets, neighboring stars and instrument effects. Unreviewed targets stay anonymous."
-        : "A strong lead must show up again in later observations at the predicted times. A single dip isn’t enough.",
-    ],
-    [
-      "again",
-      s.pending,
-      "Repeat tests",
-      "Queued or running automatically",
-      (s.pending
-        ? "We’re checking whether earlier predictions hold up in later observations."
-        : "No automated repeat tests are waiting or running.") +
-        " " +
-        count(a.followups ?? 0, "live follow-up shard") +
-        " queued separately. " +
-        count(s.open, "check") + " still marked open in the automated record.",
-    ],
-    [
-      "published",
-      registry,
-      "Published candidates",
-      "Reports approved after human review",
-      registry
-        ? "See the approved reports below. Publication records the evidence for a candidate. Confirmation requires further research."
-        : "No candidate reports have been approved yet. Researchers check the evidence before publishing a report.",
-    ],
-    [
-      "known",
-      s.controls,
-      "Known signals found",
-      "Dips we expected to see",
-      "We recovered " +
-        count(s.controls, "known signal") +
-        " in later observations. These checks show the method can find real dips we already know about. They don’t count as new planets.",
-    ],
+    ["strong", search?.review, "Repeated dips", "Predictions that need review",
+      "These predictions passed a repeat check. A known planet, an eclipsing pair of stars or an instrument effect can still explain a dip."],
+    ["again", search?.pending, "Awaiting checks", "Predictions queued or in progress",
+      "We check later telescope data at the times the AI predicted. Archive limits can delay a check."],
+    ["failed", search?.failed, "Didn’t repeat", "Predictions that failed the check",
+      "The later observations did not support the predicted pattern. Other planets could still orbit that star."],
+    ["unclear", search?.inconclusive, "Inconclusive", "More data or review needed",
+      "Some predictions need a manual check. Others lack enough usable observations from separate visits."],
   ];
   const buttons = el("tiles");
   for (const [id, n, title, caption, explanation] of cards) {
@@ -236,7 +198,7 @@ function findings(data) {
       };
       buttons.append(b);
     }
-    b.firstChild.textContent = number(n);
+    b.firstChild.textContent = n == null ? "—" : number(n);
     b.querySelector("small").textContent = caption;
     b.setAttribute("aria-pressed", selected === id);
     if (selected === id && el("explainer").textContent !== explanation)
@@ -415,9 +377,9 @@ function render(data) {
     ].map(([k, v]) => line(k, number(v), "stat")),
   );
   el("control").textContent =
-    "Separately, " +
+    "Our initial checks missed " +
     count(s.controls, "known signal") +
-    " recovered. " +
+    ". Later checks recovered them. These known signals help test the method. " +
     count(s.simulated, "simulation-only check") +
     " excluded.";
   el("scope").textContent =

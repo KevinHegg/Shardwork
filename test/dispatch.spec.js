@@ -15,7 +15,7 @@ test("Owner targets individuals and families, cancels deliveries and chooses a c
     status,
     id: crypto.randomUUID(),
   }));
-  const board = { roster, jobs: [], rule: null };
+  const board = { roster, jobs: [], rule: null, search_players: [{id:roster[4].id, ceiling:50}], search_runs:[] };
   let calls = [];
   await page.setViewportSize({ width: 390, height: 820 });
   await page.addInitScript(async () => {
@@ -41,6 +41,11 @@ test("Owner targets individuals and families, cancels deliveries and chooses a c
     expect(req.headers().authorization).toContain("Bearer swowner_");
     expect(tool).toBe("dispatch");
     calls.push(args);
+    if (args.op === "launch") {
+      board.search_runs.push({ batch:args.batch,agent:args.recipients[0],requested:args.count,issued:2,saved:1,stalled:0,deadline:new Date(Date.now()+86400000) });
+      board.launched = 1;
+    }
+    if (args.op === "stop_search") board.search_runs[0].stopped = new Date();
     if (args.op === "send") {
       board.jobs.push({
         ...args,
@@ -70,9 +75,24 @@ test("Owner targets individuals and families, cancels deliveries and chooses a c
       new RegExp(key + " / " + role + "[\\s\\S]+dispatch_check"),
     );
   }
+  await loc("dispatchAgent").selectOption("FinchPlayer");
+  await expect(loc("dispatchText")).toHaveValue(/Finch \/ Meta \/ player[\s\S]*Maximum 5 assignments[\s\S]*whoami_v1[\s\S]*Never take live/);
   expect(calls).toHaveLength(0);
   await loc("openDispatch").click();
   await expect(loc("dispatchBoard")).toBeVisible();
+  await expect(loc("launchSearch")).toBeDisabled();
+  await expect(loc("searchPeople")).toContainText("Duet");
+  await expect(loc("searchPeople").locator("input")).toHaveCount(1);
+  await loc("searchSize").selectOption("50");
+  await loc("searchPeople").locator("input").check();
+  await loc("launchSearch").click();
+  await expect(loc("searchRuns")).toContainText("2 of 50 issued · 1 saved");
+  expect(calls.at(-1)).toMatchObject({op:"launch",count:50,recipients:[roster[4].id]});
+  const batch=calls.at(-1).batch;
+  await expect(loc("launchSearch")).toBeDisabled();
+  await loc("searchRuns").getByRole("button").click();
+  await expect(loc("searchRuns")).toContainText("Stopped");
+  expect(calls.at(-1)).toEqual({op:"stop_search",batch});
   await loc("dispatchGroup").selectOption("all");
   await expect(loc("dispatchSend")).toContainText("5 researchers");
   await loc("dispatchKind").selectOption("live");

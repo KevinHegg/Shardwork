@@ -160,6 +160,7 @@ test("A five-shard prompt issues only on copy and supports partial returns, dupl
   const { issued, submitted, claims, errors } = await mock(page);
   await page.setViewportSize({ width: 375, height: 810 });
   await page.goto(base);
+  if (!(await page.locator("#taskOptions").evaluate(e => e.open))) await page.click("#taskOptions summary");
   await page.getByRole("button", { name: "5", exact: true }).click();
   expect(issued).toHaveLength(0);
   await page.click("#copyVisit");
@@ -280,6 +281,7 @@ test("A full 50-result paste saves each ticket once and can be reclaimed after r
 }) => {
   const { issued, submitted, errors } = await mock(page);
   await page.goto(base);
+  if (!(await page.locator("#taskOptions").evaluate(e => e.open))) await page.click("#taskOptions summary");
   await page.getByRole("button", { name: "5", exact: true }).click();
   for (let n = 1; n <= 10; n++) {
     if (n > 1) await page.click("#another");
@@ -416,7 +418,9 @@ test("Shared session times out without input even if a history is open", async (
   await page.fill("#creditCode", "12345678");
   await page.click("#redeemCredit");
   await expect(page.locator("#creditIdentity")).toContainText("enabled");
+  await page.fill("#reply", "Unfinished reply");
   await page.clock.fastForward(31 * 60 * 1000);
+  await expect(page.locator("#reply")).toHaveValue("Unfinished reply");
   await expect(page.locator("#creditIdentity")).toContainText("anonymously");
   await expect(page.locator("#creditHistory")).toBeHidden();
 });
@@ -481,11 +485,13 @@ test("Mobile limits reflect available images, with separate private notes and at
   );
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(base + "#participate");
+  if (!(await page.locator("#taskOptions").evaluate(e => e.open))) await page.click("#taskOptions summary");
   await page.click("#plates");
   await expect(page.locator("#stock")).toContainText("2 shards");
   await expect(
     page.getByRole("button", { name: "5", exact: true }),
   ).toBeDisabled();
+  if (!(await page.locator("#taskOptions").evaluate(e => e.open))) await page.click("#taskOptions summary");
   await page.getByRole("button", { name: "2", exact: true }).click();
   expect(issued.length).toBe(0);
   await expect(page.locator("#copyVisit")).toHaveText("Copy 2 shards");
@@ -573,6 +579,7 @@ test("A three-panel discovery strip has a verifiable manifest and a single worki
     });
   });
   await page.goto(base + "#participate");
+  if (!(await page.locator("#taskOptions").evaluate(e => e.open))) await page.click("#taskOptions summary");
   await page.click("#plates");
   await page.click("#copyVisit");
   await expect(page.locator("#copyVisit")).toContainText("P101");
@@ -593,17 +600,18 @@ test("One mobile selection copies exactly one prompt of the chosen size and rese
   );
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(base + "#participate");
+  if (!(await page.locator("#taskOptions").evaluate(e => e.open))) await page.click("#taskOptions summary");
   await page.click("#plates");
   await expect(page.locator("#copyVisit")).toBeDisabled();
   await page.click("#surprise");
-  await expect(page.locator("#copyVisit")).toHaveText("Copy 1 shard");
+  await expect(page.locator("#copyVisit")).toHaveText("Copy task for my AI");
   for (let n = 1; n <= 5; n++) {
     await page
       .locator("#sizePicker button")
       .nth(n - 1)
       .click();
     await expect(page.locator("#copyVisit")).toHaveText(
-      "Copy " + n + (n === 1 ? " shard" : " shards"),
+      n === 1 ? "Copy task for my AI" : "Copy " + n + " shards",
     );
     if (n === 5)
       await page
@@ -619,7 +627,7 @@ test("One mobile selection copies exactly one prompt of the chosen size and rese
   }
   expect(issued).toHaveLength(15);
   await page.reload();
-  await expect(page.locator("#copyVisit")).toHaveText("Copy 1 shard");
+  await expect(page.locator("#copyVisit")).toHaveText("Copy task for my AI");
   await expect(page.locator("#prompt")).toHaveValue("");
   expect(issued).toHaveLength(15);
   expect(errors).toEqual([]);
@@ -647,7 +655,7 @@ test("A cached visit-goal page upgrades in place, even with the stock request pe
       )
       .replace("Participating anonymously?", "Participating anonymously")
       .replace("Enable attribution for your research", "Enable research credit")
-      .replace("Copy 1 shard", "Copy a real prompt");
+      .replace("Copy task for my AI", "Copy a real prompt");
     await route.fulfill({ contentType: "text/html", body: legacy });
   });
   let release;
@@ -804,6 +812,7 @@ test("Excluded private notes and unchecked notes never travel in the batch", asy
 }) => {
   const { issued, submitted } = await mock(page);
   await page.goto(base);
+  if (!(await page.locator("#taskOptions").evaluate(e => e.open))) await page.click("#taskOptions summary");
   await page.getByRole("button", { name: "2", exact: true }).click();
   await page.click("#copyVisit");
   await expect(page.locator("#copyStatus")).toContainText("Copied 2");
@@ -819,10 +828,41 @@ test("Excluded private notes and unchecked notes never travel in the batch", asy
       .join("\n\n"),
   );
   await expect(page.locator("#reviewNotes small")).toContainText(
-    "left them out",
+    "We left out a note",
   );
+  await page.getByRole("button", {name:"Review note", exact:true}).click();
+  await expect(page.locator("#noteFields pre")).toContainText("private@example.com");
+  await expect(page.locator("#noteFields textarea").first()).toHaveValue("");
   await page.getByLabel("Include research notes").uncheck();
   await page.click("#saveVisit");
   await expect(page.locator("#summary")).toContainText("2 new");
   expect(submitted.map((x) => x.note)).toEqual([undefined, undefined]);
+});
+
+test("An anonymous reply survives idle, tab return and restored navigation", async ({page}) => {
+  await mock(page);
+  await page.clock.install();
+  await page.setViewportSize({width:390,height:664});
+  await page.goto(base);
+  const button = page.locator("#copyVisit");
+  await expect(button).toHaveText("Copy task for my AI");
+  const box = await button.boundingBox();
+  expect(box.y+box.height).toBeLessThan(664);
+  await page.screenshot({path:"/tmp/launch390.png"});
+  await button.click();
+  await expect(page.locator("#copyStatus")).toContainText("Copied");
+  await page.fill("#reply","test missing id");
+  await page.clock.fastForward(31*60000);
+  await page.evaluate(()=>{
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));
+  });
+  await expect(page.locator("#reply")).toHaveValue("test missing id");
+  await expect(page.locator("#creditDetail")).toBeEmpty();
+  await expect(page.locator("#foundReply")).toHaveAttribute("data-state","error");
+  await page.click("#fixReply");
+  const fix = await page.evaluate(()=>navigator.clipboard.readText());
+  expect(fix).toContain("Include the SHARD_ID line");
+  expect(fix).toContain("PERIOD_DAYS");
+  expect(fix).not.toContain("test missing id");
 });

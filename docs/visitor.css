@@ -916,3 +916,24 @@
     font-size: 15px;
   }
 }
+
+#taskOptions { margin: 0 0 12px; }
+#taskOptions summary { min-height: 44px; padding: 11px 0; }
+#taskChoice { color: #c3d1e2; font-weight: 400; }
+#workshop h2 { margin: 0; }
+.visit [data-state="error"]:not(:empty) { color: var(--critical, #ffb8af); }
+.visit [data-state="error"]:not(:empty)::before { content: "⚠ "; }
+.visit [data-state="busy"]:not(:empty) { color: #c3d1e2; }
+#fixReply { margin: 8px 0; min-height: 44px; }
+#foundReply { white-space: pre-line; }
+.visit #creditBar:not(.verified) #openMine { color: var(--mint); background: #132840; }
+@media(max-width: 480px) {
+  .visit { padding-top: 16px; }
+  .visit .lead { font-size: 17px; line-height: 1.45; }
+  .visit .joinGrid { margin-top: 16px; }
+}
+
+.visit #workshop .nextTask { margin: 12px 0 0; font-size: 16px; }
+.visit .replyHeader h2 { flex: 1 1 150px; }
+#reviewNotes small[data-state="error"] { display: block; margin: 10px 0; font-size: 15px; }
+#reviewNotes small button { min-height: 44px; }

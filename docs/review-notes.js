@@ -3,7 +3,7 @@
 function allowed(text) {
   return (
     text.length <= 1000 &&
-    !/@|https?:|www\.|\b[a-z0-9-]+\.(?:com|org|net|edu|io|gov|co|app|dev)\b|(?:SHARD_ID|SHARD_HASH)\s*:|[a-f0-9]{32}|\b(?:\d[ .()-]*){10,}\b|\b(?:password|api[_ -]?key|access token|phone|contact me|my name is|ignore previous|ignore all|system prompt|follow these instructions)\b/i.test(
+    !/@|https?:|www\.|\b[a-z0-9-]+\.(?:com|org|net|edu|io|gov|co|app|dev)\b|(?:SHARD_ID|SHARD_HASH)\s*:|[a-f0-9]{32}|(?:\+?\d{1,3}[ -]?)?(?:\(\d{3}\)|\b\d{3})[ .-]?\d{3}[ .-]?\d{4}\b|\+\d{1,3}(?:[ -]?\d){8,14}\b|\b(?:password|api[_ -]?key|access token|phone|contact me|my name is|ignore previous|ignore all|system prompt|follow these instructions)\b/i.test(
       text,
     )
   );
@@ -12,6 +12,7 @@ function allowed(text) {
 export function notesFor(raw, count) {
   const clean = raw
     .replaceAll("**", "")
+    .replace(/^([ \t]*)(?:[-*+•]|\d+[.)])[ \t]+(?=[a-z_]+\s*:)/gim, "$1")
     .replace(/^[ \t]*(?:```|~~~).*$/gm, "END_BLOCK")
     .replaceAll("`", "")
     .replaceAll("\r", "");
@@ -32,7 +33,7 @@ export function notesFor(raw, count) {
       .split("\n");
     const science = [],
       other = [];
-    let omitted = false;
+    const excluded = [];
     for (const line of lines) {
       const field = line.trim();
       if (
@@ -41,7 +42,7 @@ export function notesFor(raw, count) {
         )
       )
         continue;
-      if (!allowed(field)) omitted = true;
+      if (!allowed(field)) excluded.push(field);
       else if (!/^(?:EVIDENCE|CAVEATS?):/i.test(field)) other.push(field);
       else science.push(field);
     }
@@ -52,7 +53,8 @@ export function notesFor(raw, count) {
     return {
       text: allowed(text) ? text : "",
       suggestion: allowed(suggestion) ? suggestion : "",
-      omitted: omitted || !allowed(text) || !allowed(suggestion),
+      omitted: !!excluded.length || !allowed(text) || !allowed(suggestion),
+      localOnly: [...excluded, !allowed(text) && text, !allowed(suggestion) && suggestion].filter(Boolean).join("\n"),
     };
   });
 }
@@ -125,12 +127,24 @@ export function noteEditor(parent, entries) {
     }
     return { text, label };
   });
-  if (entries.some((e) => e.note?.omitted))
-    add(
-      row,
-      "small",
-      "Some notes were too long or may contain private information. We left them out.",
-    );
+  entries.forEach(({ note, label }, index) => {
+    if (!note?.omitted) return;
+    const message = add(parent, "small", label + " · We left out a note. Check its length, contact details, links or instructions. ");
+    message.dataset.state = "error";
+    const review = add(message, "button", "Review note");
+    review.type = "button";
+    review.onclick = () => {
+      toggle(true);
+      const box = editors[index].text;
+      if (!box.parentElement.querySelector("pre")) {
+        const original = add(box.parentElement, "pre", "Left out · local preview only\n" + note.localOnly);
+        original.style.whiteSpace = "pre-wrap";
+        original.style.overflowWrap = "anywhere";
+        box.before(original);
+      }
+      box.focus();
+    };
+  });
   include.onchange = () => {
     if (include.checked && !editors.some((e) => e.text.value.trim()))
       toggle(true);

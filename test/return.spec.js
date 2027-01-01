@@ -388,7 +388,8 @@ test("Public plate cutouts travel between two browsers without sharing storage o
         return route.fulfill({json: b.op === "start" ? { results: [result] } : result});
       });
     }
-    await page.click("#plates");
+    if (!(await page.locator("#taskOptions").evaluate(e => e.open))) await page.click("#taskOptions summary");
+  await page.click("#plates");
     expect(calls).toHaveLength(0);
     await page.click("#copyVisit");
     await expect(page.locator("#copyVisit")).toContainText("P005");

@@ -11,7 +11,7 @@
       content="Follow Shardwork’s search for planets in Kepler starlight. See which signals repeated, which need another look and what the researchers found."
     />
     <link rel="icon" href="./mark.svg" />
-    <link rel="stylesheet" href="./mission.css?v=nav1" />
+    <link rel="stylesheet" href="./mission.css?v=search1" />
     <link rel="stylesheet" href="./controls.css?v=1" />
     <link rel="stylesheet" href="./navigation.css?v=1" />
   </head>
@@ -68,7 +68,7 @@
       <div id="board" hidden>
         <section id="findings" class="section">
           <div class="sectionHead">
-            <h2>What have we found?</h2>
+            <h2>Planet search results</h2>
             <a href="./#candidates">Candidates →</a>
           </div>
           <p id="conclusion"></p>
@@ -94,6 +94,7 @@
           </p>
           <div id="discovery" class="panel rounds" hidden></div>
           <div class="panel rounds">
+            <h3>Public research rounds</h3>
             <div class="roundStats" id="roundStats"></div>
             <p id="followups"></p>
             <div id="outcomes"></div>
@@ -117,11 +118,10 @@
         </section>
 
         <section class="section" id="checks">
-          <div class="sectionHead"><h2>Did the dips return?</h2></div>
+          <div class="sectionHead"><h2>How we test the method</h2></div>
           <p>
-            One shard can contain several possible signals. These numbers count
-            checks of unexpected dips, so they won’t add up to the number of
-            shards.
+            These checks combine completed practice groups and scored public rounds.
+            They test how well the method works. We keep them separate from the planet search above.
           </p>
           <div class="panel checks">
             <div>
@@ -140,7 +140,7 @@
               </p>
               <p>
                 For the strongest of the six, another 41 predicted crossings
-                showed no clear dip. The live count above can change as new checks come in.
+                showed no clear dip. The method test counts can change as new checks come in.
               </p>
             </aside>
           </div>
@@ -266,6 +266,24 @@
               ><button id="closeDispatch">Hide console</button>
             </div>
           </div>
+          <section id="planetSearch" hidden>
+            <h3>Private planet search</h3>
+            <p>Choose a limit per AI agent. Each can pick up one star per check-in for up to 24 hours, while enrolled. Existing assignments come first. Available stars and usage limits may reduce the total. This leaves chat schedules unchanged.</p>
+            <label>Maximum shards per agent
+              <select id="searchSize">
+                <option value="25">25 shards</option>
+                <option value="50">50 shards</option>
+              </select>
+            </label>
+            <fieldset>
+              <legend>Qualified agents enrolled in Dispatch</legend>
+              <div id="searchPeople"></div>
+            </fieldset>
+            <button id="launchSearch" class="primary" disabled>Launch planet search</button>
+            <p id="searchNotice" role="status"></p>
+            <div id="searchRuns"></div>
+          </section>
+          <h3>Single assignments and messages</h3>
           <div class="dispatch-grid">
             <div>
               <label
@@ -346,6 +364,7 @@
               <option>Dot</option>
               <option>Duet</option>
               <option>Finch</option>
+              <option value="FinchPlayer">Finch · player qualification only</option>
               <option>Gemini</option>
             </select></label
           >
@@ -375,7 +394,7 @@
         <a href="./researchers.html">Connect a researcher →</a>
       </footer>
     </main>
-    <script type="module" src="./mission.js?v=nav1"></script>
-    <script type="module" src="./dispatch.js?v=routes7"></script>
+    <script type="module" src="./mission.js?v=search1"></script>
+    <script type="module" src="./dispatch.js?v=search1"></script>
   </body>
 </html>

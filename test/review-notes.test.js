@@ -40,3 +40,19 @@ test("Long notes and identifiers are skipped without changing batch positions", 
   );
   assert.deepEqual(notesFor("SHARD_ID: a\nEVIDENCE: comparison", 2), []);
 });
+
+import { identifyReply } from "../docs/return-reply.js";
+test("Decimal observations survive, contacts stay out", () => {
+  for(const value of ["Mid-dip days 1.25 10.45 19.65 28.85.", "Period 9.20345 - 9.21345 days."])
+    assert.equal(notesFor("SHARD_ID: a\nEVIDENCE: "+value,1)[0].text,"EVIDENCE: "+value);
+  for(const value of ["(540) 555-0123","540.555.0123","5405550123","+1 540 555 0123","+44 20 7946 0958"])
+    assert.equal(notesFor("SHARD_ID: a\nEVIDENCE: "+value,1)[0].omitted,true);
+});
+test("Community formatting is unambiguous, exact and unit specific", () => {
+  const raw = ["SHARD_ID: "+crypto.randomUUID(),"SHARD_HASH: "+"a".repeat(64),"VERDICT: transit","PERIOD_DAYS: 9.2 days","EPOCH_DAY: .3 d","DURATION_HOURS: 2 hours","DEPTH_PPM: 1,200 ppm","EVENTS: 3","VERDICT: transit"].map(x=>"- "+x).join("\n");
+  assert.match(identifyReply(raw).report,/PERIOD_DAYS: 9.2\nEPOCH_DAY: 0.3\nDURATION_HOURS: 2\nDEPTH_PPM: 1200\nEVENTS: 3$/);
+  assert.match(identifyReply(raw.replaceAll("transit","NO TRANSIT")).report,/VERDICT: no-transit/);
+  for (const change of ["~900","1,20","100-200","500 days","200 ± 2"])
+    assert.throws(()=>identifyReply(raw.replace("1,200 ppm",change)));
+  assert.throws(()=>identifyReply(raw+"\nVERDICT: uncertain"),/Conflicting/);
+});

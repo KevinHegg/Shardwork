@@ -62,6 +62,7 @@ test("Mission Control renders published totals, mobile, refresh, offline and rec
   await expect(page.locator("#discovery")).toContainText(
     "6 of 124 stars reviewed",
   );
+  await expect(page.locator("#tile-strong strong")).toHaveText("—");
   await expect(page.locator("#cases")).toHaveText("50");
   await expect(page.locator("#percent")).toHaveText("5.0%");
   await expect(page.locator("#comparison")).toContainText("20 / 25");
@@ -114,6 +115,7 @@ test("Readers can distinguish a repeat, a follow-up, a known signal and an appro
       controls: 11,
       simulated: 14,
     },
+    search_checks: {review: 1, pending: 6, failed: 9, inconclusive: 4},
     drafts: 1,
     registry: 1,
     activity: {
@@ -180,18 +182,14 @@ test("Readers can distinguish a repeat, a follow-up, a known signal and an appro
   await page.goto("http://127.0.0.1:4173/mission.html");
   await expect(page.locator("#reports")).toContainText("Example report");
   await expect(page.locator("#reports strong")).toHaveCount(0);
-  await expect(page.locator("#tile-strong strong")).toHaveText("2");
-  await expect(page.locator("#tile-again strong")).toHaveText("3");
-  await expect(page.locator("#tile-published strong")).toHaveText("1");
-  await expect(page.locator("#tile-known strong")).toHaveText("11");
-  await page.locator("#tile-known").click();
-  await expect(page.locator("#explainer")).toContainText(
-    "don’t count as new planets",
-  );
+  await expect(page.locator("#tile-strong strong")).toHaveText("1");
+  await expect(page.locator("#tile-again strong")).toHaveText("6");
+  await expect(page.locator("#tile-failed strong")).toHaveText("9");
+  await expect(page.locator("#tile-unclear strong")).toHaveText("4");
+  await expect(page.locator("#control")).toContainText("missed 11 known signals");
+  await expect(page.locator("#signals")).toContainText("Repeated at the predicted time2");
   await page.locator("#tile-again").click();
-  await expect(page.locator("#explainer")).toContainText(
-    "1 live follow-up shard",
-  );
+  await expect(page.locator("#explainer")).toContainText("later telescope data");
   await expect(page.locator("#outcomes")).toContainText("One opinion only");
   await expect(page.locator("#outcomes")).toContainText("Follow-up queued");
   await expect(page.locator("#outcomes")).toContainText("Two stars");
@@ -344,7 +342,7 @@ test("Mission sections stay below main navigation, including on first load", asy
     "31 stars reviewed",
   );
   await expect(page.locator("#reviewProgress")).toContainText(
-    "1 separate follow-up",
+    "Follow-up counts for this search are unavailable",
   );
   const check = async (id) => {
     await expect(menu.locator("[aria-current]")).toHaveAttribute(
