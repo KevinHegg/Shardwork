@@ -47,7 +47,7 @@ for (const page of readdirSync(dir).filter((n) => n.endsWith(".html"))) {
     '">' +
     links.join("") +
     "</nav>" +
-    (owner ? '<a class="newsLink" href="./#news">News</a>' : "") +
+    (owner ? '<a class="mainSiteLink" href="./#participate">Main site</a>' : "") +
     "\n      </div>\n    </header>";
   const ownerLinks = owner
     ? ""
@@ -67,6 +67,6 @@ for (const page of readdirSync(dir).filter((n) => n.endsWith(".html"))) {
       .replace(/<main(?! id="main")/, '<main id="main" tabindex="-1"')
       .replace(/    <div class="ownerTools"[\s\S]*?<\/div>\n/, "")
       .replace("    </main>", ownerLinks + "    </main>")
-      .replace(/navigation\.css\?v=\w+/, "navigation.css?v=welcome1"),
+      .replace(/navigation\.css\?v=\w+/, owner ? "navigation.css?v=owner2" : "navigation.css?v=welcome1"),
   );
 }

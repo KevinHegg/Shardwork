@@ -269,7 +269,8 @@ test("Public and research pages keep the same main menu at phone and desktop wid
     if (!owner) expect(await menu.locator("a").evaluateAll(links=>links.map(a=>new URL(a.href).pathname + a.hash)))
       .toEqual(["/#participate","/mission.html","/#candidates","/#news","/about.html"]);
     if (owner) {
-      await expect(page.locator(".siteHeader .newsLink")).toHaveAttribute("href", "./#news");
+      await expect(page.getByRole("link", {name: "Main site", exact: true})).toHaveAttribute("href", "./#participate");
+      await expect(page.locator(".siteHeader").getByText("News", {exact:true})).toHaveCount(0);
     } else {
       const tools = page.getByRole("group", { name: "Owner tools" });
       await expect(tools.locator("a")).toHaveText(["Dashboard", "Dispatch", "My researchers"]);
