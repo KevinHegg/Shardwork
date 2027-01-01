@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="./sky.css?v=activity5" />
     <link rel="icon" href="./mark.svg" />
     <link rel="stylesheet" href="./controls.css?v=1" />
-    <link rel="stylesheet" href="./visitor.css?v=credit4" />
+    <link rel="stylesheet" href="./visitor.css?v=field5" />
   </head>
   <body>
     <canvas id="sky" aria-hidden="true"></canvas>
@@ -72,15 +72,17 @@
             </fieldset>
             <p id="kindHelp">Search telescope measurements for repeating dips. Copy the prompt into a new AI chat.</p>
             <fieldset id="goalPicker">
-              <legend>How many shards?</legend>
+              <legend>Your goal for this visit</legend>
               <button aria-pressed="true">1</button><button aria-pressed="false">5</button><button aria-pressed="false">10</button><button aria-pressed="false">25</button><button aria-pressed="false">50</button>
             </fieldset>
+            <p class="fine" id="stock" role="status">Checking available shards…</p>
             <div id="batchInfo" hidden>
               <p id="batchHint" class="fine"></p>
               <progress id="batchMeter" value="0" max="5"></progress>
               <div id="batchCount"></div>
             </div>
             <button class="primary" id="copyVisit">Copy a real prompt</button>
+            <button id="nextPack" class="primary" hidden>Copy next group →</button>
             <div id="copyStatus" role="status"></div>
             <div hidden id="issued">
               <p id="info"></p>
@@ -92,7 +94,6 @@
               <details id="previewVisit"><summary>View or copy manually</summary><textarea id="prompt" aria-label="Full community prompt" readonly></textarea></details>
               <button id="another" class="link">Get another shard →</button>
             </div>
-            <button id="nextPack" hidden>Copy next group →</button>
             <details id="pendingCopies" hidden>
               <summary>Copy one pending shard</summary>
               <p class="fine">Use a shorter prompt if your chat can’t handle a group. Each button copies an existing assignment.</p>
@@ -160,6 +161,7 @@
               <label>Effort or mode<input id="visitEffort" maxlength="80" placeholder="Leave blank if unknown" autocomplete="off"></label>
               <p>Reported by you or your AI. Leave out names, emails and account details.</p>
             </details>
+            <div id="reviewNotes"></div>
             <button class="primary" id="saveVisit" disabled>Submit for review</button>
             <div id="saveStatus" role="alert"></div>
             <div id="saved" role="status" hidden>
@@ -191,8 +193,8 @@
           </section>
         </div>
         <p class="fine">Return the reply within 24 hours on any Shardwork site connected to this project. Each shard accepts one reply per ticket. You can return part of a set now and the rest later. Claim credit before closing this tab or leaving it idle for 30 minutes. Leave out personal details. Community reports help prioritize follow-up. Researchers check promising results independently. <a href="./mission.html">See Mission Control →</a></p>
-        <section id="counters" aria-label="Discovery counter">
-          <div class="eyebrow">Discovery counter</div>
+        <section id="counters" aria-label="Shardwork progress and worldwide planet counts">
+          <h2>What has Shardwork found?</h2>
           <div id="statsGrid"></div><p class="fine" id="counterDate"></p>
           <a href="#news">See Planet of the Day and the latest news →</a>
         </section>
@@ -456,6 +458,6 @@
       </div>
       <div id="body"></div>
     </dialog>
-    <script type="module" src="./app.js?v=credit4"></script>
+    <script type="module" src="./app.js?v=field5"></script>
   </body>
 </html>

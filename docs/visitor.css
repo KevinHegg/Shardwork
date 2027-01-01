@@ -508,7 +508,7 @@
 #batchOutcomes summary {
   padding: 11px 0;
 }
-#statsGrid {
+.statGroup {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 12px;
@@ -690,7 +690,7 @@
   #newsMore {
     grid-template-columns: 1fr;
   }
-  #statsGrid {
+  .statGroup {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   #statsGrid a {
@@ -822,5 +822,90 @@
     flex: auto;
     padding: 8px 6px;
     font-size: 13px;
+  }
+}
+#statsGrid h3 {
+  margin: 24px 0 6px;
+  padding-top: 20px;
+  border-top: 1px solid #3a5066;
+  font-size: 18px;
+  color: #e1ebf8;
+}
+#statsGrid h3 + p {
+  margin: 0 0 12px;
+}
+#statsGrid .statGroup:last-child strong {
+  color: #c2d3eb;
+}
+#stock {
+  margin: -6px 0 14px;
+}
+#goalPicker button:disabled {
+  opacity: 0.42;
+  background: transparent;
+  color: #b9c6d5;
+}
+#nextPack.primary {
+  background: var(--mint);
+  color: #092525;
+}
+#copyVisit.recopy {
+  background: transparent;
+  color: var(--mint);
+  border: 1px solid #528578;
+}
+#reviewNotes section {
+  margin: 14px 0;
+  border-left: 3px solid #527b80;
+  padding-left: 12px;
+  overflow-wrap: anywhere;
+}
+#reviewNotes p {
+  font-size: 15px;
+  margin: 6px 0;
+}
+#reviewNotes textarea {
+  width: 100%;
+  min-height: 100px;
+  padding: 10px;
+  font: inherit;
+  font-size: 16px;
+  color: #edf5ff;
+  background: #091526;
+  border: 1px solid #486476;
+  border-radius: 8px;
+}
+#reviewNotes summary {
+  padding: 8px 0;
+}
+#reviewNotes label {
+  display: block;
+  font-size: 14px;
+  margin: 6px 0;
+}
+#publicPhotos .triptych {
+  grid-column: 1 / -1;
+}
+#publicPhotos .triptych img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3;
+  object-fit: contain;
+}
+@media (max-width: 600px) {
+  #statsGrid .statGroup {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  #statsGrid .statGroup a {
+    display: grid;
+    grid-template-columns: minmax(68px, auto) 1fr;
+    align-items: center;
+    min-height: 44px;
+    gap: 12px;
+    padding: 5px 10px;
+  }
+  #statsGrid .statGroup span {
+    font-size: 15px;
   }
 }

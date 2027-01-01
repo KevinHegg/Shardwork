@@ -1,3 +1,4 @@
+import { notesFor, reviewBox } from "./review-notes.js?v=1";
 import { digest } from "./core.js";
 import { assetURL } from "./beta.js";
 import { url, publishable } from "./config.js?v=beta1";
@@ -10,6 +11,8 @@ import {
   submitCredited,
 } from "./credit.js?v=credit4";
 const $ = (id) => document.getElementById(id);
+let stock,
+  stockRequest = 0;
 let current,
   resumed,
   revision = 0,
@@ -24,10 +27,14 @@ const fields = {
   effort: "visitEffort",
 };
 const attribution =
-  "Optionally append PROVIDER, MODEL and EFFORT_OR_MODE on separate FIELD: value lines if you know them. Omit unknown details. Never guess or include personal information.";
+  "Optionally append PROVIDER, MODEL and EFFORT_OR_MODE on separate FIELD: value lines if you know them. Omit unknown details. Optionally add EVIDENCE and CAVEATS, one line each in the same block (up to 800 characters combined). Never guess or include personal information.";
+const imageURL = (hash, strip) =>
+  strip
+    ? new URL("./cutouts/" + hash + ".png", location.href).href
+    : assetURL(hash);
 function promptFor(r) {
   if (r.kind === "plates")
-    return `Help recheck public astronomical photographs. Compare the star nearest the center across all ${r.samples} images. Fetch ONLY the listed PNGs. If you cannot inspect them, request the labeled attachments before answering. Do not search for the object. Check each PNG against the SHA-256 in its filename if tools permit. Stop on a mismatch. The manifest is one line per cutout (letter, space, lowercase digest, LF). Identify the same star from surrounding stars. Account for negative plates, saturation, seeing, blends and exposure changes using nearby comparison stars. Report variable only if its relative brightness changes. Use uncertain when ambiguous or the target cannot be verified. Rank all letters brightest first with > and no ties, or use none if unclear. A variable or transient report requires a full ranking. Return six plain lines with one verdict. ${attribution}
+    return `Help recheck public astronomical photographs. Compare the star nearest the center across all ${r.samples} images. ${r.strip ? "One Kepler PNG contains three panels A, B, C from left to right, each 172 by 172 pixels. Each original pixel is displayed 4 by 4. Brighter is lighter. The same nonlinear stretch was applied after subtracting the local sky. Compare relative changes against at least three nearby stars. Do not infer a period from three dates. The manifest uses ABC as the single label." : ""} Fetch ONLY the listed PNGs. If you cannot inspect them, request the labeled attachments before answering. Do not search for the object. Check each PNG against the SHA-256 in its filename if tools permit. Stop on a mismatch. The manifest is one line per cutout (letter, space, lowercase digest, LF). Identify the same star from surrounding stars. Account for negative plates, saturation, seeing, blends and exposure changes using nearby comparison stars. Report variable only if its relative brightness changes. Use uncertain when ambiguous or the target cannot be verified. Rank all letters brightest first with > and no ties, or use none if unclear. A variable or transient report requires a full ranking. Return six plain lines with one verdict. ${attribution}
 SHARD_ID: ${r.id}
 SHARD_HASH: ${r.hash}
 VERDICT: variable / transient-outburst / no-change / artifact / uncertain
@@ -35,7 +42,7 @@ TARGET_VERIFIED: yes / no
 RANKING_BRIGHT_TO_FAINT: all letters separated by > or none
 CONFIDENCE: integer from 0 to 100
 
-${r.photos.map(([letter, hash]) => letter + " " + assetURL(hash)).join("\n")}`;
+${r.photos.map(([letter, hash]) => letter + " " + imageURL(hash, r.strip)).join("\n")}`;
 
   return `Please help with Shardwork community research. These are real, anonymized telescope measurements, averaged in time bins. Search for periodic dips with periods up to 25 days. Use numerical tools if available. Do not look up the target, assume a planet, fill gaps or invent measurements. Check coverage, similar depths, odd/even events, secondary eclipses, alternative periods and stellar variability. Transit means a possible pattern with at least three measured dips. Use no-transit only after a meaningful search. If unable to analyze reliably, use uncertain.
 Return the eight required lines below. ${attribution} Copy the first two identifiers unchanged. Choose a single verdict. For transit give plain positive decimal numbers without units, EPOCH_DAY is the first observed mid-dip in relative days (zero allowed), EVENTS is a count. For any other verdict put none for all five measurements.
@@ -75,9 +82,25 @@ async function request(
   mode = kind,
   fingerprint,
   model_info,
+  note,
 ) {
   const session = identity(true);
   if (op === "submit") {
+    if (note) {
+      const { results } = await pack("submit", [
+        {
+          id: previous,
+          hash: fingerprint,
+          report: raw,
+          kind: mode,
+          modelInfo: model_info,
+          note,
+        },
+      ]);
+      const item = results[0];
+      if (!item || item.error) throw Error(itemError(item));
+      return item;
+    }
     const results = await submitCredited(session, [
       {
         id: previous,
@@ -139,6 +162,20 @@ async function request(
 }
 async function verifyTicket(r, mode) {
   if (mode === "plates") {
+    if (/^P1[0-9]{2}$/.test(r.number)) {
+      const sha = (await (await fetch("./cutouts/index.json")).json())[
+        r.number
+      ];
+      if (
+        !/^[a-f0-9]{64}$/.test(sha) ||
+        r.samples !== 3 ||
+        (await digest("ABC " + sha + "\n")) !== r.hash
+      )
+        throw Error("Check the image fingerprint.");
+      r.strip = true;
+      r.photos = [["ABC", sha]];
+      return;
+    }
     const manifest = (await (await fetch("./beta.json")).json()).find(
       (x) => x.format === "plates" && x.hash === r.hash,
     );
@@ -168,12 +205,13 @@ function photos(r) {
   $("plateStrip").hidden = !r.photos;
   $("trace").toggleAttribute("hidden", !!r.photos || !!plan);
   if (!r.photos) return;
-  for (const [letter, h] of r.photos) {
+  for (const [letter, h, strip = r.strip] of r.photos) {
     const slot = document.createElement("div");
+    if (strip) slot.className = "triptych";
     slot.textContent = letter + " · Loading…";
     container.append(slot);
     (async () => {
-      const res = await fetch(assetURL(h), {
+      const res = await fetch(imageURL(h, strip), {
         credentials: "omit",
         referrerPolicy: "no-referrer",
         signal: AbortSignal.timeout(25000),
@@ -209,7 +247,9 @@ try {
   const p = JSON.parse(visitStore().getItem(packKey));
   if (
     p?.until > Date.now() &&
-    [1, 5, 10, 25, 50].includes(p.goal) &&
+    Number.isInteger(p.goal) &&
+    p.goal > 0 &&
+    p.goal <= 50 &&
     ["mix", "curve", "plates"].includes(p.kind) &&
     Array.isArray(p.open)
   )
@@ -238,6 +278,7 @@ function setGoal(goal, mode) {
   storeSet();
   setKind(mode);
   drawPlan();
+  stockButtons();
   if (!plan) resume();
 }
 function groupPrompt(tickets) {
@@ -262,6 +303,7 @@ function drawPlan() {
   $("nextPack").hidden = true;
   $("another").hidden = !!plan;
   $("copyVisit").hidden = false;
+  $("copyVisit").classList.remove("recopy");
   if (!plan) return;
   const active = plan.open.filter((x) => Date.parse(x.expires) > Date.now());
   const pending = active.filter((x) => plan.group.includes(x.id));
@@ -287,7 +329,7 @@ function drawPlan() {
     };
     $("pendingButtons").append(single);
   }
-  const left = goal - plan.issued;
+  const left = Math.max(0, Math.min(goal - plan.issued, stock?.[kind] ?? 50));
   const size = Math.min(5, left);
   $("batchMeter").max = goal;
   $("batchMeter").value = plan.saved.length;
@@ -299,10 +341,9 @@ function drawPlan() {
     active.length +
     " awaiting replies";
   $("batchHint").textContent =
-    (kind === "plates" ? "Image sets are limited. " : "") +
-    (goal > 1
-      ? "Copy up to five at a time. Return any completed replies together. Each group expires in 24 hours."
-      : "We’ll choose an available observation for you.");
+    goal > 1
+      ? "Copy up to five per chat. Each group is valid for 24 hours. Paste replies together or separately."
+      : "We’ll choose an available observation for you.";
   $("issued").hidden = !chunk.length;
   $("info").textContent = chunk.map(shardLabel).join(" · ");
   $("prompt").value = chunk.length ? groupPrompt(chunk) : "";
@@ -314,7 +355,11 @@ function drawPlan() {
     imageSets.length
       ? {
           photos: imageSets.flatMap((t) =>
-            t.photos.map(([label, h]) => [shardLabel(t) + " · " + label, h]),
+            t.photos.map(([label, h]) => [
+              shardLabel(t) + " · " + label,
+              h,
+              t.strip,
+            ]),
           ),
         }
       : {},
@@ -325,7 +370,11 @@ function drawPlan() {
     ? "Copy again · " + chunk.length + " pending"
     : "Copy " + size + (size === 1 ? " prompt" : " shards");
   $("nextPack").hidden = !chunk.length || !left;
+  $("copyVisit").classList.toggle("recopy", !!chunk.length && !!left);
   $("nextPack").textContent = "Copy next " + size + " →";
+  if (!left && active.length)
+    $("batchHint").textContent =
+      "Return the pending replies below. Copy again gives you the same observations.";
   if (!left && !active.length)
     $("batchHint").textContent =
       plan.saved.length === goal
@@ -359,7 +408,7 @@ async function preparePack(next) {
     const recent = pending.filter((x) => plan.group.includes(x.id));
     return recent.length ? recent : pending.slice(0, 5);
   }
-  const n = Math.min(5, plan.goal - plan.issued);
+  const n = Math.min(5, plan.goal - plan.issued, stock?.[kind] ?? 50);
   if (!n) throw Error("All requested prompts have been issued.");
   plan.token ??= crypto.randomUUID();
   storeSet();
@@ -375,6 +424,7 @@ async function preparePack(next) {
     ready.push(t);
   }
   plan.token = null;
+  spend(ready);
   plan.group = ready.map((x) => x.id);
   plan.issued += ready.length;
   plan.open.push(...ready);
@@ -467,6 +517,7 @@ function itemError(r) {
       invalid: "Check the answer fields",
       limit: "Request limit reached",
       model: "Check model information",
+      note: "Check research notes",
     }[r?.error || r?.status] || "Couldn’t verify this reply"
   );
 }
@@ -479,7 +530,9 @@ function detailRow(parent, label, message) {
   entry.append(head, body);
   parent.append(entry);
 }
-async function checkSet(blocks, parse) {
+async function checkSet(blocks, parse, raw) {
+  const notes = notesFor(raw, blocks.length);
+  const inputs = new Map();
   const v = revision;
   const status = $("foundReply"),
     btn = $("saveVisit");
@@ -539,7 +592,7 @@ async function checkSet(blocks, parse) {
             throw Error("Check the original prompt.");
           const description = explain(r, x.report);
           ready.push(x);
-          outcomes.push({ r, ...description });
+          outcomes.push({ r, x, ...description });
         } catch (e) {
           problems.push(x.id.slice(0, 8) + " · " + e.message);
         }
@@ -555,12 +608,13 @@ async function checkSet(blocks, parse) {
     saved.length + " already saved",
     ...problems,
   ].join("\n");
-  for (const x of outcomes)
-    detailRow(
-      status,
-      shardLabel(x.r) + " · " + x.title,
-      x.details.flat().join(" "),
+  for (const o of outcomes) {
+    const index = blocks.findIndex((b) =>
+      b.trim().split("\n")[0].includes(o.x.id),
     );
+    const title = shardLabel(o.r);
+    inputs.set(o.x, reviewBox($("reviewNotes"), title, notes[index], o));
+  }
   if (saved.length) track(saved);
   const showSaved = (newCount) => {
     if (!saved.length) return;
@@ -606,6 +660,16 @@ async function checkSet(blocks, parse) {
   btn.disabled = false;
   btn.onclick = async () => {
     if (saving || v !== revision || packing) return;
+    try {
+      for (const x of ready) {
+        delete x.note;
+        const note = inputs.get(x)();
+        if (note) x.note = note;
+      }
+    } catch (e) {
+      $("saveStatus").textContent = e.message;
+      return;
+    }
     saving =
       btn.disabled =
       $("reply").readOnly =
@@ -633,7 +697,10 @@ async function checkSet(blocks, parse) {
       track(saved);
       showSaved(count);
       status.textContent = problems.join("\n");
-      if (!problems.length) $("reply").value = "";
+      if (!problems.length) {
+        $("reply").value = "";
+        $("reviewNotes").replaceChildren();
+      }
       btn.hidden = true;
       saving = $("reply").readOnly = $("clearReply").disabled = false;
       issuing(false);
@@ -655,7 +722,7 @@ function setKind(mode) {
       ? "We’ll pick from both types as available. Your AI may need to open photo links."
       : mode === "curve"
         ? "Search telescope measurements for repeating dips. Copy the prompt into a new AI chat."
-        : "Compare historic sky cutouts for changes in a star’s brightness. Your AI can open the image links or use the files below.";
+        : "Compare photos for changes in a star’s brightness. A strip shows A, B and C from left to right. Your AI can open the image links or use the files below.";
   $("retryVisit").hidden = true;
   $("copyStatus").textContent = "";
   showTicket({ status: "new" });
@@ -668,11 +735,89 @@ for (const [id, mode] of [
 ])
   $(id).onclick = () => {
     if (kind !== mode) {
-      setGoal(plan?.goal || 1, mode);
+      setGoal(
+        Math.max(1, Math.min(plan?.goal || 1, stock?.[mode] ?? 50)),
+        mode,
+      );
     }
   };
 setKind(plan?.kind || kind);
 drawPlan();
+function stockButtons() {
+  const n = stock?.[kind];
+  $("stock").textContent =
+    n == null
+      ? "Availability checked when you copy. Up to five per chat."
+      : n +
+        " new " +
+        (n === 1 ? "shard" : "shards") +
+        " available to you now. " +
+        (n
+          ? "Up to five per chat."
+          : "Try another type or return pending replies.");
+  const buttons = [...$("goalPicker").querySelectorAll("button")];
+  buttons.forEach((b, i) => {
+    const normal = [1, 5, 10, 25, 50][i];
+    const limit = n == null ? 50 : Math.min(50, n + (plan?.issued || 0));
+    const prev = [0, 1, 5, 10, 25][i];
+    b.textContent = limit > prev && limit < normal ? limit : normal;
+    b.disabled = +b.textContent > limit;
+    b.setAttribute(
+      "aria-pressed",
+      String(+b.textContent === (plan?.goal || 1) && !b.disabled),
+    );
+  });
+  $("another").disabled = n === 0;
+  $("copyVisit").disabled =
+    n === 0 && !(plan?.open.length || current?.status === "open");
+}
+function spend(tickets) {
+  if (stock)
+    for (const t of tickets) {
+      const k = t.kind || "curve";
+      stock[k] = Math.max(0, stock[k] - 1);
+      stock.mix = Math.max(0, stock.mix - 1);
+    }
+  refreshStock();
+}
+async function refreshStock() {
+  const rev = ++stockRequest;
+  try {
+    const res = await fetch(url + "/rest/v1/rpc/sw_visit_stock", {
+      method: "POST",
+      credentials: "omit",
+      headers: { "Content-Type": "application/json", apikey: publishable },
+      body: JSON.stringify({ proof: identity() || null }),
+      signal: AbortSignal.timeout(9000),
+    });
+    if (!res.ok) return;
+    const value = await res.json();
+    if (
+      rev !== stockRequest ||
+      !["curve", "plates", "mix"].every(
+        (k) => Number.isInteger(value?.[k]) && value[k] >= 0,
+      )
+    )
+      return;
+    stock = value;
+    if (
+      plan &&
+      plan.goal > plan.issued + stock[kind] &&
+      plan.issued + stock[kind] > 0
+    ) {
+      plan.goal = plan.issued + stock[kind];
+      storeSet();
+    }
+    if (plan && !packing) drawPlan();
+  } catch {
+  } finally {
+    if (!packing && !saving && !$("surprise").disabled) stockButtons();
+  }
+}
+refreshStock();
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) refreshStock();
+});
 function showTicket(r) {
   $("trace").removeAttribute("hidden");
   current = r;
@@ -695,7 +840,7 @@ function showTicket(r) {
       " · " +
       r.samples +
       (r.photos
-        ? " sky cutouts · Public recheck. Return by "
+        ? " sky images · Return by "
         : " measurements over " + Math.round(r.span) + " days. Return by ") +
       new Date(r.expires).toLocaleString(undefined, {
         dateStyle: "medium",
@@ -717,6 +862,7 @@ function issuing(working) {
     $("copyVisit").disabled =
     $("another").disabled =
       working;
+  if (!working) stockButtons();
 }
 function resume() {
   if (plan || resumed || !identity()) return;
@@ -778,6 +924,7 @@ async function copy(next) {
             )
         : false;
     const ticket = await ready;
+    if (ticket.id !== current?.id && ticket.status === "open") spend([ticket]);
     showTicket(ticket);
     if (ticket.status !== "open") {
       $("copyStatus").textContent =
@@ -817,6 +964,7 @@ $("repeat").onclick = () => {
 };
 function clearReview() {
   revision++;
+  $("reviewNotes").replaceChildren();
   $("batchOutcomes").replaceChildren();
   $("saveVisit").textContent = "Submit for review";
   $("saveVisit").disabled = true;
@@ -1058,6 +1206,7 @@ function receipt(r) {
   if (r.status !== "saved" || !r.receipt)
     throw Error("No saved receipt found.");
   track([r]);
+  $("reviewNotes").replaceChildren();
   if (
     !plan &&
     (current?.id === r.id || (!current?.id && kind === (r.kind || "curve")))
@@ -1119,7 +1268,7 @@ function lookup(id, hash, mode) {
     );
   return lookups.get(token);
 }
-async function checkReply({ id, hash, report, kind: mode, modelInfo }) {
+async function checkReply({ id, hash, report, kind: mode, modelInfo, raw }) {
   const generation = revision;
   $("foundReply").textContent = "Checking the original prompt…";
   try {
@@ -1147,12 +1296,18 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo }) {
       );
     showExplanation(r, explain(r, report));
     setModel(modelInfo);
+    const readNote = reviewBox(
+      $("reviewNotes"),
+      shardLabel(r),
+      notesFor(raw, 1)[0],
+    );
     $("saveVisit").disabled = false;
     $("saveVisit").onclick = async () => {
       if (saving || generation !== revision) return;
-      let info;
+      let info, note;
       try {
         info = modelData();
+        note = readNote();
       } catch (e) {
         $("saveStatus").textContent = e.message;
         return;
@@ -1162,7 +1317,15 @@ async function checkReply({ id, hash, report, kind: mode, modelInfo }) {
       saving = $("reply").readOnly = $("saveVisit").disabled = true;
       $("saveStatus").textContent = "Saving your reply…";
       try {
-        const result = await request("submit", id, report, mode, hash, info);
+        const result = await request(
+          "submit",
+          id,
+          report,
+          mode,
+          hash,
+          info,
+          note,
+        );
         if (result.id !== id || result.status !== "saved")
           throw Error("Check your receipt.");
         receipt(result);

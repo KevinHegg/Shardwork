@@ -175,26 +175,38 @@ function render(local, f, offline) {
   const month = new Date().toISOString().slice(0, 7);
   const current = f.month?.updated?.slice(0, 7) === month;
   const totals = [
-    [data("confirmed")[0]?.total, "Confirmed planets", archive],
+    [data("confirmed")[0]?.total, "Confirmed planets worldwide", archive],
     [
       current ? data("month").length : null,
-      "First catalog entries this month",
+      "Planets first listed this month",
       listURL,
     ],
     [data("pending")[0]?.total, "TESS planet candidates", toiURL],
-    [local.stars, "Stars reviewed here", "./mission.html#findings"],
-    [local.candidates, "Published candidates", "#candidates"],
-    [local.confirmed, "Confirmed with community credit", "#candidates"],
+    [local.stars, "Stars reviewed for dips", "./mission.html#findings"],
+    [local.candidates, "Candidates published by Shardwork", "#candidates"],
+    [local.confirmed, "Confirmed planets with Shardwork credit", "#candidates"],
   ];
   const grid = $("statsGrid");
   grid.replaceChildren();
-  totals.forEach(([n, t, u]) => {
+  const here = tag("div", null, "statGroup");
+  const world = tag("div", null, "statGroup");
+  grid.append(
+    here,
+    tag("h3", "Worldwide · NASA Exoplanet Archive"),
+    tag(
+      "p",
+      "These totals include discoveries by astronomers worldwide. Shardwork’s own results appear above.",
+      "fine",
+    ),
+    world,
+  );
+  totals.forEach(([n, t, u], i) => {
     const box = link("", u);
     box.append(
       tag("strong", Number.isFinite(n) ? n.toLocaleString("en-US") : "—"),
       tag("span", t),
     );
-    grid.append(box);
+    (i < 3 ? world : here).append(box);
   });
   const stale = Date.now() - Date.parse(f.confirmed?.updated) > 86400000;
   const status =

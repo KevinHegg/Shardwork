@@ -457,3 +457,108 @@ test("A single return uses the active credit session and sign-out forgets it", a
   ).toBeNull();
   expect(errors).toEqual([]);
 });
+
+test("Mobile limits reflect available images, with separate private notes and attribution", async ({
+  page,
+}) => {
+  const { issued, submitted } = await mock(page);
+  await page.route("**/rpc/sw_visit_stock", (r) =>
+    r.fulfill({ json: { plates: 2, curve: 50, mix: 50 } }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(base + "#participate");
+  await page.click("#plates");
+  await expect(page.locator("#stock")).toContainText("2 new shards");
+  await expect(
+    page.getByRole("button", { name: "50", exact: true }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "2", exact: true }).click();
+  expect(issued.length).toBe(0);
+  await expect(page.locator("#copyVisit")).toHaveText("Copy 2 shards");
+  await expect(page.locator("#statsGrid .statGroup").first()).toContainText(
+    "Shardwork",
+  );
+  await expect(page.locator("#statsGrid .statGroup").last()).toContainText(
+    "worldwide",
+  );
+  await page.locator("#counters").screenshot({ path: "/tmp/swcounter.png" });
+  const blocks = [];
+  for (const i of [1, 2]) {
+    const id = crypto.randomUUID(),
+      hash = await digest("demo" + i);
+    issued.push({
+      id,
+      hash,
+      status: "open",
+      kind: "plates",
+      number: "P00" + i,
+      samples: 3,
+      expires: new Date(Date.now() + 100000).toISOString(),
+    });
+    blocks.push(
+      [
+        "SHARD_ID: " + id,
+        "SHARD_HASH: " + hash,
+        "VERDICT: variable",
+        "TARGET_VERIFIED: yes",
+        "RANKING_BRIGHT_TO_FAINT: C > A > B",
+        "CONFIDENCE: " + (i === 1 ? 95 : 75),
+        "MODEL: Test",
+      ].join("\n"),
+    );
+  }
+  await page.fill(
+    "#reply",
+    blocks.join("\n\n") +
+      "\n\n- **Set 1:** Strong.\n- **Set 2:** Weak.\n  - **Caveat:** Check filters.",
+  );
+  await expect(page.locator("#reviewNotes section").first()).toContainText(
+    "95 out of 100",
+  );
+  await expect(page.locator("#reviewNotes section").last()).toContainText(
+    "75 out of 100",
+  );
+  await expect(page.locator("#reviewNotes textarea").first()).toHaveValue(
+    "Strong.",
+  );
+  await expect(page.locator("#reviewNotes textarea").last()).toHaveValue(
+    /Check filters/,
+  );
+  await page.locator("#reviewNotes input").last().check();
+  await page.click("#saveVisit");
+  await expect(page.locator("#summary")).toContainText("2 new");
+  expect(submitted[0].note).toBeUndefined();
+  expect(submitted[1].note).toContain("Check filters");
+});
+
+test("A three-panel discovery strip has a verifiable manifest and a single working link", async ({
+  page,
+}) => {
+  await mock(page);
+  await page.route("**/rpc/sw_community", async (r) => {
+    const idx = await (
+      await page.request.get(base + "cutouts/index.json")
+    ).json();
+    return r.fulfill({
+      json: {
+        id: crypto.randomUUID(),
+        number: "P101",
+        kind: "plates",
+        status: "open",
+        samples: 3,
+        hash: await digest("ABC " + idx.P101 + "\n"),
+        expires: new Date(Date.now() + 100000).toISOString(),
+      },
+    });
+  });
+  await page.goto(base + "#participate");
+  await page.click("#plates");
+  await page.click("#copyVisit");
+  await expect(page.locator("#copyVisit")).toContainText("P101");
+  await expect(page.locator("#publicPhotos img")).toBeVisible();
+  const text = await page.locator("#prompt").inputValue();
+  expect(text).toMatch(
+    /ABC http:\/\/127.0.0.1:4173\/cutouts\/[0-9a-f]{64}\.png/,
+  );
+  expect(text).toContain("left to right");
+});

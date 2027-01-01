@@ -465,10 +465,31 @@ test("Guest review is resumable, bound, single-use and isolated from blind work"
       .replace(img.hash, photoItem.hash)
       .replace(rank, "ABCDEF".slice(0, photoItem.samples).split("").join(">")),
   };
+  imageReport.note = "Check comparison stars.";
+  assert.equal(
+    (await pack("submit", [{ ...imageReport, note: "test@example.com" }]))
+      .results[0].error,
+    "note",
+  );
+  assert.equal((await one("select sw_visit_stock($1)", other(9))).plates, 47);
+  await assert.rejects(one("select * from sw_community_followup"));
   const credited = await deviceCall("submit", secret, {
     items: [...curves, imageReport],
   });
   const submitted = credited.results;
+  await pack("submit", [{ ...imageReport, note: "Replay" }]);
+  await db.exec("reset role");
+  assert.equal(
+    await one(
+      "select science_note from sw_plate_returns where id=$1",
+      photoItem.id,
+    ),
+    imageReport.note,
+  );
+  assert.ok(
+    await one("select count(*)>0 from sw_community_followup where notes>0"),
+  );
+  await db.exec("set role anon");
   assert.ok(submitted.at(-1).receipt, JSON.stringify(submitted.at(-1)));
   assert.equal(credited.total, curves.length);
   assert.deepEqual(

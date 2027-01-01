@@ -1,4 +1,4 @@
-import { loadNews, publicCredits, candidateNews } from "./news.js?v=news3";
+import { loadNews, publicCredits, candidateNews } from "./news.js?v=field5";
 import { captcha } from "./turnstile.js?v=2";
 import {
   authorization,
@@ -12,7 +12,7 @@ import {
 import { copyText } from "./clipboard.js";
 import { identifyReply, reviewReply } from "./return-reply.js?v=community2";
 import { creditLink } from "./credit.js?v=credit4";
-import { visitor } from "./participate.js?v=credit4";
+import { visitor } from "./participate.js?v=field5";
 import { streak, check, digest } from "./core.js";
 import { example } from "./practice.js";
 import { url, publishable } from "./config.js?v=beta1";
@@ -170,13 +170,13 @@ function matchIncoming() {
     const blocks = raw.replaceAll("**","").replaceAll("`","").split(/(?=^[ \t]*SHARD_ID\s*:)/im).filter(x=>/^[ \t]*SHARD_ID\s*:/im.test(x));
     if (blocks.length > 1) {
       check(blocks.length <= 50, "Paste up to 50 replies at once.");
-      visitor.checkSet(blocks, identifyReply);
+      visitor.checkSet(blocks, identifyReply, raw);
       return;
     }
     check(raw.length <= 16000, "Paste up to 16,000 characters.");
     const { id, hash, report, kind, modelInfo } = identifyReply(raw);
     if (report) {
-      visitor.checkReply({id,hash,report,kind,modelInfo});
+      visitor.checkReply({id,hash,report,kind,modelInfo, raw});
       return;
     }
     check(catalog.length, "Loading the shard list…");
