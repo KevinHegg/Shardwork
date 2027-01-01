@@ -7,7 +7,7 @@ html {
   position: sticky;
   inset-block-start: 0;
   z-index: 20;
-  background: #080f1bf7;
+  background: #080f1b;
   border-bottom: 1px solid #263548;
 }
 .siteBar {
@@ -21,12 +21,16 @@ html {
 .siteHeader .siteBar a {
   display: inline-flex;
   align-items: center;
+  height: auto;
   min-height: 44px;
   color: #c3d1e2;
   text-decoration: none;
   font-size: 14px;
   font-weight: 550;
   line-height: 1.2;
+  white-space: nowrap;
+  box-sizing: border-box;
+  border: 0;
 }
 .siteHeader .siteBar .logo {
   gap: 8px;
@@ -39,6 +43,10 @@ html {
   display: flex;
   gap: clamp(12px, 3vw, 34px);
   margin-left: auto;
+  width: auto;
+  height: auto;
+  margin-block: 0;
+  order: 0;
   align-items: center;
 }
 .siteHeader .siteBar nav a[aria-current] {
@@ -84,55 +92,6 @@ summary {
   min-height: 44px;
   align-content: center;
 }
-@media (max-width: 700px) {
-  html {
-    --site-height: 56px;
-  }
-  .siteHeader .siteBar {
-    width: 94%;
-    gap: 6px;
-  }
-  .siteHeader .siteBar .logo {
-    font-size: 17px;
-    gap: 3px;
-  }
-  .siteHeader .siteBar .logo img {
-    width: 21px;
-  }
-  .siteHeader .siteBar nav {
-    gap: 12px;
-    justify-content: space-between;
-  }
-  .siteHeader .siteBar nav a {
-    font-size: 14px;
-    letter-spacing: -0.025em;
-  }
-  .siteHeader.ownerBar .siteBar {
-    flex-direction: column;
-    gap: 0;
-  }
-  .ownerBar .siteBar nav {
-    width: 100%;
-    gap: 4px;
-  }
-  html:has(.ownerBar) {
-    --site-height: 90px;
-  }
-}
-@media (max-width: 365px) {
-  .siteHeader .siteBar .logo img {
-    display: none;
-  }
-  .siteHeader .siteBar nav {
-    gap: 7px;
-  }
-  .siteHeader.ownerBar .siteBar nav {
-    gap: 2px;
-  }
-  .siteHeader.ownerBar .siteBar nav a {
-    font-size: 13px;
-  }
-}
 #team .columns {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
@@ -166,21 +125,6 @@ summary {
 #team .test .fill {
   background: #f8bb8e;
 }
-.siteHeader .siteBar nav {
-  height: auto;
-  margin-block: 0;
-  width: auto;
-}
-.siteHeader.ownerBar .siteBar nav {
-  flex: 1;
-  justify-content: flex-end;
-}
-@media (max-width: 700px) {
-  .siteHeader.ownerBar .siteBar nav {
-    width: 100%;
-    justify-content: space-between;
-  }
-}
 nav[aria-label="Guide contents"] {
   display: flex;
   flex-wrap: wrap;
@@ -192,4 +136,375 @@ nav[aria-label="Guide contents"] a {
 }
 #team {
   overflow-wrap: anywhere;
+}
+
+/* Keep labels together. Reserve forced breaks for addresses, identifiers and code. */
+main :is(h1, h2, h3, h4, summary, button, legend),
+.siteFoot a,
+#today a,
+.portalHead a,
+#news .skyItem a {
+  text-wrap: balance;
+  word-break: normal;
+}
+main :is(p, li, dd),
+.workGrid small,
+.tiles small,
+.statGroup span {
+  text-wrap: pretty;
+}
+.siteHeader .siteBar nav a {
+  padding: 0 2px;
+  letter-spacing: normal;
+}
+.siteHeader .siteBar a:hover,
+.siteFoot a:hover {
+  color: #a8f6e8;
+}
+.siteHeader .newsLink {
+  padding: 0 14px;
+  border: 1px solid #40566d;
+  border-radius: 24px;
+}
+.siteHeader:not(.ownerBar) .siteBar nav a:first-child {
+  background: #153433;
+  color: #9aefdc;
+  box-shadow: inset 0 0 0 1px #417c72;
+  border-radius: 22px;
+  padding: 0 18px;
+}
+.siteHeader:not(.ownerBar) .siteBar nav a:first-child[aria-current],
+.siteHeader:not(.ownerBar) .siteBar nav a:first-child:hover {
+  color: #092827;
+  background: #9cecd9;
+  box-shadow: none;
+}
+.siteHeader .siteBar nav a[aria-current]:not(:first-child),
+.ownerBar .siteBar nav a[aria-current] {
+  color: #9cecd9;
+  box-shadow: inset 0 -2px currentColor;
+}
+.siteFoot {
+  justify-content: flex-start;
+  gap: 0 20px;
+  margin-top: 18px;
+  padding: 12px 0;
+}
+.siteFoot :is(a, button) {
+  margin: 0;
+  white-space: nowrap;
+}
+.ownerTools {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 22px;
+  margin: 18px 0 32px;
+  padding: 12px 18px;
+  border: 1px solid #344b61;
+  background: #0f1c2d;
+  border-radius: 14px;
+}
+.siteFoot + .ownerTools {
+  margin-top: 0;
+}
+.ownerTools strong,
+main .ownerTools a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0;
+  color: #9cecd9;
+  text-decoration: none;
+  font:
+    600 15px/1.35 system-ui,
+    sans-serif;
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+.ownerTools strong {
+  margin-right: auto;
+  color: #edf4fe;
+}
+.ownerTools svg {
+  color: #93b4ce;
+}
+main .ownerTools a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 760px) {
+  html {
+    --site-height: 98px;
+  }
+  .siteHeader .siteBar {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: 52px auto;
+    width: min(92%, 620px);
+    gap: 0;
+    position: relative;
+  }
+  .siteHeader .siteBar .logo {
+    font-size: 20px;
+    gap: 6px;
+  }
+  .siteHeader .siteBar .logo img {
+    width: 23px;
+  }
+  .siteHeader .siteBar nav {
+    grid-column: 1/-1;
+    grid-row: 2;
+    width: 100%;
+    margin: 0;
+    gap: 5px;
+    justify-content: space-between;
+    height: auto;
+    border-top: 1px solid #25354a;
+    flex-wrap: wrap;
+  }
+  .siteHeader:not(.ownerBar) .siteBar nav a:first-child {
+    position: absolute;
+    right: 0;
+    top: 4px;
+  }
+  .siteHeader .siteBar nav a {
+    font-size: 15px;
+    flex: 0 0 auto;
+    padding: 0 1px;
+    letter-spacing: -0.015em;
+  }
+  .siteHeader.ownerBar .siteBar nav a {
+    font-size: clamp(13px, 3.7vw, 15px);
+  }
+  .siteHeader .siteBar .newsLink {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .siteFoot {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 8px;
+  }
+  .siteFoot :is(a, button) {
+    width: auto;
+    justify-self: start;
+    white-space: normal;
+  }
+  .ownerTools {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0 8px;
+    padding: 6px 14px;
+  }
+  .ownerTools strong {
+    grid-column: 1/-1;
+    width: 100%;
+    min-height: 42px;
+    border-bottom: 1px solid #31465d;
+  }
+  main .ownerTools a {
+    font-size: 14px;
+    justify-content: space-between;
+  }
+  main .ownerTools a + a {
+    border-top: 1px solid #273c52;
+  }
+  main .ownerTools a::after {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border: solid #93b4ce;
+    border-width: 1.5px 1.5px 0 0;
+    transform: rotate(45deg);
+    margin-right: 4px;
+  }
+}
+@media (min-width: 761px) and (max-width: 900px) {
+  .siteHeader .siteBar nav {
+    gap: 16px;
+  }
+}
+@media (max-width: 350px) {
+  .siteHeader .siteBar nav a {
+    font-size: 14px;
+  }
+  .siteHeader.ownerBar .siteBar nav {
+    gap: 2px;
+  }
+  .siteHeader.ownerBar .siteBar nav a {
+    font-size: 13px;
+  }
+}
+@media (max-width: 600px) {
+  .ownerPage #quick .workGrid button {
+    padding: 13px 10px;
+    text-wrap: balance;
+  }
+  .ownerPage #quick .workGrid small {
+    font-size: 14px;
+    line-height: 1.35;
+  }
+  .ownerPage .workGrid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  }
+  .ownerPage .metrics {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr));
+  }
+  .ownerPage #quick .portalHead a {
+    font-size: 14px;
+  }
+  .researchersPage .network label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .researchersPage .network input {
+    width: 60px;
+  }
+  .researchersPage .network button {
+    display: block;
+    width: 100%;
+    padding-inline: 8px;
+    margin-right: 0;
+  }
+  .researchersPage .network strong {
+    display: block;
+    text-wrap: balance;
+  }
+  .researchersPage #list .modelName {
+    margin: 4px 0 0;
+  }
+  .researchersPage #list .badge {
+    white-space: normal;
+  }
+  #dispatch .sectionHead {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  #dispatch .sectionHead a {
+    white-space: nowrap;
+  }
+  #dispatch .dispatch-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  #dispatch .dispatch-actions a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  #dispatch fieldset {
+    min-inline-size: 0;
+  }
+  #dispatch legend {
+    max-width: 100%;
+    white-space: normal;
+  }
+  #dispatch .dispatch-grid > * {
+    min-width: 0;
+  }
+  #dispatch :is(label, button, summary) {
+    word-break: normal;
+    text-wrap: balance;
+  }
+  #dispatch :is(select, input, button, textarea) {
+    max-width: 100%;
+  }
+  #participate .replyHeader h2 {
+    font-size: clamp(17px, 4.8vw, 20px);
+  }
+  #participate #clearReply {
+    padding: 8px 10px;
+  }
+  #participate .lead {
+    background: none;
+    max-width: 79%;
+    text-shadow: 0 1px 5px #061126;
+  }
+  #participate .eyebrow {
+    letter-spacing: 1.2px;
+  }
+  #news .skyItem p {
+    line-height: 1.5;
+  }
+  #news .intro h1,
+  #candidates .intro h1 {
+    max-width: 100%;
+  }
+  #news :is(.skyItem, article) a {
+    overflow-wrap: break-word;
+    text-wrap: balance;
+  }
+  #worldTotals .statGroup {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  #worldTotals .statGroup a {
+    grid-template-columns: minmax(90px, 30%) 1fr;
+    align-items: center;
+    gap: 10px;
+  }
+  #worldTotals .statGroup strong {
+    font-size: 24px;
+  }
+  #board .sectionHead {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  #board .sectionHead a {
+    white-space: nowrap;
+  }
+}
+.ownerPage .todayPanel {
+  border: 1px solid #335366;
+  border-radius: 14px;
+  padding: 6px 16px 14px;
+  background: #0c1c2b;
+}
+.ownerPage #today p {
+  margin: 0;
+  padding: 9px 0;
+  line-height: 1.45;
+}
+.ownerPage #today p + p {
+  border-top: 1px solid #23394c;
+}
+.ownerPage #today p:has(a) {
+  padding: 0;
+}
+.ownerPage #today a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: #9cecd9;
+  font-weight: 550;
+}
+.ownerPage #quick #refreshToday {
+  margin: 8px 0 0;
+}
+.ownerPage #quick .toolsTitle {
+  margin: 22px 0 10px;
+  font-size: 20px;
+}
+.ownerPage #quick .portalHead {
+  flex-wrap: wrap;
+}
+.ownerPage #quick .portalHead a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.ownerPage #quick .workGrid button small {
+  margin-top: 5px;
+}
+.ownerPage #quick button,
+.ownerPage #owner summary {
+  overflow-wrap: break-word;
+}
+.ownerPage #owner > summary {
+  font-weight: 660;
 }

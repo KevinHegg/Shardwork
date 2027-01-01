@@ -18,7 +18,7 @@ function tag(type, text, cls) {
   return el;
 }
 function link(name, url) {
-  const a = tag("a", name);
+  const a = tag("a", name.replace(/ →$/, "\u00a0→"));
   a.href = url;
   if (url.startsWith("https:")) {
     a.rel = "noopener noreferrer";

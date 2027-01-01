@@ -545,7 +545,7 @@ async function refreshToday() {
     const add = (text,href) => {
       const line = document.createElement("p");
       const item = document.createElement(href ? "a" : "span");
-      item.textContent = text;
+      item.textContent = text.replace(/ →$/, "\u00a0→");
       if (href) item.href = href;
       line.append(item);
       box.append(line);
@@ -554,30 +554,42 @@ async function refreshToday() {
     const tally = (...states) => jobs.filter(j => states.includes(j.display_state)).length;
     if (jobs) {
       const blocked = tally("blocked");
-      if (blocked) add(blocked + " blocked · See why →","./dispatch.html#dispatch");
+      if (blocked) add(blocked + (blocked === 1 ? " blocked assignment" : " blocked assignments") + " · See why →","./dispatch.html#dispatch");
     } else add("Dispatch unavailable · Check delivery records →","./dispatch.html#dispatch");
     const q = queue.value;
     if (q?.drafts) {
       const drafts = q.drafts.filter(d => d.status === "draft" && (!d.sw_curations?.length || d.sw_curations[0].state === "ready")).length;
       const rework = q.drafts.filter(d => d.sw_curations?.[0]?.state === "rework").length;
-      add(drafts + " ready for review · " + rework + " need rework","#queue");
-      if (q.followups.length) add(q.followups.length + " follow-ups ready · Assign in Dispatch →","./dispatch.html#dispatch");
+      add(drafts + " ready for review" + (rework ? " · " + rework + " for rework" : "") + " →","#queue");
+      if (q.followups.length) add(q.followups.length + (q.followups.length === 1 ? " follow-up" : " follow-ups") + " · Assign in Dispatch →","./dispatch.html#dispatch");
       const next = q.portfolio.filter(s => Date.parse(s.opens) > Date.now()).sort((a,b)=> Date.parse(a.opens)-Date.parse(b.opens))[0];
-      add(next ? "Next round · " + next.id + " · " + new Date(next.opens).toLocaleString() : "No upcoming round in the latest 14 slots.");
+      add(next ? "Next round · " + next.id + " · " + new Date(next.opens).toLocaleString() : "No upcoming round in the last 14 slots.");
     } else add("Draft counts unavailable · Open review queue","#queue");
-    if (jobs) add("Recent assignments · " + tally("working","received") + " underway · " + tally("queued","waiting") + " waiting","./dispatch.html#dispatch");
+    if (jobs) add("" + tally("working","received") + " underway · " + tally("queued","waiting") + " waiting · View jobs →","./dispatch.html#dispatch");
   } finally {
     $("refreshToday").disabled = false;
   }
 }
 $("refreshToday").onclick = refreshToday;
 function ownerAnchor() {
+  const section = ["#queue","#owner"].includes(location.hash) ? location.hash : "#quick";
+  for (const link of document.querySelectorAll(".ownerBar nav a")) {
+    if (link.hash === section) link.setAttribute("aria-current","page");
+    else link.removeAttribute("aria-current");
+  }
   if ($("quick").hidden) return;
   if (location.hash === "#owner") $("owner").open = true;
   if (location.hash === "#queue" && isOwnerSession(session)) $("queue").click();
   if (["#owner","#quick"].includes(location.hash)) $(location.hash.slice(1)).scrollIntoView();
 }
 addEventListener("hashchange",ownerAnchor);
+document.querySelector(".ownerBar nav")?.addEventListener("click", event => {
+  const link = event.target.closest("a");
+  if (link && link.href === location.href) {
+    event.preventDefault();
+    ownerAnchor();
+  }
+});
 function ownerDashboard() {
   document.title = "Owner dashboard · Shardwork";
   document.querySelector("h1").textContent = "Owner dashboard";
@@ -1397,7 +1409,8 @@ try {
     $("login").hidden = false;
     $("status").textContent = "Sign in to continue";
     enableFaceID($("faceID"), $("faceNote"), () => {
-      location.replace("./agents.html?owner=1&v=bench1");
+      const target = ["#quick","#queue","#owner"].includes(location.hash) ? location.hash : "";
+      location.replace("./agents.html?owner=1&v=bench1" + target);
     });
   }
 }

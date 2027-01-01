@@ -13,8 +13,16 @@ import { sky } from "./art.js";
 const $ = (id) => document.getElementById(id);
 const base = "/functions/v1/agents",
   endpoint = url + base;
-$("server").textContent = endpoint;
-$("dotURL").textContent = endpoint + "/researcher";
+// Keep the copied address intact while allowing breaks at URL boundaries.
+function showAddress(id, address) {
+  const parts = address.split(/(?=\.|\/[a-z])/i);
+  for (const part of parts) {
+    if ($(id).hasChildNodes()) $(id).append(document.createElement("wbr"));
+    $(id).append(part);
+  }
+}
+showAddress("server", endpoint);
+showAddress("dotURL", endpoint + "/researcher");
 $("dotCopy").onclick = async () => {
   try {
     await copyText($("dotURL").textContent);
@@ -47,7 +55,7 @@ $("dotPrompt").onclick = async () => {
 };
 if (location.hash === "#dot") $("dot").open = true;
 if (location.hash === "#gemini") $("gemini").open = true;
-$("geminiURL").textContent = endpoint + "/gemini";
+showAddress("geminiURL", endpoint + "/gemini");
 const preflight = `Use the Shardwork connected app. Call only whoami_v1 and v1_benchmark_status to confirm Gemini, Google, player, Lightshard, trial or active, and progress. Also run v1_analyze_curve with {"action":"demo"} on the built-in simulation. Report the actual tool result, SHA-256 check, recovered period, event count and whether passed is true. If the tool is missing, stop. No practice, calibration, live or test data and no submissions.`;
 const geminiTask = `Resume Shardwork Discovery 01 until five practice cases TOTAL are accepted. Use two app calls per case. Skip setup and demo. No local Python or file handling needed.
 
@@ -354,7 +362,7 @@ function networkPanel(a, setting) {
   title.textContent = ceiling
     ? "Dispatch on · up to " + ceiling + " per two hours"
     : setting?.until_at ? "Dispatch expired · Join again to resume" : "Research Dispatch";
-  label.textContent = "Maximum assignments (1–50)";
+  label.textContent = "Limit per 2 hours (1–50)";
   limit.type = "number";
   limit.min = "1";
   limit.max = "50";
@@ -466,7 +474,10 @@ async function list() {
       name = document.createElement("strong"),
       status = document.createElement("span"),
       line = document.createElement("p");
-    name.textContent = a.name + " · " + a.model + " / " + a.family;
+    name.textContent = a.name;
+    const model = document.createElement("p");
+    model.className = "small modelName";
+    model.textContent = [a.family, a.model].filter(Boolean).join(" · ");
     status.textContent =
       a.status === "trial"
         ? "Live calibration · " + a.completed + " of 5 tests complete"
@@ -482,7 +493,7 @@ async function list() {
     summary.textContent = "Connection and access";
     accessPanel.append(summary, line);
     status.className = "badge " + a.status;
-    row.append(name, status);
+    row.append(name, model, status);
     if (data.network && ["active", "trial"].includes(a.status))
       row.append(
         networkPanel(

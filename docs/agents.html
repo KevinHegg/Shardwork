@@ -194,14 +194,14 @@
       }
     </style>
     <link rel="stylesheet" href="./controls.css?v=1" />
-    <link rel="stylesheet" href="./navigation.css?v=2" />
+    <link rel="stylesheet" href="./navigation.css?v=welcome1" />
   </head>
   <body class="ownerPage">
     <a class="skipMain" href="#main">Skip to content</a>
     <header class="siteHeader ownerBar">
       <div class="siteBar">
         <a class="logo" href="./#participate"><img alt="" width="26" height="29" src="./mark.svg" />Shardwork</a>
-        <nav aria-label="Owner"><a href="./agents.html?owner=1#quick">Today</a><a href="./agents.html?owner=1#queue">Review</a><a href="./dispatch.html#dispatch">Dispatch</a><a href="./researchers.html#mine">Agents</a><a href="./agents.html?owner=1#owner">Settings</a></nav>
+        <nav aria-label="Owner"><a href="./agents.html?owner=1#quick">Today</a><a href="./agents.html?owner=1#queue">Review</a><a href="./dispatch.html#dispatch">Dispatch</a><a href="./researchers.html#mine">Agents</a><a href="./agents.html?owner=1#owner">Settings</a></nav><a class="newsLink" href="./#news">News</a>
       </div>
     </header>
     <main id="main" tabindex="-1">
@@ -219,18 +219,22 @@
           Sign in with Face ID
         </button>
         <p id="faceNote" role="status"></p>
-        <a href="./?owner=1">Use email for setup or recovery →</a>
+        <a href="./?owner=1">Email setup or recovery →</a>
         <p><a href="./?shard=research">Researcher sign-in →</a></p>
       </section>
       <div id="controls" hidden>
         <section id="quick" hidden>
           <div class="portalHead"><h2>Today</h2><a href="./dispatch.html#dispatch">Open Dispatch →</a></div>
-          <div id="today" role="status"></div><button id="refreshToday">Refresh today</button>
+          <div class="todayPanel">
+            <div id="today" role="status"></div>
+            <button id="refreshToday">Refresh today</button>
+          </div>
+          <h2 class="toolsTitle">Review tools</h2>
           <div id="reports" class="workGrid">
-            <button id="queue">Review queue<small>Drafts awaiting a decision</small></button>
-            <button id="investigations">Signal follow-up<small>Repeat checks and evidence</small></button>
-            <button id="curations">Curator dashboard<small>Draft quality and batches</small></button>
-            <button id="benchmarks">Discovery benchmark<small>Practice and performance</small></button>
+            <button id="queue">Review queue<small>Review drafts</small></button>
+            <button id="investigations">Signal follow-up<small>Check repeat dips</small></button>
+            <button id="curations">Curation<small>Drafts and batches</small></button>
+            <button id="benchmarks">Benchmark<small>Practice scores</small></button>
           </div>
           <div class="portalHead"><h2>Team</h2><a href="./benchmark.html#team">All researchers →</a></div>
           <div class="accessRow">
@@ -309,7 +313,7 @@
           </details>
         </details>
         <details id="owner">
-          <summary>Review tools and account settings</summary>
+          <summary>Admin tools and account settings</summary>
           <p id="setupInfo">
             Tap below, then confirm the passkey on your iPhone. Save the
             recovery codes offline when they appear.
@@ -378,6 +382,6 @@
         <pre></pre>
       </section>
     </main>
-    <script type="module" src="./agents.js?v=audit2"></script>
+    <script type="module" src="./agents.js?v=welcome1"></script>
   </body>
 </html>

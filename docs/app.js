@@ -1,5 +1,5 @@
 import { outcomeLabel } from "./labels.js";
-import { loadNews, publicCredits, candidateNews } from "./news.js?v=audit2";
+import { loadNews, publicCredits, candidateNews } from "./news.js?v=welcome1";
 import { captcha } from "./turnstile.js?v=2";
 import {
   authorization,

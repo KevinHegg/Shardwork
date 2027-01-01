@@ -379,7 +379,7 @@ test("Legacy registry links open only approved candidate reports", async ({page}
   await page.goto("http://127.0.0.1:4173/#registry");
   await expect(page.locator("#entries")).toContainText("Reviewed example");
   await expect(page.locator("#entries")).not.toContainText("Example to review");
-  await expect(page.locator('.siteFoot a[href="#candidates"]')).toHaveAttribute("aria-current", "page");
+  await expect(page.locator('.siteHeader a[href="#candidates"]')).toHaveAttribute("aria-current", "page");
   await page.click('nav a[href="#participate"]');
   await expect(page.locator("#candidates")).toBeHidden();
 });

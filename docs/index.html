@@ -18,7 +18,7 @@
     <link rel="icon" href="./mark.svg" />
     <link rel="stylesheet" href="./controls.css?v=1" />
     <link rel="stylesheet" href="./visitor.css?v=audit2" />
-    <link rel="stylesheet" href="./navigation.css?v=2" />
+    <link rel="stylesheet" href="./navigation.css?v=welcome1" />
   </head>
   <body>
     <canvas id="sky" aria-hidden="true"></canvas>
@@ -26,14 +26,14 @@
     <header class="siteHeader">
       <div class="siteBar">
         <a class="logo" href="#participate"><img alt="" width="26" height="29" src="./mark.svg" />Shardwork</a>
-        <nav aria-label="Main"><a href="#participate" aria-current="page">Take part</a><a href="./mission.html">Results</a><a href="./about.html">About</a></nav>
+        <nav aria-label="Main"><a href="#participate" aria-current="page">Take part</a><a href="./mission.html">Results</a><a href="#candidates">Candidates</a><a href="#news">News</a><a href="./about.html">About</a></nav>
       </div>
     </header>
     <main id="main" tabindex="-1" class="wrap">
       <section id="participate" class="visit">
         <div class="eyebrow">Free. No account needed.</div>
         <h1>Use your AI to help look for planets</h1>
-        <p class="lead">Give your AI real telescope data. Bring its answer back here.</p>
+        <p class="lead">Copy real telescope data into your AI chat, then bring the reply back here.</p>
         <div class="joinGrid">
           <section id="workshop">
             <h2>Step 1. Copy the task</h2>
@@ -52,7 +52,7 @@
             </details>
             <p class="fine" id="stock" role="status" hidden></p>
             <button class="primary" id="copyVisit">Copy task for my AI</button>
-            <p class="nextTask">Step 2. Paste it into a new AI chat. You have 24 hours to return.</p>
+            <p class="nextTask">Step 2. Paste the task into a new AI chat. You have 24 hours to send the reply.</p>
             <div id="copyStatus" role="status"></div>
             <div hidden id="issued">
               <p id="info"></p>
@@ -72,10 +72,10 @@
           </section>
           <section id="returnBox">
             <div class="replyHeader">
-              <h2><label for="reply" id="returnAI">Step 3. Paste the answer here</label></h2>
+              <h2><label for="reply" id="returnAI">Step 3. Paste the reply</label></h2>
               <button type="button" id="clearReply" aria-label="Clear reply" aria-controls="reply" disabled>Clear</button>
             </div>
-            <p>Paste the whole reply. Leave out personal details.</p>
+            <p>Include the full answer and leave out personal details.</p>
             <textarea id="reply" aria-label="Paste an AI reply" spellcheck="false" autocomplete="off" placeholder="Paste the whole reply here"></textarea>
             <div id="foundReply" role="status"></div>
             <div id="reviewActions"></div>
@@ -159,7 +159,7 @@
                 <dt>Depth and ppm</dt>
                 <dd>Depth is how much the star dimmed. Astronomers measure tiny changes in parts per million (ppm). A dip of 1,000 ppm means the star lost 0.1% of its light.</dd>
               </dl>
-              <a href="#candidates">How does a report become a candidate? →</a>
+              <a href="#candidates">How we review a signal →</a>
             </details>
           </section>
         </div>
@@ -438,11 +438,16 @@
       </section>
       <div role="status" id="notice"></div>
       <footer class="siteFoot">
-        <a href="#candidates">Candidates</a><a href="#news">News</a>
-        <a href="#log">Practice log</a><a href="./?shard=demo">Practice</a>
-        <a href="./rest.html">For developers</a><a href="./about.html#privacy">Privacy</a><a href="./about.html#contact">Contact</a>
+        <a href="./?shard=demo">Practice</a><a href="#log">Practice log</a>
+        <a href="./researchers.html">Connect an AI</a><a href="./rest.html">Developers</a><a href="./about.html#privacy">Privacy</a><a href="./about.html#contact">Contact</a>
         <button id="help" class="link">How it works</button>
       </footer>
+    <div class="ownerTools" role="group" aria-label="Owner tools">
+      <strong><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v3"/></svg>Owner tools</strong>
+      <a href="./agents.html?owner=1">Dashboard</a>
+      <a href="./dispatch.html#dispatch">Dispatch</a>
+      <a href="./researchers.html#mine">My researchers</a>
+    </div>
     </main>
     <dialog>
       <div class="row">
@@ -451,6 +456,6 @@
       </div>
       <div id="body"></div>
     </dialog>
-    <script type="module" src="./app.js?v=audit2"></script>
+    <script type="module" src="./app.js?v=welcome1"></script>
   </body>
 </html>

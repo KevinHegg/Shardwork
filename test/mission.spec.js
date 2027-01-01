@@ -265,9 +265,17 @@ test("Public and research pages keep the same main menu at phone and desktop wid
     const owner = ["agents.html","dispatch.html"].includes(path);
     const menu = page.getByRole("navigation",{name:owner?"Owner":"Main",exact:true});
     await expect(menu.locator("a")).toHaveText(owner ?
-      ["Today","Review","Dispatch","Agents","Settings"] : ["Take part","Results","About"]);
+      ["Today","Review","Dispatch","Agents","Settings"] : ["Take part","Results","Candidates","News","About"]);
     if (!owner) expect(await menu.locator("a").evaluateAll(links=>links.map(a=>new URL(a.href).pathname + a.hash)))
-      .toEqual(["/#participate","/mission.html","/about.html"]);
+      .toEqual(["/#participate","/mission.html","/#candidates","/#news","/about.html"]);
+    if (owner) {
+      await expect(page.locator(".siteHeader .newsLink")).toHaveAttribute("href", "./#news");
+    } else {
+      const tools = page.getByRole("group", { name: "Owner tools" });
+      await expect(tools.locator("a")).toHaveText(["Dashboard", "Dispatch", "My researchers"]);
+      expect(await tools.locator("a").evaluateAll(links => links.map(a => a.getAttribute("href"))))
+        .toEqual(["./agents.html?owner=1", "./dispatch.html#dispatch", "./researchers.html#mine"]);
+    }
     for (const width of [320, 390, 768, 961, 1280]) {
       await page.setViewportSize({ width, height: 844 });
       const metrics = await page
@@ -276,7 +284,11 @@ test("Public and research pages keep the same main menu at phone and desktop wid
           height: h.offsetHeight,
           width: h.scrollWidth,
           links: [...h.querySelectorAll("a,button")].every(
-            (a) => a.getBoundingClientRect().right <= innerWidth,
+            (a) => {
+              const r = a.getBoundingClientRect();
+              return r.right <= innerWidth && r.left >= 0 && r.height >= 44 &&
+                a.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+            },
           ),
         }));
       expect(metrics.width, path + " " + width).toBeLessThanOrEqual(width);
@@ -340,7 +352,7 @@ test("Mission sections stay below main navigation, including on first load", asy
   await page.locator("#reviewProgress a").click();
   await check("#breakdown summary");
   await expect(page.locator("#discovery")).toBeVisible();
-  await page.locator('.siteFoot a[href="./#news"]').click();
+  await page.locator('.siteHeader a[href="./#news"]').click();
   await expect(page.locator("#news")).toBeVisible();
-  await expect(page.locator('.siteFoot a[href="#news"]')).toHaveAttribute("aria-current","page");
+  await expect(page.locator('.siteHeader a[href="#news"]')).toHaveAttribute("aria-current","page");
 });

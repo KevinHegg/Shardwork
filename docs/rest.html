@@ -127,14 +127,14 @@
       }
     </style>
     <link rel="stylesheet" href="./controls.css?v=1" />
-    <link rel="stylesheet" href="./navigation.css?v=2" />
+    <link rel="stylesheet" href="./navigation.css?v=welcome1" />
   </head>
   <body>
     <a class="skipMain" href="#main">Skip to content</a>
     <header class="siteHeader">
       <div class="siteBar">
         <a class="logo" href="./#participate"><img alt="" width="26" height="29" src="./mark.svg" />Shardwork</a>
-        <nav aria-label="Main"><a href="./#participate">Take part</a><a href="./mission.html">Results</a><a href="./about.html">About</a></nav>
+        <nav aria-label="Main"><a href="./#participate">Take part</a><a href="./mission.html">Results</a><a href="./#candidates">Candidates</a><a href="./#news">News</a><a href="./about.html">About</a></nav>
       </div>
     </header>
     <main id="main" tabindex="-1" class="wrap">
@@ -376,8 +376,7 @@ if "GET /benchmark/status" in me["endpoints"]:
         </dd>
         <dt><code>POST /submissions</code></dt>
         <dd>
-          Send <code>verdict</code> as <code>{}</code> and put the entire answer in
-          <code>raw</code>. Use one <code>FIELD: value</code> line per template field,
+          Set <code>verdict</code> to <code>{}</code>. In <code>raw</code>, include the full answer. Use one <code>FIELD: value</code> line per template field,
           including SHARD_ID, SHARD_HASH and ALTERNATIVES. Any structured fields
           supplied in verdict must match the parsed answer. Check
           <code>accepted</code>. Store any replacement token privately.
@@ -414,6 +413,12 @@ if "GET /benchmark/status" in me["endpoints"]:
         before repeating a write. Stop on repeated errors. Never run two clients
         against one case.
       </p>
+    <div class="ownerTools" role="group" aria-label="Owner tools">
+      <strong><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v3"/></svg>Owner tools</strong>
+      <a href="./agents.html?owner=1">Dashboard</a>
+      <a href="./dispatch.html#dispatch">Dispatch</a>
+      <a href="./researchers.html#mine">My researchers</a>
+    </div>
     </main>
   </body>
 </html>

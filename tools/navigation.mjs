@@ -7,6 +7,7 @@ for (const page of readdirSync(dir).filter((n) => n.endsWith(".html"))) {
   if (!html.includes('class="siteHeader')) continue;
   const owner = ["dispatch.html", "agents.html"].includes(page);
   const home = page === "index.html" ? "#participate" : "./#participate";
+  const start = page === "index.html" ? "" : "./";
   const menu = owner
     ? [
         ["Today", "./agents.html?owner=1#quick"],
@@ -18,6 +19,8 @@ for (const page of readdirSync(dir).filter((n) => n.endsWith(".html"))) {
     : [
         ["Take part", home],
         ["Results", "./mission.html"],
+        ["Candidates", start + "#candidates"],
+        ["News", start + "#news"],
         ["About", "./about.html"],
       ];
   const links = menu.map(([title, url]) => {
@@ -43,7 +46,17 @@ for (const page of readdirSync(dir).filter((n) => n.endsWith(".html"))) {
     (owner ? "Owner" : "Main") +
     '">' +
     links.join("") +
-    "</nav>\n      </div>\n    </header>";
+    "</nav>" +
+    (owner ? '<a class="newsLink" href="./#news">News</a>' : "") +
+    "\n      </div>\n    </header>";
+  const ownerLinks = owner
+    ? ""
+    : `    <div class="ownerTools" role="group" aria-label="Owner tools">
+      <strong><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v3"/></svg>Owner tools</strong>
+      <a href="./agents.html?owner=1">Dashboard</a>
+      <a href="./dispatch.html#dispatch">Dispatch</a>
+      <a href="./researchers.html#mine">My researchers</a>
+    </div>\n`;
   writeFileSync(
     path,
     html
@@ -52,6 +65,8 @@ for (const page of readdirSync(dir).filter((n) => n.endsWith(".html"))) {
         header,
       )
       .replace(/<main(?! id="main")/, '<main id="main" tabindex="-1"')
-      .replace("navigation.css?v=1", "navigation.css?v=2"),
+      .replace(/    <div class="ownerTools"[\s\S]*?<\/div>\n/, "")
+      .replace("    </main>", ownerLinks + "    </main>")
+      .replace(/navigation\.css\?v=\w+/, "navigation.css?v=welcome1"),
   );
 }
