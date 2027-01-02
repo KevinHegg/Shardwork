@@ -344,10 +344,10 @@ async function refresh(force = false) {
           line("Predictions that did not repeat", number(failed)),
           line("Unresolved", number(unresolved)),
         );
-        el("outcomes").hidden = false;
+        el("transitResults").hidden = false;
       })
       .catch(() => {
-        el("outcomes").hidden = true;
+        el("transitResults").hidden = true;
       });
     const stale = Date.now() - Date.parse(data.as_of) > 180000;
     status.textContent =
