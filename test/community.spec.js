@@ -873,3 +873,37 @@ test("An anonymous reply survives idle, tab return and restored navigation", asy
   expect(fix).toContain("PERIOD_DAYS");
   expect(fix).not.toContain("test missing id");
 });
+
+test("Ten one-line photo replies keep their own hashes, rankings and notes", async ({ page }) => {
+  const { issued, submitted, errors } = await mock(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(base + "#participate");
+  const blocks = [];
+  for (let i = 0; i < 10; i++) {
+    const id = crypto.randomUUID();
+    const hash = await digest("image " + i);
+    issued.push({
+      id, hash, kind: "plates", samples: 3, status: "open", number: "P" + i,
+      expires: new Date(Date.now() + 300000).toISOString(),
+    });
+    blocks.push([
+      "SHARD_ID: " + id, "SHARD_HASH: " + hash,
+      "VERDICT: " + (i === 8 ? "uncertain" : "no-change"),
+      "TARGET_VERIFIED: yes", "RANKING_BRIGHT_TO_FAINT: " + (i === 8 ? "A>B>C" : "none"),
+      "CONFIDENCE: " + (80 + i), "EVIDENCE: Comparison " + i + ".", "CAVEATS: Crowding.",
+    ].join(" "));
+  }
+  const paste = blocks.join("\n\n");
+  await page.fill("#reply", paste);
+  await expect(page.locator("#foundReply")).toHaveText("10 ready to submit");
+  await expect(page.locator("#reply")).toHaveValue(paste);
+  expect(submitted).toHaveLength(0);
+  await page.click("#saveVisit");
+  await expect(page.locator("#summary")).toContainText("10 new");
+  expect(submitted).toHaveLength(10);
+  submitted.forEach((item, i) => {
+    expect(item.report.replaceAll("\n", " ").replace("NONE", "none") + " " +
+      item.note.replaceAll("\n", " ")).toBe(blocks[i]);
+  });
+  expect(errors).toEqual([]);
+});

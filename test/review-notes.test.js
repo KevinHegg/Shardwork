@@ -41,7 +41,7 @@ test("Long notes and identifiers are skipped without changing batch positions", 
   assert.deepEqual(notesFor("SHARD_ID: a\nEVIDENCE: comparison", 2), []);
 });
 
-import { identifyReply } from "../docs/return-reply.js";
+import { identifyReply, unfoldReply } from "../docs/return-reply.js";
 test("Decimal observations survive, contacts stay out", () => {
   for(const value of ["Mid-dip days 1.25 10.45 19.65 28.85.", "Period 9.20345 - 9.21345 days."])
     assert.equal(notesFor("SHARD_ID: a\nEVIDENCE: "+value,1)[0].text,"EVIDENCE: "+value);
@@ -55,4 +55,24 @@ test("Community formatting is unambiguous, exact and unit specific", () => {
   for (const change of ["~900","1,20","100-200","500 days","200 ± 2"])
     assert.throws(()=>identifyReply(raw.replace("1,200 ppm",change)));
   assert.throws(()=>identifyReply(raw+"\nVERDICT: uncertain"),/Conflicting/);
+});
+
+test("Collapsed fields keep the same measurements, attribution and privacy checks", () => {
+  const fields = [
+    "SHARD_ID: " + crypto.randomUUID(), "**SHARD_HASH:** " + "c".repeat(64),
+    "VERDICT: transit", "PERIOD_DAYS: 9.2 days", "EPOCH_DAY: 0.3",
+    "DURATION_HOURS: 2", "DEPTH_PPM: 1,200 ppm", "EVENTS: 3",
+    "MODEL: Test model", "EVIDENCE: Three dips.", "CAVEATS: test@example.org",
+  ];
+  const raw = fields.join("\u00a0");
+  const normalized = unfoldReply(raw);
+  assert.deepEqual(identifyReply(normalized), identifyReply(fields.join("\n")));
+  const [note] = notesFor("```\n" + normalized + "\n```\nEVIDENCE: outside", 1);
+  assert.equal(note.text, "EVIDENCE: Three dips.");
+  assert.equal(note.omitted, true);
+  assert.throws(() => identifyReply(unfoldReply(raw.replace("c".repeat(64), "abc"))), /64-character/);
+  assert.throws(() => identifyReply(unfoldReply(raw + " VERDICT: uncertain")), /Conflicting/);
+  assert.throws(() => identifyReply(unfoldReply(raw.replace("1,200 ppm", "100-200"))), /DEPTH_PPM/);
+  const prose = "The assistant mentioned VERDICT: uncertain and EVIDENCE: other.";
+  assert.equal(unfoldReply(prose), prose);
 });

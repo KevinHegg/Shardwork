@@ -11,7 +11,7 @@ import {
   isOwnerSession,
 } from "./passkeys.js?v=device1";
 import { copyText } from "./clipboard.js";
-import { cleanFields, identifyReply, reviewReply } from "./return-reply.js?v=audit2";
+import { cleanFields, identifyReply, reviewReply, unfoldReply } from "./return-reply.js?v=paste1";
 import { creditLink } from "./credit.js?v=audit2";
 import { visitor } from "./participate.js?v=ten1";
 import { streak, check, digest } from "./core.js";
@@ -169,16 +169,17 @@ function matchIncoming() {
   }
   try {
     check(raw.length <= 140000, "Paste up to 50 short replies at once.");
-    const blocks = cleanFields(raw).split(/(?=^[ \t]*SHARD_ID\s*:)/im).filter(x=>/^[ \t]*SHARD_ID\s*:/im.test(x));
+    const unfolded = unfoldReply(raw);
+    const blocks = cleanFields(unfolded).split(/(?=^[ \t]*SHARD_ID\s*:)/im).filter(x=>/^[ \t]*SHARD_ID\s*:/im.test(x));
     if (blocks.length > 1 && new Set(blocks.map(b => b.split("\n")[0].split(":")[1]?.trim())).size > 1) {
       check(blocks.length <= 50, "Paste up to 50 replies at once.");
-      visitor.checkSet(blocks, identifyReply, raw);
+      visitor.checkSet(blocks, identifyReply, unfolded);
       return;
     }
     check(raw.length <= 16000, "Paste up to 16,000 characters.");
-    const { id, hash, report, kind, modelInfo } = identifyReply(raw);
+    const { id, hash, report, kind, modelInfo } = identifyReply(unfolded);
     if (report) {
-      visitor.checkReply({id,hash,report,kind,modelInfo, raw});
+      visitor.checkReply({id,hash,report,kind,modelInfo, raw: unfolded});
       return;
     }
     check(catalog.length, "Loading the shard list…");

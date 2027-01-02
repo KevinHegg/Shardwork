@@ -48,6 +48,28 @@ export function reviewReply(shard, raw) {
   return { text, parsed, summary: details.join(" · "), note };
 }
 
+// Chat apps can collapse all the fields of a reply into one paragraph.
+// Restore boundaries only on lines that already begin with a form field.
+// Keep fences intact so notes outside the answer stay private.
+const formFields = [
+  "SHARD_ID", "SHARD_HASH", "VERDICT", "TARGET_VERIFIED",
+  "RANKING_BRIGHT_TO_FAINT", "CONFIDENCE", "PERIOD_DAYS", "EPOCH_DAY",
+  "DURATION_HOURS", "DEPTH_PPM", "EVENTS", "MODEL", "PROVIDER", "EFFORT_OR_MODE",
+].join("|");
+const noteFields = "EVIDENCE|CAVEATS?|ALTERNATIVES|UNCERTAINTIES|ANOMALIES|NOTES?";
+const startsField = new RegExp("^(" + formFields + ")[ \\t]*:", "i");
+const inlineField = new RegExp(
+  "(\\S)[ \\t\\u00a0]+(?=(?:\\*\\*|`)?(?:" + formFields + "|" + noteFields + ")(?:\\*\\*|`)?[ \\t]*:)",
+  "gi",
+);
+export function unfoldReply(raw) {
+  return raw.split("\n").map((line) =>
+    startsField.test(cleanFields(line).trimStart())
+      ? line.replace(inlineField, "$1\n")
+      : line
+  ).join("\n");
+}
+
 // Strip only list markers that immediately precede named fields.
 export function cleanFields(raw) {
   return raw.replaceAll("**", "").replaceAll("`", "")
