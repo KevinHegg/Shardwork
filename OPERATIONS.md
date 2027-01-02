@@ -319,7 +319,7 @@ original deadline. A run never starts a host session.
 
 The warehouse target is 1,000 enabled search curves with no dispatch history.
 New stock and follow-ups share the existing daily cap, pauses, and storage
-guard. Up to 24 archive attempts per rolling day can go to private follow-up.
+guard. Up to 96 archive attempts per rolling day can go to private follow-up.
 Check sw_supply_policy before intervening. A stale lease pauses the worker.
 Reconcile the lease and the measured parts before re-enabling. The SQL tick
 freezes submitted transit predictions independently of download availability.
@@ -344,3 +344,25 @@ before connecting the existing player registration. Verify identity and role
 in the host. Use qualification only while in trial, then enroll the qualified
 player. Never carry curator-only data, previously seen targets or credentials
 into the blind reviewer session.
+
+### Prospective selection trial
+
+After migration 20270102000400, run supabase/selection_trial.sql once as owner.
+The first 500 valid, enabled, unassigned new search curves after the recorded
+sequence boundary are eligible. The job runs every five minutes and stops at
+500. Invalid inputs are logged and replaced. The archive, dispatch and
+follow-up limits remain unchanged. To pause, unschedule shardwork-selection-500.
+To resume, run just the cron.schedule statement. Inspect progress privately:
+
+    select count(*) filter(where detector->>'outcome'<>'invalid') tested,
+      count(*) filter(where detector->>'outcome'='flag') flagged,
+      count(*) filter(where priority) prioritized
+    from public.sw_selection_results;
+
+Priority requires a box detection and repeated, locally measured dips with
+coverage on both sides. Check the odd and even depths, both halves, the
+mean without the deepest event and the half-period secondary. These are
+ranking heuristics. Sparse, changing or poorly timed signals can lose
+priority. No curve is removed, no vote is submitted and no automatic
+planet claim is made. Compare later independent outcomes for prioritized
+and ordinary curves before estimating precision.
