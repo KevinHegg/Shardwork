@@ -336,6 +336,19 @@ async function refresh(force = false) {
     const firstLoad = !current;
     if (data.as_of !== current?.as_of) render(data);
     current = data;
+    request("/rest/v1/rpc/sw_followup_counts")
+      .then(({ known, failed, unresolved }) => {
+        if (![known, failed, unresolved].every(Number.isSafeInteger)) throw Error();
+        el("outcomeCounts").replaceChildren(
+          line("Known planets recovered", number(known)),
+          line("Predictions that did not repeat", number(failed)),
+          line("Unresolved", number(unresolved)),
+        );
+        el("outcomes").hidden = false;
+      })
+      .catch(() => {
+        el("outcomes").hidden = true;
+      });
     const stale = Date.now() - Date.parse(data.as_of) > 180000;
     status.textContent =
       (stale ? "Delayed · " : "Updated ") +
